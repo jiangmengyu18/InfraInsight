@@ -1,0 +1,20 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    I["PortraitLatent"] -->|"head: [1,48,1,24,24]"| F["Flatten"]
+    F -->|"pixels: [576,48]"| X["Split"]
+    X -->|"local: [144,48]"| E["patch_embed"]
+    A["HeadAudio"] -->|"a: [1,832,8]"| T["Transpose"]
+    T -->|"a: [8,832]"| S["Split"]
+    S -->|"local: [2,832]"| U["a_embed"]
+    P["Text"] -->|"ctx: [T,3584]"| C["Split"]
+    C -->|"local: [Nt,3584]"| L["c_embed"]
+    E -->|"x: [144,4096]"| B["MoEBlock.avatar ×29"]
+    U -->|"a: [2,4096]"| B
+    L -->|"c: [Nt,4096]"| B
+    B -->|"raw_k_v: [2,576,8,128]"| V["VideoHistory"]
+    B -->|"raw_ak_av: [2,8,8,128]"| H["AudioHistory"]
+    B -->|"ck_cv: [2,T,8,128]"| Y["CaptionCache"]
+    class B core
+    class V,H,Y key

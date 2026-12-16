@@ -33,15 +33,15 @@
 
 <a name="hy-series"></a>
 
-**图 01　三种版本的图像生成路径 · 1024 × 1024**
+**图 01　HunyuanImage 3.0 · 版本选择和最终解码**
 
-沿版本分支选择执行路径。两处 DecoderLayer 共享单层结构，CFG、条件数量和调度策略因版本而异。
+Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮只选择一条路径，最后一次更新后才进入 VAE。
 
-下层与关联图　[Instruct-Distil / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [Base / Instruct / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [Insert · 蒸馏流程 → Instruct-Distil · Pipeline](#hy-overview) · [Prompt · 可选前置 → AR → DiT](#hy-bridge) · [Concat · 可选条件 → ImageCondition](#hy-vision) · [CFG · 引导 → CFG · 两种路径](#hy-guidance) · [Guidance · 引导 → CFG · 两种路径](#hy-guidance) · [VAEDecoder · 解码 → VAEEncoder / VAEDecoder](#hy-vae)
+下层与关联图　[PreparePrefix · 展开 → PreparePrefix · 模板、可选 AR 与前缀重建](#hy-bridge) · [DistilledForward · 展开 → DistilledForward · 单次蒸馏预测](#hy-overview) · [StandardCFG · 展开 → StandardCFG · 双路预测合并](#hy-guidance) · [VAEDecoder · 展开 → VAEDecoder · 分片解码与拼接](#hy-vae)
 
-[![图 01　三种版本的图像生成路径 · 1024 × 1024](../assets/graphs/hy-series.svg)](../assets/graphs/hy-series.svg)
+[![图 01　HunyuanImage 3.0 · 版本选择和最终解码](../assets/graphs/hy-series.svg)](../assets/graphs/hy-series.svg)
 
-B 为每个逻辑分支的批量，L 是文本 token 数，P 含模板与可选条件，R 是参考图产生的条件行数。S 是本次查询长度，D = 4096。示例目标图为 1024²。
+示例 B = 1，目标为 1024²。P 包含模板和可选的参考条件。标准 CFG 以引导强度大于 1 为例，关闭时直接使用条件预测。
 
 [Mermaid 源码](../assets/graphs/hy-series.mmd)
 
@@ -78,17 +78,17 @@ B 为每个逻辑分支的批量，L 是文本 token 数，P 含模板与可选�
 
 <a name="hy-overview"></a>
 
-**图 02　统一主干与生成回路**
+**图 02　DistilledForward · 单次蒸馏预测**
 
-对应 Instruct-Distil 分支。沿单次去噪迭代查看条件拼接、32 层主干和输出头，最后一次迭代后才运行 VAE。
+从前缀与当前 latent 开始，把引导强度和下一时间步嵌入序列。预测值返回上层 EulerStep。
 
-上层　[HunyuanImage 3.0 / Insert](#hy-series)
+上层　[HunyuanImage 3.0 · 版本选择和最终解码 / DistilledForward](#hy-series)
 
-下层与关联图　[DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [GuidanceEmbedder · 引导 → CFG · 两种路径](#hy-guidance) · [Prompt · 可选前置 → AR → DiT](#hy-bridge) · [VAEDecoder · 解码 → VAEEncoder / VAEDecoder](#hy-vae) · [DecoderLayer · 并行 → SP4 · 序列切分](#hy-sp) · [DecoderLayer · 可选缓存 → Cache-DiT · 跨步复用](#hy-cache)
+下层与关联图　[DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [DecoderLayer · 并行布局 → SP4 · 序列切分](#hy-sp) · [DecoderLayer · 跨步复用 → Cache-DiT · 跨步复用](#hy-cache)
 
-[![图 02　统一主干与生成回路](../assets/graphs/hy-overview.svg)](../assets/graphs/hy-overview.svg)
+[![图 02　DistilledForward · 单次蒸馏预测](../assets/graphs/hy-overview.svg)](../assets/graphs/hy-overview.svg)
 
-L 为输入文本长度，La 为本轮 AR 查询行数，P 为生成段之前的前缀长。S 首步为 P + 4099，后续为 4099。图中 VAE 内部保留单帧时间轴。
+N = 4096，D = 4096。Pq 为本次实际参与计算的前缀行数。首步 Pq = P，前缀 KV 命中后 Pq = 0。S = Pq + 4099。SP4 和 Cache-DiT 是该层栈的可选执行策略。
 
 [Mermaid 源码](../assets/graphs/hy-overview.mmd)
 
@@ -165,7 +165,7 @@ L 为输入文本长度，La 为本轮 AR 查询行数，P 为生成段之前的
 
 展开 32 层主干中的一层。HunYuanAttention 与 SparseMoE 分别位于第一、第二条残差路径。
 
-上层　[HunyuanImage 3.0 / Instruct-Distil / DecoderLayer](#hy-series) · [HunyuanImage 3.0 / Base / Instruct / DecoderLayer](#hy-series) · [Instruct-Distil · Pipeline / DecoderLayer](#hy-overview) · [AR → DiT / DecoderLayer](#hy-bridge) · [CFG · 两种路径 / DistilledForward](#hy-guidance) · [SP4 · 序列切分 / DecoderLayer](#hy-sp) · [Cache-DiT · 跨步复用 / 完整步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 跨步复用 / 复用步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 跨步复用 / 完整步后 31 层 / DecoderLayer](#hy-cache)
+上层　[DistilledForward · 单次蒸馏预测 / DecoderLayer](#hy-overview) · [SP4 · 序列切分 / DecoderLayer](#hy-sp) · [Cache-DiT · 跨步复用 / 完整步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 跨步复用 / 复用步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 跨步复用 / 完整步后 31 层 / DecoderLayer](#hy-cache)
 
 下层与关联图　[HunYuanAttention · 展开 → HunYuanAttention](#hy-attn) · [SparseMoE · 展开 → SparseMoE](#hy-moe)
 
@@ -249,17 +249,17 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 
 <a name="hy-bridge"></a>
 
-**图 06　AR 过渡与直接文生图入口**
+**图 06　PreparePrefix · 模板、可选 AR 与前缀重建**
 
-展开可选的提示词生成与布局重建。直接文生图绕过 AR 解码，已有前缀 KV 仅在对齐时注入。
+直接文生图从模板进入 BuildLayout。需要改写时先生成文本，重建布局后仅保留对齐的前缀缓存。
 
-上层　[HunyuanImage 3.0 / Prompt](#hy-series) · [Instruct-Distil · Pipeline / Prompt](#hy-overview)
+上层　[HunyuanImage 3.0 · 版本选择和最终解码 / PreparePrefix](#hy-series)
 
-下层与关联图　[ImageCondition · 展开 → ImageCondition](#hy-vision) · [DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
+下层与关联图　[ImageCondition · 展开 → ImageCondition · 双路参考图条件](#hy-vision)
 
-[![图 06　AR 过渡与直接文生图入口](../assets/graphs/hy-bridge.svg)](../assets/graphs/hy-bridge.svg)
+[![图 06　PreparePrefix · 模板、可选 AR 与前缀重建](../assets/graphs/hy-bridge.svg)](../assets/graphs/hy-bridge.svg)
 
-L 是输入长度，Lp 为模板长度，La 是当前 AR 查询长度，Lc 是生成文本长度。N 取 4097 或 4099，P 为重建的前缀长度。Pkv 为可复用的对齐前缀，首维 2 表示每层 K 与 V。
+Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为重建的前缀长度，Pkv 为可复用长度。纯文本与带参考图的输出二选一。
 
 [Mermaid 源码](../assets/graphs/hy-bridge.mmd)
 
@@ -269,17 +269,17 @@ L 是输入长度，Lp 为模板长度，La 是当前 AR 查询长度，Lc 是�
 
 <a name="hy-vision"></a>
 
-**图 07　参考图双路条件 · 可选分支**
+**图 07　ImageCondition · 双路参考图条件**
 
-带参考图的 Instruct 系列在组装前缀时分别写入视觉语义和空间位置。直接文生图不经过此分支。
+带参考图时将语义和空间特征写入前缀占位。输出保持前缀长度。
 
-上层　[HunyuanImage 3.0 / Concat](#hy-series) · [AR → DiT / ImageCondition](#hy-bridge)
+上层　[PreparePrefix · 模板、可选 AR 与前缀重建 / ImageCondition](#hy-bridge)
 
-下层与关联图　[VAEEncoder · 编码 → VAEEncoder / VAEDecoder](#hy-vae)
+下层与关联图　[VAEEncode · 展开 → VAEEncode · 参考图编码与采样](#hy-encoder)
 
-[![图 07　参考图双路条件 · 可选分支](../assets/graphs/hy-vision.svg)](../assets/graphs/hy-vision.svg)
+[![图 07　ImageCondition · 双路参考图条件](../assets/graphs/hy-vision.svg)](../assets/graphs/hy-vision.svg)
 
-H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义投影后的行数。P 已包含语义与空间占位。
+H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode 包括后验采样。
 
 [Mermaid 源码](../assets/graphs/hy-vision.mmd)
 
@@ -287,17 +287,34 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义投影后的行数
 
 
 
+<a name="hy-encoder"></a>
+
+**图 08　VAEEncode · 参考图编码与采样**
+
+在参考图空间分支中生成 latent，返回后移除时间维并通过 UNetDown。
+
+上层　[ImageCondition · 双路参考图条件 / VAEEncode](#hy-vision)
+
+[![图 08　VAEEncode · 参考图编码与采样](../assets/graphs/hy-encoder.svg)](../assets/graphs/hy-encoder.svg)
+
+示例 B = 1，H = W = 1024。编码末端将 1024 通道重排为 64 组，每组 16 通道取均值，再与卷积输出相加。
+
+[Mermaid 源码](../assets/graphs/hy-encoder.mmd)
+
+
+
+
 <a name="hy-vae"></a>
 
-**图 08　AutoencoderKLConv3D · 编码与并行解码**
+**图 09　VAEDecoder · 分片解码与拼接**
 
-编码端服务于可选的参考图条件，解码端处理最后一次 Euler 更新后的 latent。两条路径在不同阶段调用。
+最终 latent 完成缩放和升维后进入解码器，拼接输出返回上层移除时间维。
 
-上层　[HunyuanImage 3.0 / VAEDecoder](#hy-series) · [Instruct-Distil · Pipeline / VAEDecoder](#hy-overview) · [ImageCondition / VAEEncoder](#hy-vision)
+上层　[HunyuanImage 3.0 · 版本选择和最终解码 / VAEDecoder](#hy-series)
 
-[![图 08　AutoencoderKLConv3D · 编码与并行解码](../assets/graphs/hy-vae.svg)](../assets/graphs/hy-vae.svg)
+[![图 09　VAEDecoder · 分片解码与拼接](../assets/graphs/hy-vae.svg)](../assets/graphs/hy-vae.svg)
 
-3D 卷积的时间维 T = 1。编码末端将 1024 通道重排为 64 组，每组 16 通道取均值后与卷积输出相加。解码入口沿通道重复 32 次形成残差。h、w 表示单片网格，Nt 表示汇聚的切片总数，图示各片等形时的逻辑布局。
+时间维为 1。入口按通道重复 32 次形成残差。h、w 表示单片网格，Nt 是汇聚的切片总数，图示各片等形的逻辑布局。
 
 [Mermaid 源码](../assets/graphs/hy-vae.mmd)
 
@@ -309,17 +326,15 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义投影后的行数
 
 <a name="hy-guidance"></a>
 
-**图 09　标准 CFG 与嵌入式引导 · 以 guidance 大于 1 为例**
+**图 10　StandardCFG · 双路预测合并**
 
-标准 CFG 在模型预测之后组合两路输出。蒸馏版将引导强度与目标时间嵌入主干输入，单分支预测。
+仅展开标准 CFG 的输出组合。Instruct-Distil 的引导在 DistilledForward 内完成。
 
-上层　[HunyuanImage 3.0 / CFG](#hy-series) · [HunyuanImage 3.0 / Guidance](#hy-series) · [Instruct-Distil · Pipeline / GuidanceEmbedder](#hy-overview)
+上层　[HunyuanImage 3.0 · 版本选择和最终解码 / StandardCFG](#hy-series)
 
-下层与关联图　[DistilledForward · 主干 → DecoderLayer · 单层](#hy-block)
+[![图 10　StandardCFG · 双路预测合并](../assets/graphs/hy-guidance.svg)](../assets/graphs/hy-guidance.svg)
 
-[![图 09　标准 CFG 与嵌入式引导 · 以 guidance 大于 1 为例](../assets/graphs/hy-guidance.svg)](../assets/graphs/hy-guidance.svg)
-
-Pp 与 Pu 分别为条件和无条件前缀长度。标准 CFG 计算 u + g(c − u)，蒸馏版嵌入 g 和目标时间 r。每个样本的引导和时间参数均为标量。
+条件预测 c 和无条件预测 u 的形状一致。每个样本用标量 g 计算 u + g(c − u)。
 
 [Mermaid 源码](../assets/graphs/hy-guidance.mmd)
 
@@ -408,15 +423,15 @@ Pp 与 Pu 分别为条件和无条件前缀长度。标准 CFG 计算 u + g(c �
 
 <a name="hy-sp"></a>
 
-**图 10　纯 SP4 · 首步保留前缀，动态段单独切分**
+**图 11　纯 SP4 · 首步保留前缀，动态段单独切分**
 
-这是 DecoderLayer 堆叠前后的并行布局。前缀保留在每个 rank，动态序列切分后进入主干，最后汇聚并裁剪。
+从动态序列切分到隐藏状态汇聚和裁剪。结果交还上层 Select。前缀保留在每个 rank。
 
-上层　[Instruct-Distil · Pipeline / DecoderLayer](#hy-overview)
+上层　[DistilledForward · 单次蒸馏预测 / DecoderLayer](#hy-overview)
 
 下层与关联图　[DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
-[![图 10　纯 SP4 · 首步保留前缀，动态段单独切分](../assets/graphs/hy-sp.svg)](../assets/graphs/hy-sp.svg)
+[![图 11　纯 SP4 · 首步保留前缀，动态段单独切分](../assets/graphs/hy-sp.svg)](../assets/graphs/hy-sp.svg)
 
 此图的 P 仅指本次参与计算的前缀行数，后续步 P = 0。图中分片后展示单卡范围，汇聚后恢复为全局范围。
 
@@ -453,15 +468,15 @@ Pp 与 Pu 分别为条件和无条件前缀长度。标准 CFG 计算 u + g(c �
 
 <a name="hy-cache"></a>
 
-**图 11　跨步残差 · 完整步和复用步**
+**图 12　跨步残差 · 完整步和复用步**
 
 在去噪循环中复用主干残差。完整步计算 32 层，复用步只运行首层，两者都保留输出头和调度更新。
 
-上层　[Instruct-Distil · Pipeline / DecoderLayer](#hy-overview)
+上层　[DistilledForward · 单次蒸馏预测 / DecoderLayer](#hy-overview)
 
 下层与关联图　[完整步首层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [复用步首层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [完整步后 31 层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
-[![图 11　跨步残差 · 完整步和复用步](../assets/graphs/hy-cache.svg)](../assets/graphs/hy-cache.svg)
+[![图 12　跨步残差 · 完整步和复用步](../assets/graphs/hy-cache.svg)](../assets/graphs/hy-cache.svg)
 
 以蒸馏版后续步为例，显示汇聚后的全局等价形状。残差在隐藏状态空间相加，输出头才恢复 32 通道。
 

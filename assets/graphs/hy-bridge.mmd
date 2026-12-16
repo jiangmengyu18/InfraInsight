@@ -10,13 +10,10 @@ flowchart TD
     S -->|"token: [B,1]"| C["Append"]
     C -->|"cot: [B,Lc]"| R["BuildLayout"]
     T -.->|"ids: [B,Lp]"| R
-    R -->|"ids: [B,P+N]"| E["Embedding"]
-    E -->|"h: [B,P+N,4096]"| M["Scatter"]
-    I["ImageCondition"] -.->|"ref: [B,R,4096]"| M
-    M -->|"x: [B,P+N,4096]"| D["DecoderLayer ×32"]
-    D -->|"h: [B,P+N,4096]"| Y["Output"]
-    Z["DynamicEmbeddings"] -.->|"x_dyn: [B,N,4096]"| M
-    F -.->|"kv: [2,B,Pkv,8,128]"| D
-    class F,D core
-    class A key
-    class P,Y,Z,I aux
+    R -->|"prefix_ids: [B,P]"| E["Embedding"]
+    E -->|"ctx: [B,P,4096]"| M["ImageCondition"]
+    I["Reference"] -.->|"rgb: [B,3,H,W]"| M
+    E -->|"text_only: [B,P,4096]"| Y["Prefix"]
+    M -->|"multimodal: [B,P,4096]"| Y
+    F -.->|"aligned_kv: [2,B,Pkv,8,128]"| K["PrefixCache"]
+    class F,R,M core

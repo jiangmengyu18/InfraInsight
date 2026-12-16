@@ -17,9 +17,8 @@ flowchart TD
     TR -->|"features: [1,768,58]"| C["Concat"]
     J -->|"dac: [1,64,58]"| C
     C -->|"cond: [1,832,58]"| F["Slice"]
-    F -->|"chunk: [1,832,25]"| V["Transpose"]
-    V -->|"x: [1,25,832]"| L["Linear"]
-    L -->|"embed: [1,25,4096]"| O["AudioTokens"]
+    F -->|"head_audio: [1,832,8]"| HD["HeadAudio"]
+    F -->|"audio: [1,832,25]"| O["BodyAudio"]
     J -.->|"dac: [1,64,58]"| T["Slice"]
     T -->|"ref: [1,64,25]"| H["Concat"]
     PRE["AudioTail"] -.->|"tail: [1,64,2]"| H
@@ -29,9 +28,6 @@ flowchart TD
     direction TB
     TX["Prompt"] -->|"ids: [1,L]"| E["T5GemmaLayer ×42"]
     E -->|"ctx: [1,L,3584]"| X["MaskSelect"]
-    X -->|"valid: [T,3584]"| Q["Linear"]
-    Q -->|"ctx: [T,4096]"| Y["TextTokens"]
+    X -->|"text: [T,3584]"| Y["TextFeatures"]
     end
-    class E core
-    class D,B,A key
-    class W,O,PRE,R,TX,Y aux
+    class D,B,A,E core

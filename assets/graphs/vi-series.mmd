@@ -3,50 +3,19 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph Avatar
-    direction TB
-    I["Portrait"] -->|"px: [1,3,1,H,W]"| V["WanEncoder"]
-    V -->|"z: [1,48,1,h,w]"| P["Prefill"]
-    A["Audio"] -.->|"cond: [1,832,8+25N]"| P
-    P -.->|"kv: [2,Kh,32,128]"| M["DenseBlock ×24"]
-    P -.->|"kv: [2,Kh,32,128]"| Q["ProBlock ×29"]
-    Z["MiniTokens"] -->|"x: [3hw,4096]"| M
-    Z2["ProTokens"] -->|"x: [3hw,4096]"| Q
-    M -->|"h: [3hw,4096]"| O["Linear"]
-    Q -->|"h: [3hw,4096]"| O
-    O -->|"v: [3hw,48]"| RES["Reshape"]
-    RES -->|"velocity: [1,48,3,h,w]"| EU["EulerStep"]
-    EU -->|"z_LR: [1,48,3,h,w]"| CAT["Concat"]
-    PRE["Prefix"] -.->|"prev: [1,48,1,h,w]"| CAT
-    CAT -->|"z_LR: [1,48,4,h,w]"| U["LatentUpscaler"]
-    U -->|"z_up: [1,48,4,2h,2w]"| R["Refiner"]
-    D["DAC"] -.->|"dac: [1,64,Ad]"| R
-    R -->|"z_HR: [1,48,n,2h,2w]"| L["LightVAE"]
-    L -->|"rgb: [1,3,f,2H,2W]"| OUT["AvatarVideo"]
+    I["Portrait"] -->|"rgb: [1,3,1,384,384]"| A["AvatarPro"]
+    W["Audio"] -.->|"wav: [1,2,48000]"| A
+    T["Prompt"] -.->|"ids: [1,L]"| A
+    A -->|"rgb: [1,3,25,768,768]"| O["Video"]
     end
     subgraph Editing
-    direction TB
-    X["Source"] -->|"px: [1,3,F,H,W]"| E["WanEncoder"]
-    E -->|"z_src: [1,48,Fs,h,w]"| C["Select"]
-    C -->|"src: [1,48,1,h,w]"| SRC["Flatten"]
-    SRC -->|"src: [hw,48]"| EMB["Linear"]
-    EMB -->|"src: [hw,4096]"| PREF["Prefill"]
-    T["Text"] -.->|"ctx: [T,4096]"| PREF
-    H["Reference"] -.->|"ref: [1,48,1,hr,wr]"| PREF
-    PREF -.->|"kv: [2,Kc,32,128]"| B["DenseBlock ×24"]
-    PREF -.->|"kv: [2,Kc,32,128]"| F["ProBlock ×29"]
-    MIN["MiniTokens"] -->|"x: [hw,4096]"| B
-    PRO["ProTokens"] -->|"x: [hw,4096]"| F
-    B -->|"h: [hw,4096]"| O2["Linear"]
-    F -->|"h: [hw,4096]"| O2
-    O2 -->|"v: [hw,48]"| RES2["Reshape"]
-    RES2 -->|"velocity: [1,48,1,h,w]"| EU2["EulerStep"]
-    EU2 -->|"z_LR: [1,48,1,h,w]"| CAT2["Concat"]
-    PRE2["Previous"] -.->|"prev: [1,48,1,h,w]"| CAT2
-    CAT2 -->|"z_LR: [1,48,m,h,w]"| J["LatentUpscaler"]
-    J -->|"z_up: [1,48,m,2h,2w]"| K["Refiner"]
-    K -->|"z_HR: [1,48,1,2h,2w]"| O3["LightVAE"]
-    O3 -->|"rgb: [1,3,f,2H,2W]"| Y["EditedVideo"]
+    S["SourceLatent"] -->|"src: [1,48,F,h,w]"| E["EditingPro"]
+    R["ReferenceLatent"] -.->|"ref: [1,48,1,hr,wr]"| E
+    P["Text"] -.->|"ctx: [T,3584]"| E
+    E -->|"rgb: [1,3,f,32h,32w]"| Y["EditedChunk"]
     end
-    class M,Q,R,B,F,K core
-    class V,U,L,E,J,O3 key
-    class I,A,Z,Z2,PRE,D,OUT,X,T,H,MIN,PRO,PRE2,Y aux
+    subgraph Mini
+    X["AttentionResidual"] -->|"x: [N,4096]"| M["DenseFFN"]
+    M -->|"y: [N,4096]"| Z["BlockOutput"]
+    end
+    class A,E,M core

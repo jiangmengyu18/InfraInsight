@@ -3,8 +3,7 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph InputStage
-    P["Prompt"] -->|"ids: [1,L]"| A["Embedding"]
-    A -->|"ctx: [1,P,4096]"| J["Concat"]
+    A["Prefix"] -->|"ctx: [1,Pq,4096]"| J["Concat"]
     Z["Noise"] -->|"z_t: [1,32,64,64]"| U["UNetDown"]
     U -->|"x_img: [B,N,D] (1,4096,4096)"| J
     T["Time"] -.->|"t: [1]"| TE["TimestepEmbedder"]
@@ -18,16 +17,7 @@ flowchart TD
     J -->|"x: [B,S,D] (1,S,4096)"| D["DecoderLayer ×32"]
     D -->|"h: [1,S,4096]"| SEL["Select"]
     SEL -->|"img: [1,4096,4096]"| O["UNetUp"]
-    O -->|"pred: [1,32,64,64]"| E["EulerStep"]
-    Z -.->|"z_t: [1,32,64,64]"| E
-    end
-    subgraph DecodeStage
-    E -->|"z_final: [1,32,64,64]"| K["Rescale"]
-    K -->|"z: [1,32,64,64]"| X["Unsqueeze"]
-    X -->|"z: [1,32,1,64,64]"| V["VAEDecoder"]
-    V -->|"rgb: [1,3,1,1024,1024]"| SQ["Squeeze"]
-    SQ -->|"rgb: [1,3,1024,1024]"| OUT["Image"]
+    O -->|"pred: [1,32,64,64]"| OUT["Prediction"]
     end
     class D core
-    class U,O,V key
-    class P,Z,T,G,R,OUT aux
+    class U,O key

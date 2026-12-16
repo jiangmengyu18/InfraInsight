@@ -2,53 +2,57 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    subgraph VideoAttention
-    direction TB
     X["Video"] -->|"x_local: [432,4096]"| AG["AllGather"]
-    AG -->|"x: [1728,4096]"| QKV["QKVLinear"]
+    AG -->|"x: [1728,4096]"| QKV["x_qkv"]
     QKV -->|"qkv: [1728,3072]"| RES["Reshape"]
     RES -->|"qkv: [1728,8,3,128]"| SPL["Split"]
-    SPL -->|"q: [1728,8,128]"| QN["RMSNorm"]
-    QN -->|"q_norm: [1728,8,128]"| QR["RoPE3D"]
+    SPL -->|"q: [1728,8,128]"| QR["apply_rotary"]
     QR -->|"q_rot: [1728,8,128]"| V["Add"]
     ID["Identity"] -.->|"id: [128]"| V
-    V -->|"q_v: [1728,8,128]"| VA["Attention"]
-    SPL -->|"k: [1728,8,128]"| KN["RMSNorm"]
-    KN -->|"k_norm: [1728,8,128]"| KR["RoPE3D"]
+    V -->|"q_v: [1728,8,128]"| VA["attend"]
+    SPL -->|"k: [1728,8,128]"| KR["apply_rotary"]
     KR -->|"k_rot: [1728,8,128]"| KA["Add"]
-    ID -.->|"id: [128]"| KA
+    ID2["Identity"] -.->|"id: [128]"| KA
     KA -->|"key: [1728,8,128]"| VK["Stack"]
     SPL -->|"value: [1728,8,128]"| VK
-    VH["VideoHistory"] -.->|"kv_vh: [2,Kh,8,128]"| VC["Concat"]
-    AH["AudioHistory"] -.->|"kv_ah: [2,Ka0,8,128]"| VC
-    RF["Reference"] -.->|"kv_r: [2,R,8,128]"| VC
+    VR["VideoHistory"] -->|"vkv: [2,Kh,8,128]"| VU["Unbind"]
+    VU -->|"k: [Kh,8,128]"| VT["apply_rotary"]
+    VT -->|"rot: [Kh,8,128]"| VI["Add"]
+    ID3["Identity"] -.->|"id: [128]"| VI
+    VI -->|"k: [Kh,8,128]"| VH["Stack"]
+    VU -->|"v: [Kh,8,128]"| VH
+    ARW["AudioHistory"] -->|"akv: [2,Ka0,8,128]"| AU["Unbind"]
+    AU -->|"ak: [Ka0,8,128]"| AT["apply_rotary"]
+    AT -->|"rot: [Ka0,8,128]"| AH["Stack"]
+    AU -->|"av: [Ka0,8,128]"| AH
+    TK["TextKV"] -.->|"txt: [2,T,8,128]"| VC
+    TK -.->|"txt: [2,T,8,128]"| AC
+    AK -->|"akv: [2,25,8,128]"| AC
     VK -->|"kv_v: [2,1728,8,128]"| VC
-    AK["AudioKV"] -.->|"kv_a: [2,25,8,128]"| VC
-    TK["TextKV"] -.->|"kv_t: [2,T,8,128]"| VC
+    RF["Reference"] -.->|"ref: [2,R,8,128]"| VC
+    AK -.->|"akv: [2,25,8,128]"| VC
     VC -->|"kv: [2,Kv,8,128]"| VA
     VA -->|"out: [1728,8,128]"| H["AllToAll"]
     H -->|"local: [432,32,128]"| F["Flatten"]
-    F -->|"x: [432,4096]"| O["Linear"]
+    F -->|"x: [432,4096]"| O["x_proj"]
     O -->|"y: [432,4096]"| VO["VideoOutput"]
-    end
-    subgraph AudioAttention
-    direction TB
-    AQ["AudioQuery"] -->|"q_a: [25,8,128]"| AA["Attention"]
-    AH2["AudioHistory"] -.->|"kv_ah: [2,Ka0,8,128]"| AC["Concat"]
-    AK2["AudioKV"] -.->|"kv_a: [2,25,8,128]"| AC
-    TK2["TextKV"] -.->|"kv_t: [2,T,8,128]"| AC
+    AX["Audio"] -->|"a: [Na,4096]"| G["AllGather"]
+    G -->|"a: [25,4096]"| AL["a_qkv"]
+    AL -->|"qkv: [25,3072]"| AR["Reshape"]
+    AR -->|"qkv: [25,8,3,128]"| AS["Split"]
+    AS -->|"aq: [25,8,128]"| AQ["apply_rotary"]
+    AS -->|"ak: [25,8,128]"| ARO["apply_rotary"]
+    ARO -->|"ak_rot: [25,8,128]"| AK["Stack"]
+    AS -->|"av: [25,8,128]"| AK
+    AQ -->|"q_a: [25,8,128]"| AA["attend"]
+    AH -.->|"ah: [2,Ka0,8,128]"| VC
+    VH -.->|"kv_vh: [2,Kh,8,128]"| VC["Concat"]
+    AH -.->|"ah: [2,Ka0,8,128]"| AC["Concat"]
     AC -->|"kv: [2,Ka,8,128]"| AA
     AA -->|"out: [25,8,128]"| AF["Flatten"]
-    AF -->|"a: [25,1024]"| AO["Linear"]
+    AF -->|"a: [25,1024]"| AO["a_proj"]
     AO -->|"partial: [25,4096]"| RS["ReduceScatter"]
-    RS -->|"y: [Na,4096]"| AY["AudioOutput"]
-    end
-    subgraph TextPrefill
-    direction TB
-    TQ["TextQuery"] -->|"q_t: [T,8,128]"| TA["Attention"]
-    TK3["TextKV"] -.->|"kv_t: [2,T,8,128]"| TA
-    TA -->|"out: [T,8,128]"| TY["TextContext"]
-    end
-    class VA,AA,TA core
-    class H,RS,AG,QKV,QR,KR key
-    class X,ID,VH,AH,RF,AK,TK,VO,AQ,AH2,AK2,TK2,AY,TQ,TK3,TY aux
+    RS -->|"ax: [Na,4096]"| AY["AudioOutput"]
+    class VA,AA core
+    class H,RS,AG,QKV,AL,G key
+    class X,ID,VH,AH,RF,TK,VO,AX,AY aux

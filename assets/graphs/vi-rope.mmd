@@ -12,9 +12,7 @@ flowchart TD
     H -->|"rot_h: [1728,8,48]"| J
     S -->|"width: [1728,8,48]"| W["RoPE"]
     W -->|"rot_w: [1728,8,48]"| J
-    J -->|"rot: [1728,8,128]"| B["Add"]
-    B -->|"y: [1728,8,128]"| Y["VideoOutput"]
-    I["Identity"] -.->|"id: [128]"| B
+    J -->|"rot: [1728,8,128]"| Y["VideoOutput"]
     end
     subgraph Audio
     direction TB
@@ -22,12 +20,4 @@ flowchart TD
     AN -->|"norm: [25,8,128]"| R["RoPE1D"]
     R -->|"rot: [25,8,128]"| AO["AudioOutput"]
     end
-    subgraph Editing
-    direction TB
-    V["ReferenceQK"] -->|"ref: [R,8,128]"| VN["RMSNorm"]
-    VN -->|"norm: [R,8,128]"| U["RoPE3D"]
-    U -->|"rot: [R,8,128]"| G["SegmentRoPE"]
-    G -->|"y: [R,8,128]"| O["ReferenceOutput"]
-    end
-    class T,H,W,R,U key
-    class X,Y,I,A,AO,V,O aux
+    class T,H,W,R key

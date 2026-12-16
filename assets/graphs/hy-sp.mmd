@@ -12,8 +12,6 @@ flowchart TD
     G -->|"all: [1,4100,4096]"| R["Concat"]
     S -.->|"ctx: [1,P,4096]"| R
     R -->|"padded: [1,P+4100,4096]"| U["Slice"]
-    U -->|"h: [1,P+4099,4096]"| K["Select"]
-    K -->|"img: [1,4096,4096]"| O["ImageTokens"]
+    U -->|"h: [1,P+4099,4096]"| O["HiddenStates"]
     class L core
     class C,G key
-    class X,T,O aux

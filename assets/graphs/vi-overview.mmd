@@ -2,47 +2,27 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    subgraph EncodeStage
-    direction TB
-    I["Portrait"] -->|"px: [1,3,1,384,384]"| V["WanEncoder"]
-    V -->|"z_cond: [1,48,1,24,24]"| P["Prefill"]
-    A["Audio"] -.->|"cond: [1,832,58]"| S["Slice"]
-    T["Prompt"] -->|"ids: [1,L]"| E["T5GemmaEncoder"]
-    E -->|"ctx: [1,L,3584]"| TR["MaskSelect"]
-    TR -->|"valid: [T,3584]"| C["Linear"]
-    end
-    subgraph BackboneStage
-    direction TB
-    Z["Noise"] -->|"z_t: [1,48,3,24,24]"| F["Flatten"]
-    F -->|"rows: [1728,48]"| X["Linear"]
-    X -->|"x: [1728,4096]"| B["ProBlock ×29"]
-    P -.->|"kv: [2,Kh,8,128]"| B
-    C -.->|"ctx: [T,4096]"| P
-    AH["HeadAudio"] -.->|"head: [1,832,8]"| P
-    S -.->|"audio: [1,832,25]"| AL["Transpose"]
-    AL -->|"a: [1,25,832]"| AE["Linear"]
-    AE -->|"a: [1,25,4096]"| B
-    B -->|"h: [1728,4096]"| O["Linear"]
-    O -->|"v: [1728,48]"| R["Reshape"]
-    R -->|"velocity: [1,48,3,24,24]"| D["EulerStep"]
-    Z -.->|"z_t: [1,48,3,24,24]"| D
-    D -->|"z_body: [1,48,3,24,24]"| Q["Concat"]
-    V -.->|"z_cond: [1,48,1,24,24]"| Q
+    I["Portrait"] -->|"rgb: [1,3,1,384,384]"| V["WanEncoder"]
+    V -->|"head: [1,48,1,24,24]"| P["PortraitPrefill"]
+    A["Audio"] -->|"wav: [1,2,48000]"| C["Conditioning"]
+    T["Prompt"] -->|"ids: [1,L]"| C
+    C -.->|"head_audio: [1,832,8]"| P
+    C -.->|"text: [T,3584]"| P
+    P -.->|"raw_video_kv: [2,576,8,128]"| D["DecodeChunk"]
+    P -.->|"raw_audio_kv: [2,8,8,128]"| AH["AudioHistory"]
+    AH -.->|"kv: [2,8,8,128]"| D
+    P -.->|"text_kv: [2,T,8,128]"| D
+    C -.->|"audio: [1,832,25]"| D
+    Z["Noise"] -->|"z_t: [1,48,3,24,24]"| D
+    D -->|"body: [1,48,3,24,24]"| Q["Concat"]
+    V -.->|"first_only: [1,48,1,24,24]"| Q
     Q -->|"z_LR: [1,48,n,24,24]"| CPU["CopyToCPU"]
-    end
-    subgraph RefinerStage
-    direction TB
     CPU -->|"z_LR: [1,48,n,24,24]"| G["CopyToNPU"]
-    G -->|"z_LR: [1,48,n,24,24]"| J["Concat"]
-    H["PreviousLR"] -.->|"prev: [1,48,1,24,24]"| J
-    J -->|"z: [1,48,4,24,24]"| U["LatentUpscaler"]
-    U -->|"z_up: [1,48,4,48,48]"| M["Refiner"]
+    G -->|"z_LR: [1,48,n,24,24]"| M["Refiner"]
+    C -.->|"dac: [1,64,Ad]"| M
     W["Anchor"] -.->|"ref: [1,48,1,48,48]"| M
-    K["DAC"] -.->|"dac: [1,64,Ad]"| M
     M -->|"z_HR: [1,48,n,48,48]"| L["LightVAE"]
     L -->|"frames: [1,3,f,768,768]"| Y["Concat"]
     Y -->|"rgb: [1,3,25,768,768]"| OUT["Video"]
-    end
-    class B,M core
-    class V,X,U,L key
-    class I,A,T,Z,AH,H,W,K,OUT aux
+    class P,D,M core
+    class V,C,L key

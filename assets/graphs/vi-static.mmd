@@ -1,0 +1,12 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    REF["References"] -->|"ref: [1,48,1,hr,wr]"| F["Flatten"]
+    F -->|"x: [R,48]"| PE["patch_embed"]
+    P["Text"] -->|"ctx: [T,3584]"| C["c_embed"]
+    PE -->|"ref: [R,4096]"| B["MoEBlock.prefill_editing ×29"]
+    C -->|"c: [T,4096]"| B
+    B -->|"ref_kv: [2,R,8,128]"| Y["EditingConditions"]
+    B -->|"text_kv: [2,T,8,128]"| Y
+    class B core

@@ -7,18 +7,12 @@ flowchart TD
     A -->|"h1: [1,4099,4096]"| B["DecoderLayer ×31"]
     B -->|"h32: [1,4099,4096]"| S["Sub"]
     A -.->|"h1: [1,4099,4096]"| S
-    B -->|"h32: [1,4099,4096]"| H["Select"]
-    H -->|"img: [1,4096,4096]"| U["UNetUp"]
-    U -->|"pred: [1,32,64,64]"| Y["Prediction"]
+    B -->|"h32: [1,4099,4096]"| Y["HiddenStates"]
     end
     subgraph ReuseStep
     V["ReuseStep"] -->|"x: [1,4099,4096]"| D["DecoderLayer"]
     D -->|"h1: [1,4099,4096]"| J["Add"]
     S -.->|"residual: [1,4099,4096]"| J
-    J -->|"h_est: [1,4099,4096]"| K["Select"]
-    K -->|"img: [1,4096,4096]"| O["UNetUp"]
-    O -->|"pred: [1,32,64,64]"| OUT["Prediction"]
+    J -->|"h_est: [1,4099,4096]"| OUT["HiddenStates"]
     end
-    class B core
-    class J key
-    class X,Y,V,OUT aux
+    class B,J core

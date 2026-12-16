@@ -8,12 +8,11 @@ flowchart TD
     G -->|"act: [B,Rv,4096]"| LL["Linear"]
     LL -->|"semantic: [B,Rv,4096]"| M["Scatter"]
     T["Text"] -.->|"ctx: [B,P,4096]"| M
-    I -->|"rgb: [B,3,H,W]"| E["VAEEncoder"]
-    E -->|"moments: [B,64,1,h,w]"| Q["PosteriorSample"]
-    Q -->|"z: [B,32,1,h,w]"| R["Squeeze"]
+    I -->|"rgb: [B,3,H,W]"| A["Unsqueeze"]
+    A -->|"input: [B,3,1,H,W]"| E["VAEEncode"]
+    E -->|"z: [B,32,1,h,w]"| R["Squeeze"]
     R -->|"z: [B,32,h,w]"| U["UNetDown"]
     U -->|"spatial: [B,hw,4096]"| J["Scatter"]
     M -->|"ctx: [B,P,4096]"| J
     J -->|"prefix: [B,P,4096]"| O["Output"]
-    class V,E key
-    class I,T,O aux
+    class E,V core

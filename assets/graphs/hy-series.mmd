@@ -2,31 +2,20 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    subgraph Conditioning
-    I["Prompt"] -->|"ids: [B,L]"| E["Embedding"]
-    E -->|"ctx: [B,P,4096]"| C["Concat"]
-    Z["Noise"] -->|"z: [B,32,64,64]"| U["UNetDown"]
-    U -->|"x_img: [B,4096,4096]"| C
-    T["Timestep"] -.->|"t: [B,1,4096]"| C
-    end
-    subgraph Base_or_Instruct
-    C -->|"x: [B,P+4097,4096]"| M["DecoderLayer ×32"]
-    M -->|"h: [B,P+4097,4096]"| S["Select"]
-    S -->|"img: [B,4096,4096]"| O["UNetUp"]
-    O -->|"pred: [B,32,64,64]"| G["CFG"]
-    end
-    subgraph Instruct_Distil
-    C -->|"x: [B,P+4097,4096]"| J["Insert"]
-    A["Guidance"] -.->|"g: [B,1,4096]"| J
-    B["MeanFlow"] -.->|"r: [B,1,4096]"| J
-    J -->|"x: [B,P+4099,4096]"| D["DecoderLayer ×32"]
-    D -->|"h: [B,P+4099,4096]"| Q["Select"]
-    Q -->|"img: [B,4096,4096]"| Y["UNetUp"]
-    end
-    Y -->|"pred: [B,32,64,64]"| R["EulerStep"]
-    G -->|"pred: [B,32,64,64]"| R
-    R -->|"z_next: [B,32,64,64]"| V["VAEDecoder"]
-    V -->|"rgb: [B,3,1024,1024]"| OUT["Image"]
-    class M,D core
-    class E,U,O,Y,V key
-    class I,Z,T,A,B,OUT aux
+    U["UnconditionalForward"] -.->|"u: [1,32,64,64]"| G
+    A -->|"ctx: [1,P,4096]"| B["BaseForward"]
+    Z["Latent"] -->|"z_t: [1,32,64,64]"| B
+    B -->|"c: [1,32,64,64]"| G["StandardCFG"]
+    D -->|"pred: [1,32,64,64]"| E
+    Z -->|"z_t: [1,32,64,64]"| D
+    P["Prompt"] -->|"ids: [1,L]"| A["PreparePrefix"]
+    A -->|"ctx: [1,P,4096]"| D["DistilledForward"]
+    G -->|"pred: [1,32,64,64]"| E["EulerStep"]
+    Z -.->|"z_t: [1,32,64,64]"| E
+    E -->|"z_final: [1,32,64,64]"| K["Rescale"]
+    K -->|"z: [1,32,64,64]"| X["Unsqueeze"]
+    X -->|"z: [1,32,1,64,64]"| V["VAEDecoder"]
+    V -->|"rgb: [1,3,1,1024,1024]"| SQ["Squeeze"]
+    SQ -->|"rgb: [1,3,1024,1024]"| OUT["Image"]
+    class D,G core
+    class A,V key
