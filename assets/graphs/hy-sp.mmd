@@ -1,0 +1,13 @@
+flowchart TD
+D["Dynamic rows · 4099"] --> P["Pad to 4100"]
+P --> C["Split · 4 × 1025 rows"]
+T["Prefix · P rows on first step"] -.-> J["Local sequence assembly"]
+C --> J
+J --> M["Attention + local MoE"]:::core
+M --> X["Separate prefix and image outputs"]
+X --> A["Gather 4 dynamic shards"]
+X -. first step .-> Y["Keep one prefix"]
+A --> B["Rejoin + remove padding"]
+Y --> B
+B --> H["Select 4096 image rows"]
+classDef core fill:#1656ae,color:#fff,stroke:#10478c

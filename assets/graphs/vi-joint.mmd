@@ -1,0 +1,12 @@
+flowchart TD
+V["Video · CP local rows"] --> VX["QKV → sequence to heads"]
+VX --> VN["Q/K norm + video RoPE"]
+A["DAC features"] --> AX["Audio QKV → local head slice"]
+AX --> AN["Q/K norm + audio RoPE"]
+VN --> J["Concat Q, K, V along token axis"]
+AN --> J
+J --> F["Joint attention"]:::core
+F --> S["Split video / audio rows"]
+S --> O["Video · heads to sequence → projection"]
+S --> P["Audio · gather heads → projection"]
+classDef core fill:#1656ae,color:#fff,stroke:#10478c

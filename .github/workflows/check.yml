@@ -10,3 +10,5 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/build.py
+      - run: python3 tools/reader.py
+      - run: test -z "$(git status --porcelain -- read)"

@@ -1,0 +1,10 @@
+flowchart TD
+I["Reference image"] --> S["SigLIP2 → projector"]:::core
+I --> E["VAE encoder → latent"]
+E --> U["UNetDown"]
+S -->|"semantic rows"| M["Scatter into placeholder spans"]
+U -->|"spatial rows"| M
+T["Text embeddings"] -.-> M
+M --> X["Conditioned prefix [B,P,4096]"]:::out
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

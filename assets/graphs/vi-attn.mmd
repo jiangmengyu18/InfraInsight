@@ -1,0 +1,13 @@
+flowchart TD
+V["Video Q · 1728"] --> VA["Video attention"]:::core
+A["Audio Q · 25"] --> AA["Audio attention"]:::core
+T["Text Q · cold"] --> TA["Text self attention"]
+VK["Past + current video KV"] -.-> VA
+AK["Past + current audio KV"] -.-> VA
+AK -.-> AA
+TK["Text KV"] -.-> TA
+TK -.-> AA
+TK -.-> VA
+REF["Optional reference KV"] -.-> VA
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

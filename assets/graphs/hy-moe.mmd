@@ -1,0 +1,12 @@
+flowchart TD
+X["x_norm [B,S,4096]"] --> G["Router · 64 logits"]
+G --> K["TopK · 8 + renormalize"]
+X --> E["Routed SwiGLU · 3072"]:::core
+K -. dispatch .-> E
+E --> R["Weighted sum"]
+K -. weights .-> R
+X --> S["Shared SwiGLU · 3072"]
+S --> Y["Add · [B,S,4096]"]:::out
+R --> Y
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

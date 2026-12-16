@@ -1,5 +1,8 @@
 """Build a local index and offline copies of the HTML reports."""
 import shutil
+import hashlib
+import re
+from xml.etree import ElementTree
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -43,10 +46,29 @@ shutil.copytree(root / "assets", site / "assets")
 cards = []
 for p in sorted((root / "reports").glob("*.html")):
     meta = Meta()
-    meta.feed(p.read_text(encoding="utf8"))
+    html = p.read_text(encoding="utf8")
+    meta.feed(html)
     assert meta.title and meta.desc and not meta.links - meta.ids, (p, meta.links - meta.ids)
+    graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)">', html)
+    assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
+    roles = {key.split("-", 1)[-1] for key in graphs}
+    assert {"overview", "block", "attn"} <= roles, (p, roles)
+    if "MoE" in html:
+        assert "moe" in roles, (p, "missing expert diagram")
+    for key in graphs:
+        base = root / "assets" / "graphs" / key
+        code = base.with_suffix(".mmd").read_text(encoding="utf8")
+        svg = base.with_suffix(".svg").read_text(encoding="utf8")
+        assert code.startswith("flowchart TD") and "-->" in code, key
+        assert svg.startswith("<!-- " + hashlib.sha256(code.encode()).hexdigest() + " -->"), key
+        assert ElementTree.fromstring(svg).tag.endswith("}svg") and "flowchart-link" in svg, key
+        assert f'src="../assets/graphs/{key}.svg"' in html and f'href="../assets/graphs/{key}.mmd"' in html, key
+    assert set(re.findall(r'<section id="([^"]+)"', html)) <= meta.links, p
+    assert "<table>" in html and "FLOP" in html and 'id="refs"' in html, p
+    assert not re.search(r'<(?:script|img|link)\b[^>]*?(?:src|href)="(?:https?:)?//', html), p
     shutil.copy(p, site / "reports")
-    cards.append(f'<a class="card" href="reports/{quote(p.name)}"><small>REPORT / {len(cards)+1:02}</small><h2>{escape(meta.title)} ↗</h2><p>{escape(meta.desc)}</p></a>')
+    cover = next(g for g in graphs if g.endswith("-overview"))
+    cards.append(f'<a class="card" href="reports/{quote(p.name)}"><small>REPORT {len(cards)+1:02}　/　{len(graphs)} 张架构图</small><h2>{escape(meta.title)} ↗</h2><p>{escape(meta.desc)}</p><img src="assets/graphs/{cover}.svg" alt=""></a>')
 assert cards
 (site / "index.html").write_text(f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>InfraInsight · 模型架构与推理</title>

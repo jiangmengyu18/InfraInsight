@@ -1,0 +1,8 @@
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+*.mmd text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.yml text eol=lf

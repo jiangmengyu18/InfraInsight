@@ -1,0 +1,7 @@
+flowchart TD
+I["Reference RGB · optional"] --> E["Encoder · ResNet + downsample"] --> M["Mid · ResNet → Attn → ResNet"]
+M --> Q["Gaussian moments · 64 channels"] --> L["Condition latent · 32 channels"]
+D["Final denoised latent"] --> T["Spatial tiles · 4 ranks"] --> B["Decoder · mid + upsample"]:::core
+B --> J["Gather and stitch"] --> O["RGB · 1024 × 1024"]:::out
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

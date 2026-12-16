@@ -1,0 +1,12 @@
+flowchart TD
+W["Waveform"] --> D["DAC · 64 × 58"]
+W --> A["Wav2Vec2 · 768 × 58"]
+D --> J["Concat · 832 × 58"]
+A --> J
+J --> B["Audio projection → 4096"]
+T["Prompt"] --> L["T5Gemma encoder"] --> M["Mask trim · T × 3584"] --> Q["Text projection → 4096"]
+B --> F["Backbone"]:::core
+Q --> F
+D -.-> R["Refiner"]:::out
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

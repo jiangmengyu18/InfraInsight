@@ -1,0 +1,12 @@
+flowchart TD
+Z["Low latent · 24 × 24"] --> U["LatentUpscaler ×2"] --> N["Mix noise · new frames"]
+H["High resolution anchor"] -.-> N
+N --> D["Dense Refiner · 24 layers"]:::core
+A["DAC · 25 / 27"] -.-> D
+D --> C["Velocity update · t = 0.5"]
+C --> O["Keep 4 / 3 latent frames"]:::out
+O --> V["LightVAE temporal decode"]
+V -. reencode last image .-> H
+Previous["Previous low latent"] -. later windows .-> U
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

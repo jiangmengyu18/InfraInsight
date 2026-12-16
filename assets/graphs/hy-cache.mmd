@@ -1,0 +1,10 @@
+flowchart TD
+X["Step 4 / 6"] --> A["Layer 1"] --> B["Layers 2…32"]:::core
+A -. subtract .-> R["Residual = h32 − h1"]
+B --> R
+Y["Step 5 / 7"] --> C["Layer 1"] --> F["Add cached residual"]:::out
+R -. reuse .-> F
+B --> H["Output head · full step"]
+F --> I["Output head · reuse step"]
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
