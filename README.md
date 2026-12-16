@@ -1,27 +1,33 @@
 # InfraInsight
 
-[在线报告](https://jiangmengyu18.github.io/InfraInsight/) · [Vidu S3 Avatar Pro](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3-Avatar-Pro.html) · [MindIE Agent 接入](docs/mindie.md)
+## 功能
 
-围绕具体推理路径做架构分析。固定源码版本，按实际输入推导形状，并用运行数据核对。模型分析在 Agent 所在环境完成，GitHub Actions 只负责构建目录与发布静态页面。
+InfraInsight 将模型源码、权重配置和推理实测整理成交互式中文报告。沿一次请求查看各模块的数据流、张量形状、并行通信和缓存行为，比较不同配置下的时延、显存及输出差异。
 
-## 在 Codex 中使用
+## 最新动态
 
-克隆本仓库并在仓库根目录打开 Codex，让客户端发现 [.agents/skills](.agents/skills)。两个 Skill 都能按需使用外部 [MindIE Agent](https://gitcode.com/Ascend/MindIE-Agent)。未安装时可选择安装，或只分析已有文件。仓库不包含插件实现、检查点和原始 trace。
+- 2026-12-16 新增 [HunyuanImage 3.0 Instruct-Distil](reports/HunyuanImage-3.0-Instruct-Distil.html)，覆盖 DiT 与 VAE、四卡优化和五组 Cache-DiT 对照。
+- 已收录 [Vidu S3 Avatar Pro](reports/Vidu-S3-Avatar-Pro.html)，可交互查看不同输入下的序列长度与 KV 缓存需求。
 
-- [$model-architecture](.agents/skills/model-architecture/SKILL.md)　示例「分析 vLLM-Omni 指定提交下的 Wan2.2 图生视频，追踪 VAE、两个去噪模型的切换和四卡通信，生成中文 HTML。」
-- [$inference-profile](.agents/skills/inference-profile/SKILL.md)　示例「用我的采集表按 rank、窗口和 step 对齐算子，解释通信和计算是否重叠，并区分冷启动与稳态。」
+## 使用方式
 
-## 构建与发布
+### 本地阅读
 
-将自包含 HTML 放入 reports，提供 title 和 meta description，公共资源放入 assets。使用 Python 3.11+ 运行以下命令。
+使用有访问权限的 GitHub 账号克隆仓库，使用 Python 3 构建报告。仅需标准库。
 
 ```sh
+git clone https://github.com/jiangmengyu18/InfraInsight.git
+cd InfraInsight
 python tools/build.py
-python -m http.server 8000 --directory _site
 ```
 
-浏览 http://localhost:8000/ 检查页面。向 main 推送会触发 Pages 发布。只提交适合公开的数据。
+用浏览器打开 `_site/index.html`。更新时运行 `git pull --ff-only` 并重新构建。构建检查不会发布网站。
 
-## 方法来源
+### 分析新模型
 
-参考 [blian6/InfraInsight](https://github.com/blian6/InfraInsight) 将模型分析、性能分析和静态发布分开的做法。此处重新编写 Codex 指令、脚本、页面和分析内容。具体结构以报告所指的源码版本为准。
+在支持仓库 Skill 的客户端打开项目，提供模型版本、源码与配置路径、推理场景。可直接使用以下指令。
+
+- `$model-architecture 分析指定模型的文生图路径，核对检查点配置，绘制张量流和并行策略。`
+- `$inference-profile 对比基线和优化配置的逐请求记录，统计 P50、P95 和显存变化。`
+
+需要核验昇腾环境时，按 [MindIE Agent 接入说明](docs/mindie.md) 调用本机插件。缺失时先询问是否安装，也可仅做静态分析。将脱敏报告保存到 `reports/`，再运行构建命令更新目录。

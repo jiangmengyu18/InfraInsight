@@ -1,4 +1,4 @@
-"""Build a self-contained Pages site from report HTML files."""
+"""Build a local index and offline copies of the HTML reports."""
 import shutil
 from html import escape
 from html.parser import HTMLParser

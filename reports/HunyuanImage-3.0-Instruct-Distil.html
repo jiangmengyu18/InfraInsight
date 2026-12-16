@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HunyuanImage 3.0 Instruct-Distil</title>
+<meta name="description" content="从 4096 个图像 token 追踪 32 层 MoE、SP4 与 VAE 解码。逐步查看 Cache-DiT 如何在 8 步调度中减少 62 次层计算。">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.steps button{padding:8px 2px}.steps button span{display:block;font-size:12px}
+.partial{background:#ffefd3}.bar{background:linear-gradient(to right,#d8f4ec var(--w),#f1f5fa var(--w));color:#09493f;font-weight:bold}
+</style></head><body><main>
+<header><a href="../index.html">◈ InfraInsight</a><small>IMAGE / 2026.12.16</small></header>
+<section class="hero"><small>ASCEND 950DT × 4　/　TEXT TO IMAGE</small>
+<h1>HunyuanImage 3.0<br>Instruct-Distil</h1>
+<p>从一张 1024 × 1024 图的生成过程，追踪文本条件如何进入图像注意力、每个 token 如何选择专家，以及哪两步可以复用计算结果。范围为 Omni 文生图的去噪与解码，不含上游 AR 改写和带参考图的 ViT 编码。</p>
+<div class="grid"><div>去噪主干<b>32 层 MoE</b></div><div>单场景 E2E 降幅<b>34.50%</b></div><div>独立缓存实验 E2E 降幅<b>15.09–16.85%</b></div></div>
+<nav><a href="#path">生成路径</a> <a href="#block">层内计算</a> <a href="#parallel">并行与解码</a> <a href="#perf">优化梯度</a> <a href="#cache">逐步看缓存</a> <a href="#cases">多场景实测</a></nav></section>
+<section id="path"><small>01 / DATA FLOW</small><h2>一张图如何变成一段序列</h2>
+<div class="flow"><div><b>噪声 latent</b>32 通道 × 64 × 64</div><div><b>UNetDown</b>4096 × 4096 图像特征</div><div><b>32 层 Transformer</b>条件与图像联合计算</div><div><b>UNetUp</b>预测还原为 latent 形状</div></div>
+<p>VAE 在高、宽方向各压缩 16 倍。检查点沿用 patch_size = 1，UNetDown 注入时间信息并展平空间网格。两个 4096 分别代表空间位置数和隐藏宽度。UNetUp 只接收图像位置的输出，调度器据此更新 latent。循环结束后才执行 VAE 解码。</p>
+<div class="math">64 × 64 + t + guidance + r = 4099 个动态位置</div>
+<p>这里 t 是当前时间步，guidance 是蒸馏引导条件，r 是 MeanFlow 的目标时间条件。配置同时启用了 cfg_distilled 和 use_meanflow。引导强度 2.5 通过嵌入传入，CFG 批量倍率为 1。</p>
+<div class="scroll"><table>
+<tr><th scope="col">阶段</th><th scope="col">当前输入形状（B = 1）</th><th scope="col">注意力可用信息</th></tr>
+<tr><td>首步</td><td>[1, P + 4099, 4096]</td><td>P 为生成时间标记之前的前缀长度，按掩码处理文本与图像，保留前缀 K/V</td></tr>
+<tr><td>后续步</td><td>[1, 4099, 4096]</td><td>复用前缀 K/V，重新计算当前步动态位置的 Q/K/V</td></tr>
+<tr><td>图像输出头</td><td>[1, 4096, 4096]</td><td>剔除条件位置，恢复为 [1, 32, 64, 64]</td></tr>
+</table></div>
+<p class="source">源码定位　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L207-L218">条件计数</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L283-L289">请求布局</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1877-L1899">输入拼接</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1123-L1131">输出选择</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L3533-L3664">图像投影</a></p></section>
+<section id="block"><small>02 / DECODER BLOCK</small><h2>每层都有两次残差相加</h2>
+<div class="math">u = x + Attention(RMSNorm(x))<br>y = u + MoE(RMSNorm(u))</div>
+<h3>图像注意力 · 4 个查询头共享一组 K/V</h3>
+<p>将宽度 4096 的输入一次投影为 6144 维，再拆成 Q、K、V。Q 为 32 × 128，K 和 V 各为 8 × 128。图像分支先对 Q/K 应用二维 RoPE，再按每头 128 维进行 RMSNorm。ImageKVCacheManager 处理前缀与当步图像的注意力，输出合并为 4096 维并经过输出投影。</p>
+<h3>专家路由 · 64 选 8，另有 1 个共享专家</h3>
+<p>该检查点从第 1 层起就使用 MoE。路由器对每个位置选出 8 个专家并归一化入选权重。每个专家使用 3072 维门控中间层，将 SiLU 门控与上投影逐元素相乘，再投影回 4096 维。独立的共享 MLP 也处理每个位置，其结果与路由专家的加权输出相加。</p>
+<div class="note">仅计算 4096 个图像位置，每层有 32,768 次路由专家分配，另有 4096 次共享专家计算。路由负载取决于输入，各专家实际收到的位置数会变化。</div>
+<p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1639-L1779">MLP 与 MoE</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1780-L1942">QKV 和图像注意力</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1943-L2060">DecoderLayer</a></p></section>
+<section id="parallel"><small>03 / DISTRIBUTED INFERENCE</small><h2>四卡分别保留什么</h2>
+<div class="scroll"><table>
+<tr><th scope="col">方式</th><th scope="col">Attention</th><th scope="col">MoE</th></tr>
+<tr><td>TP4</td><td>每卡 8 个 Q 头和 2 个 KV 头，合并输出投影结果</td><td>专家内部矩阵按张量并行切分，EP 单独配置</td></tr>
+<tr><td>纯 SP4</td><td>按序列切分动态位置，Ulysses 在序列与头分片间交换数据</td><td>TP = 1，EP 关闭，每卡保留完整专家权重，处理本地序列</td></tr>
+<tr><td>SP4 + EP4</td><td>保留序列并行</td><td>分布放置路由专家，按路由交换 token，合并结果</td></tr>
+</table></div>
+<p>SP4 首步按生成时间标记分离前缀。动态段补齐至 4100 个位置，每卡 1025 个，汇聚后去掉 1 个填充位。位置索引和旋转编码同步分片。后续步没有新的文本输入。</p>
+<h3>VAE 解码决定纯 SP4 能否完成出图</h3>
+<p>纯 SP4 复制专家权重，实测整图解码时显存不足。把最终 latent 按空间切片分发给四卡解码，再汇聚拼接成图，纯 SP4 才完成本轮测试。若需要留出显存，TP4 加四卡切片只慢 22.33 ms，峰值保留显存低 63.28 GiB。</p>
+<p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L2114-L2186">序列分片计划</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L2582-L2620">补齐与长度计算</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L462-L482">投影与时间条件</a></p></section>
+<section id="perf"><small>04 / LATENCY</small><h2>逐项叠加，端到端节省 647.18 ms</h2>
+<p>单场景历史实测。各行继承上一行配置，时延取 P50，单位 ms。绿色条以首行 E2E 为满刻度。显存为四卡中最大的 PyTorch NPU 分配器保留峰值。</p>
+<div class="scroll"><table>
+<tr><th scope="col">新增变化</th><th scope="col">DiT</th><th scope="col">VAE</th><th scope="col">E2E</th><th scope="col">相邻降幅</th><th scope="col">显存 GiB</th></tr>
+<tr><td>BF16 TP4 · 算子回退</td><td>1286.79</td><td>544.49</td><td><div class="bar" style="--w:100.00%">1875.98</div></td><td>基线</td><td>53.41</td></tr>
+<tr><td>离线 W8A8 MXFP8</td><td>997.98</td><td>544.22</td><td><div class="bar" style="--w:84.60%">1587.00</div></td><td>15.40%</td><td>36.33</td></tr>
+<tr><td>恢复 2D RoPE</td><td>956.32</td><td>544.22</td><td><div class="bar" style="--w:82.22%">1542.34</div></td><td>2.81%</td><td>36.33</td></tr>
+<tr><td>恢复融合 RMSNorm</td><td>879.61</td><td>544.17</td><td><div class="bar" style="--w:78.15%">1466.13</div></td><td>4.94%</td><td>36.33</td></tr>
+<tr><td>四卡 VAE 切片 + Mesh</td><td>872.48</td><td>335.42</td><td><div class="bar" style="--w:66.69%">1251.13</div></td><td>14.66%</td><td>25.83</td></tr>
+<tr><td>切换纯 SP4</td><td>852.71</td><td>331.52</td><td><div class="bar" style="--w:65.50%">1228.80</div></td><td>1.78%</td><td>89.11</td></tr>
+</table></div>
+<p>基线使用算子回退版本。融合 RMSNorm 一项同时恢复 Q/K、层输入和注意力后三处实现。量化使用 msModelSlim 离线生成的 MXFP8 权重，参考 <a href="https://github.com/vllm-project/vllm-omni/pull/2979">Omni PR #2979</a>。</p>
+<div class="note">VAE 切片与 AllGather Mesh 同时启用。固定 HCCL_ALGO=allgather:mesh 后，单独启用切片使 E2E 从 1461.24 降至 1251.13 ms，降幅 14.38%。该通信配置用于避开测试环境中默认 AllGather 路径的超时。</div></section>
+<section id="cache"><small>05 / CACHE-DIT</small><h2>8 次更新，6 次完整前向</h2>
+<p>前缀 KV 缓存复用文本条件。Cache-DiT 则跨去噪步复用主干残差。选择任一步，查看当步执行的层和残差来源。</p>
+<div class="panel"><div class="steps"><button type="button" aria-pressed="false" class="">第 1 步<span>32 层</span></button>
+<button type="button" aria-pressed="false" class="">第 2 步<span>32 层</span></button>
+<button type="button" aria-pressed="false" class="">第 3 步<span>32 层</span></button>
+<button type="button" aria-pressed="false" class="">第 4 步<span>32 层</span></button>
+<button type="button" aria-pressed="true" class="partial">第 5 步<span>1 层</span></button>
+<button type="button" aria-pressed="false" class="">第 6 步<span>32 层</span></button>
+<button type="button" aria-pressed="false" class="partial">第 7 步<span>1 层</span></button>
+<button type="button" aria-pressed="false" class="">第 8 步<span>32 层</span></button></div>
+<p id="detail" aria-live="polite"></p></div>
+<div class="math">6 × 32 + 2 × 1 = 194 层次 / 请求　相对 256 层次减少 24.22%</div>
+<p>使用静态 medium 掩码，Fn = 1，Bn = 0。复用步仍执行首层、输出头和调度器。层调用次数的降幅不能直接当作 E2E 收益，VAE 解码等阶段仍要执行。</p></section>
+<section id="cases"><small>06 / MEASUREMENTS</small><h2>五组提示词的独立缓存对照</h2>
+<p>两组均使用 MXFP8、纯 SP4、四卡 VAE 切片和 AllGather Mesh。箭头从关闭缓存指向开启 Cache-DiT，时延单位 ms。这里使用各场景自己的无缓存基线，不与上表累计。</p>
+<div class="scroll"><table>
+<tr><th scope="col">场景</th><th scope="col">DiT P50</th><th scope="col">降幅</th><th scope="col">E2E P50</th><th scope="col">降幅</th><th scope="col">PSNR</th></tr>
+<tr><td> 山谷风光 </td><td> 879.58 → 673.35 </td><td> 23.45% </td><td> 1267.09 → 1063.28 </td><td> 16.08% </td><td> 30.27 dB </td></tr>
+<tr><td> 人物肖像 </td><td> 883.28 → 672.93 </td><td> 23.81% </td><td> 1273.01 → 1058.46 </td><td> 16.85% </td><td> 36.93 dB </td></tr>
+<tr><td> 英文招牌 </td><td> 872.20 → 671.65 </td><td> 22.99% </td><td> 1254.37 → 1050.59 </td><td> 16.25% </td><td> 34.56 dB </td></tr>
+<tr><td> 几何物体构图 </td><td> 875.62 → 674.08 </td><td> 23.02% </td><td> 1260.27 → 1061.85 </td><td> 15.74% </td><td> 42.72 dB </td></tr>
+<tr><td> 中文水墨插画 </td><td> 882.48 → 672.81 </td><td> 23.76% </td><td> 1262.40 → 1071.91 </td><td> 15.09% </td><td> 38.28 dB </td></tr>
+</table></div>
+<p>人物肖像的端到端降幅最大。山谷风光的 PSNR 最低，适合优先复核细节。PSNR 比较每组首个正式请求与同 seed 无缓存图的像素差异，无法单独判断语义或文字准确性。</p>
+<h3>复核口径</h3>
+<p>两轮均为 1024 × 1024、8 步、batch 1、seed 42、guidance 2.5。每种配置每个提示词预热 2 次，计时 10 次。DiT 与 VAE 分段同步设备，取各段四卡最大耗时。E2E 从 generate 调用至返回图像，包含框架开销。多场景共 100 个正式请求，逐卡核对了各步执行层数。</p>
+<p class="source">配置来自 Instruct-Distil 检查点。核对 vLLM-Omni a72de0985 的 8 个模型源文件与运行容器文件摘要。性能数字来自既有四卡记录，本次未重跑推理。<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L2332-L2400">逐步执行入口</a> · <a href="#path">返回生成路径 ↑</a></p></section>
+</main>
+<script>
+const buttons = document.querySelectorAll('.steps button');
+function showStep(n) {
+  buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i + 1 === n)));
+  document.getElementById('detail').textContent = [5,7].includes(n)
+    ? `第 ${n} 步执行第 1 层，加上第 ${n-1} 步保存的残差（第 32 层输出减第 1 层输出），跳过第 2 至 32 层。`
+    : `第 ${n} 步完整执行 32 层。` + ([4,6].includes(n) ? `保存第 1 层到第 32 层的输出差，供第 ${n+1} 步使用。` : '本步直接使用完整主干输出。');
+}
+buttons.forEach((button, i) => button.addEventListener('click', () => showStep(i+1)));
+showStep(5);
+</script></body></html>
