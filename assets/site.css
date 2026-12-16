@@ -40,3 +40,9 @@ tr:nth-child(odd) td{background:#f9fbfe}
 .card:hover{border-color:#497ed1;background:#f9fbff}
 .back{position:fixed;right:14px;bottom:14px;background:#154fa3;color:white;padding:7px 14px;border-radius:20px;font-size:14px}
 @media(max-width:760px){main{padding:0 16px 64px}nav{grid-template-columns:1fr;padding:16px}.card{display:block;padding:18px}.card img{display:none}.zoom{padding:12px 2px}h2{font-size:22px}h1{overflow-wrap:anywhere}.grid b{font-size:17px}dialog header{gap:6px}dialog strong{width:100%}.viewer{height:calc(100% - 120px)}}
+#weights label{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%;margin:0 14px 12px 0}
+#weights select,#weights input{padding:9px 10px;max-width:100%;border:1px solid #aabdd7;border-radius:6px;font:inherit;color:#183d73;background:#fff}
+#weights .panel td{font:14px/1.5 Consolas,monospace;white-space:nowrap}
+#weights .panel th{position:sticky;top:0}
+#weights .panel h3{margin-top:0}
+#weights .panel{min-width:0}

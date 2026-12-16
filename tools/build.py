@@ -1,6 +1,8 @@
 """Build a local index and offline copies of the HTML reports."""
 import shutil
 import hashlib
+import json
+import math
 import re
 from xml.etree import ElementTree
 from html import escape
@@ -44,11 +46,26 @@ if site.exists():
 (site / "reports").mkdir(parents=True)
 shutil.copytree(root / "assets", site / "assets")
 cards = []
+for data in (root / "assets/weights").glob("*.js"):
+    if data.name == "explorer.js":
+        continue
+    content = data.read_text(encoding="utf8").strip()
+    groups = json.loads(content.removeprefix("const checkpointGroups = ").removesuffix(";"))
+    for group in groups:
+        rows = group["rows"]
+        assert sum(row[4] for row in rows) == group["tensors"], group["name"]
+        assert 0 < group["size"] - sum(r[3] * r[4] for r in rows) <= group["files"] * 100000008
+        for name, dtype, shape, size, count in rows:
+            width = {"BF16": 2, "F16": 2, "F32": 4, "I8": 1, "U8": 1, "F8_E4M3": 1}.get(dtype)
+            if width:
+                assert math.prod(shape) * width == size, name
 for p in sorted((root / "reports").glob("*.html")):
     meta = Meta()
     html = p.read_text(encoding="utf8")
     meta.feed(html)
     assert meta.title and meta.desc and not meta.links - meta.ids, (p, meta.links - meta.ids)
+    for asset in re.findall(r'(?:src|href)="(\.\./assets/[^"]+)"', html):
+        assert (p.parent / asset).is_file(), asset
     graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)">', html)
     assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
     roles = {key.split("-", 1)[-1] for key in graphs}

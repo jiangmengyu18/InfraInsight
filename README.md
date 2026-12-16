@@ -4,9 +4,9 @@
 
 生成模型架构与推理分析
 
-从输入到输出，沿 Mermaid 架构图追踪张量变化、并行通信与缓存，结合昇腾实测评估优化收益。
+沿 Mermaid 架构图查看张量形状、权重布局、并行通信与缓存，结合昇腾实测评估优化收益。
 
-**[在线阅读模型报告 →](https://github.com/jiangmengyu18/InfraInsight/blob/main/read/README.md)**
+**[在线阅读 · jiangmengyu18.github.io/InfraInsight](https://jiangmengyu18.github.io/InfraInsight/)**
 
 </div>
 
@@ -14,5 +14,5 @@
 
 | 更新日期 | 模型 | 分析内容 |
 | :--- | :--- | :--- |
-| 2026-12-16 | [HunyuanImage 3.0 Instruct-Distil](read/HunyuanImage-3.0-Instruct-Distil.md) | AR 与 DiT、MoE 路由、四卡优化及五场景 Cache-DiT 对照 |
-| 2026-12-16 | [Vidu S3 Avatar Pro](read/Vidu-S3-Avatar-Pro.md) | 三流注意力、跨窗 KV、TP4 主干与 CP4 精修 |
+| 2026-12-16 | [Vidu S3 Avatar Pro](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3-Avatar-Pro.html) | 四个变体、W4A8 专家布局、三流注意力、跨窗 KV 与视频编解码 |
+| 2026-12-16 | [HunyuanImage 3.0 Instruct-Distil](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0-Instruct-Distil.html) | BF16 与 MXFP8 权重查询、MoE 与 VAE、四卡优化和五场景 Cache-DiT 对照 |
