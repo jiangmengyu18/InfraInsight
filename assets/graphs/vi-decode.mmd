@@ -2,22 +2,22 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    Z["NoisyLatent"] -->|"z_t: [1,48,3,24,24]"| F["Flatten"]
+    Z["NoisyLatent"] -->|"NoisyLatent: [1,48,3,24,24]"| F["Flatten"]
     F -->|"tokens: [1728,48]"| S["Split"]
     S -->|"local: [432,48]"| X["patch_embed"]
-    A["BodyAudio"] -->|"a: [1,832,25]"| T["Transpose"]
-    T -->|"a: [25,832]"| AS["Split"]
-    AS -->|"local: [Na,832]"| AE["a_embed"]
-    X -->|"x: [432,4096]"| B["MoEBlock.avatar ×29"]
-    AE -->|"a: [Na,4096]"| B
-    VH["VideoHistory"] -.->|"raw_k_v: [2,Kh,8,128]"| B
-    AH["AudioHistory"] -.->|"raw_ak_av: [2,Ka0,8,128]"| B
-    C["CaptionCache"] -.->|"ck_cv: [2,T,8,128]"| B
-    B -->|"h: [432,4096]"| O["FinalLayer"]
+    A["ChunkAudioFeatures"] -->|"ChunkAudioFeatures: [1,832,25]"| T["Transpose"]
+    T -->|"ChunkAudioRows: [25,832]"| AS["Split"]
+    AS -->|"LocalChunkAudio: [Na,832]"| AE["a_embed"]
+    X -->|"VideoTokens: [432,4096]"| B["MoEBlock.avatar ×29"]
+    AE -->|"AudioTokens: [Na,4096]"| B
+    VH["VideoHistory"] -.->|"VideoHistory: [2,Kh,8,128]"| B
+    AH["AudioHistory"] -.->|"AudioHistory: [2,Ka0,8,128]"| B
+    C["CaptionCache"] -.->|"CaptionCache: [2,T,8,128]"| B
+    B -->|"VideoStates: [432,4096]"| O["FinalLayer"]
     O -->|"local: [432,48]"| G["AllGather"]
     G -->|"v: [1728,48]"| R["Reshape"]
     R -->|"velocity: [1,48,3,24,24]"| D["EulerStep"]
-    Z -.->|"z_t: [1,48,3,24,24]"| D
-    D -->|"z_next: [1,48,3,24,24]"| Y["UpdatedLatent"]
+    Z -.->|"NoisyLatent: [1,48,3,24,24]"| D
+    D -->|"BodyLatent: [1,48,3,24,24]"| Y["BodyLatent"]
     class B core
     class VH,AH,C key

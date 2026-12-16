@@ -2,7 +2,7 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    X["Input"] -->|"x: [N,4096]"| R["RMSNorm"]
+    X["MiniFFNIn"] -->|"MiniFFNIn: [N,4096]"| R["RMSNorm"]
     R -->|"norm: [N,4096]"| S["Mul"]
     S -->|"x_scaled: [N,4096]"| L["Int8Linear"]
     L -->|"gu: [N,21760]"| P["Split"]
@@ -13,7 +13,7 @@ flowchart TD
     O -->|"out: [N,4096]"| N["RMSNorm"]
     N -->|"norm: [N,4096]"| W["Mul"]
     W -->|"delta: [N,4096]"| J["Add"]
-    J -->|"y: [N,4096]"| Y["Output"]
-    X -.->|"x: [N,4096]"| J
+    J -->|"MiniFFNOut: [N,4096]"| Y["MiniFFNOut"]
+    X -.->|"MiniFFNIn: [N,4096]"| J
     class L,O core
     class X,Y aux

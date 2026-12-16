@@ -3,21 +3,21 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph InputStage
-    A["Prefix"] -->|"ctx: [1,Pq,4096]"| J["Concat"]
-    Z["Noise"] -->|"z_t: [1,32,64,64]"| U["UNetDown"]
+    A["PrefixStates"] -->|"PrefixStates: [1,Pq,4096]"| J["Concat"]
+    Z["NoisyLatent"] -->|"NoisyLatent: [1,32,64,64]"| U["UNetDown"]
     U -->|"x_img: [B,N,D] (1,4096,4096)"| J
-    T["Time"] -.->|"t: [1]"| TE["TimestepEmbedder"]
+    T["Time"] -.->|"Time: [1]"| TE["TimestepEmbedder"]
     TE -.->|"t_emb: [1,1,4096]"| J
-    G["Scale"] -.->|"g: [1]"| GE["GuidanceEmbedder"]
+    G["GuidanceScale"] -.->|"GuidanceScale: [1]"| GE["GuidanceEmbedder"]
     GE -.->|"g_emb: [1,1,4096]"| J
-    R["NextTime"] -.->|"r: [1]"| RE["TimestepEmbedder"]
+    R["NextTime"] -.->|"NextTime: [1]"| RE["TimestepEmbedder"]
     RE -.->|"r_emb: [1,1,4096]"| J
     end
     subgraph DenoisingStage
-    J -->|"x: [B,S,D] (1,S,4096)"| D["DecoderLayer ×32"]
-    D -->|"h: [1,S,4096]"| SEL["Select"]
+    J -->|"LayerIn: [B,S,D] (1,S,4096)"| D["DecoderLayer ×32"]
+    D -->|"LayerOut: [1,S,4096]"| SEL["Select"]
     SEL -->|"img: [1,4096,4096]"| O["UNetUp"]
-    O -->|"pred: [1,32,64,64]"| OUT["Prediction"]
+    O -->|"DistillPred: [1,32,64,64]"| OUT["DistillPred"]
     end
     class D core
     class U,O key

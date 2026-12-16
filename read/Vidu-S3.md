@@ -150,7 +150,7 @@ Avatar Pro 展示双 Chunk 生成，Editing Pro 展示单个编辑 Chunk。Mini 
 
 **图 03　Conditioning · 音频切片与有效文本**
 
-音频分为肖像、主体和精修三条路径。文本完成掩码筛选后进入主干的 c_embed。
+Waveform 编码后分三路。PrefillAudioFeatures 送入 PortraitPrefill，ChunkAudioFeatures 送入 DecodeChunk，RefinerDAC 仅送入 Refiner。
 
 上层　[Avatar Pro · 两个 Chunk 的离线调用顺序 / Conditioning](#vi-overview)
 
@@ -163,6 +163,11 @@ T 为有效文本长度。58 行取前 8 行供肖像预填充，其余分两段
 <h4>T5Gemma 与文本投影</h4><p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
 
 
+<div><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
+<tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>DAC + Wav2Vec2 起始 8 行</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
+<tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
+<tr><td>RefinerDAC</td><td>[1,64,Ad]</td><td>仅 DAC，首段 25 行，后续 27 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
+</table></div>
 <h4>DAC 与 Wav2Vec2</h4><p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。首段条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
 
 
@@ -215,7 +220,7 @@ H2、W2 表示 H/2、W/2，h、w 表示 H/16、W/16。此例 H = W = 384，h = w
 
 **图 06　PortraitPrefill · 肖像前向与每层缓存写入**
 
-仅 Avatar 首次 infer 读取 cond_video_latent。在 t = 0 执行一次 forward_with_context，commit=True，直接保留肖像作为首帧。
+PortraitPrefill 读取 PortraitLatent、PrefillAudioFeatures 和 TextFeatures。在 t = 0 提交 VideoHistory、AudioHistory 和 CaptionCache，保留肖像作为首帧。
 
 上层　[Avatar Pro · 两个 Chunk 的离线调用顺序 / PortraitPrefill](#vi-overview)
 
@@ -232,7 +237,7 @@ TP4 将 576 个视频位置和 8 个音频位置分别切为每卡 144 行和 2 
 
 **图 07　DecodeChunk · 单次速度预测与 Euler 更新**
 
-每个主体 Chunk 执行三次速度预测。前两次的 z_next 回到下一步输入，第三次交付主体 latent。首个 Chunk 还在 t = 0 单独写回干净历史。
+每个主体 Chunk 复用同一份 ChunkAudioFeatures，执行三次速度预测。中间结果作为下一步 NoisyLatent，第三次更新得到 BodyLatent。首个 Chunk 还在 t = 0 写回干净历史。
 
 上层　[Avatar Pro · 两个 Chunk 的离线调用顺序 / DecodeChunk](#vi-overview)
 
@@ -251,7 +256,7 @@ TP4 每卡 432 行视频和 Na 行音频，四卡的 Na 合计为 25。Kh、Ka0 
 
 **图 08　MoEBlock.avatar · 主体 Chunk 的单层残差**
 
-对应 Pro 主干的 29 层。视频与音频共用一次 MoEAttention.avatar 调用，各自更新两次残差。
+29 层沿用相同接口。每层接收 VideoTokens 与 AudioTokens，将 VideoStates 与 AudioStates 交给下一层。末层仅 VideoStates 送到 FinalLayer。
 
 上层　[DecodeChunk · 单次速度预测与 Euler 更新 / MoEBlock.avatar](#vi-decode)
 
@@ -275,11 +280,11 @@ TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 
 
 **图 09　MoEAttention.avatar · 视频与音频 Query**
 
-同一层先调用 attend(q, …)，再调用 attend(aq, …)。视频和音频各用一套投影，当前音频 KV 供两路读取。
+VideoAttnIn 和 AudioAttnIn 已分别调制。先计算视频 Query，再计算音频 Query。VideoAttnOut 和 AudioAttnOut 返回各自的残差支路。
 
 上层　[MoEBlock.avatar · 主体 Chunk 的单层残差 / MoEAttention.avatar](#vi-block)
 
-下层与关联图　[视频Q / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [视频K / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [音频Q / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [音频K / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope)
+下层与关联图　[VideoQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [VideoK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope)
 
 [![图 09　MoEAttention.avatar · 视频与音频 Query](../assets/graphs/vi-attn.svg)](../assets/graphs/vi-attn.svg)
 
@@ -317,9 +322,9 @@ TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视
 
 **图 10　apply_rotary · 视频三轴与音频时间轴**
 
-展开当前 Chunk 的 Q 或 K。归一化和旋转保持原形状，视频身份向量由调用方在返回后相加。
+各箭头分别代表一次调用。VideoQ 与 VideoK 独立执行同一流程，AudioQ 与 AudioK 同理。视频身份向量在调用方相加。
 
-上层　[MoEAttention.avatar · 视频与音频 Query / 视频Q / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / 视频K / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / 音频Q / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / 音频K / apply_rotary](#vi-attn)
+上层　[MoEAttention.avatar · 视频与音频 Query / VideoQ / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / VideoK / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / AudioQ / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / AudioK / apply_rotary](#vi-attn)
 
 [![图 10　apply_rotary · 视频三轴与音频时间轴](../assets/graphs/vi-rope.svg)](../assets/graphs/vi-rope.svg)
 
@@ -371,7 +376,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 **图 12　Refiner · 单步速度修正与跨 Chunk 锚点**
 
-接收低分辨率 latent 和 DAC 特征。前缀拼接、升采样与单步修正均在此处展示，结果返回调用方解码。
+精修器接收 LowLatent、AnchorLatent 和 RefinerDAC。RefinerDAC 投影成 RefAudioTokens，视频分支输出 RefinedLatent 后交给 LightVAE。
 
 上层　[Avatar Pro · 两个 Chunk 的离线调用顺序 / Refiner](#vi-overview)
 
@@ -394,7 +399,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 **图 13　RefinerBlock · 视频与音频残差分支**
 
-展开 Avatar 精修器 24 层中的一层。联合注意力后，视频和音频分别更新各自的残差与 FFN。
+单层接收 RefVideoTokens 和 RefAudioTokens。RefVideoStates 与 RefAudioStates 传给下一层，末层仅 RefVideoStates 进入输出头。
 
 上层　[Refiner · 单步速度修正与跨 Chunk 锚点 / RefinerBlock](#vi-refine)
 

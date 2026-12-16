@@ -2,22 +2,22 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    REF["References"] -->|"ref: [1,48,1,hr,wr]"| RC["prefill_editing"]
-    P["Text"] -.->|"ctx: [T,3584]"| RC
-    RC -->|"ref_kv: [2,R,8,128]"| RK["ReferenceKV"]
-    RK -->|"ref_kv: [2,R,8,128]"| A["FirstForward"]
-    RC -->|"text_kv: [2,T,8,128]"| A
-    S["Source"] -->|"src: [1,48,F,h,w]"| X["Slice"]
+    REF["ReferenceLatent"] -->|"ReferenceLatent: [1,48,1,hr,wr]"| RC["prefill_editing"]
+    P["EditText"] -.->|"EditText: [T,3584]"| RC
+    RC -->|"EditRefKV: [2,R,8,128]"| RK["ReferenceKV"]
+    RK -->|"EditRefKV: [2,R,8,128]"| A["FirstForward"]
+    RC -->|"EditTextKV: [2,T,8,128]"| A
+    S["SourceLatent"] -->|"SourceLatent: [1,48,F,h,w]"| X["Slice"]
     X -->|"frame: [1,48,1,h,w]"| A
-    H["History"] -.->|"kv_hist: [2,Kh,8,128]"| A
-    Z["Noise"] -->|"z_t: [1,48,1,h,w]"| A
+    H["EditHistory"] -.->|"EditHistory: [2,Kh,8,128]"| A
+    Z["EditNoise"] -->|"EditNoise: [1,48,1,h,w]"| A
     A -->|"v1: [1,48,1,h,w]"| E["EulerStep"]
-    Z -.->|"z_t: [1,48,1,h,w]"| E
+    Z -.->|"EditNoise: [1,48,1,h,w]"| E
     E -->|"z_mid: [1,48,1,h,w]"| B["SecondForward"]
     A -.->|"workspace: [2,K,8,128]"| B
     B -->|"v2: [1,48,1,h,w]"| U["EulerStep"]
     E -.->|"z_mid: [1,48,1,h,w]"| U
     U -->|"z_LR: [1,48,1,h,w]"| R["Refiner"]
     R -->|"z_HR: [1,48,1,2h,2w]"| V["LightVAE"]
-    V -->|"rgb: [1,3,f,32h,32w]"| O["Output"]
+    V -->|"EditedRGB: [1,3,f,32h,32w]"| O["EditedRGB"]
     class RC,A,B core

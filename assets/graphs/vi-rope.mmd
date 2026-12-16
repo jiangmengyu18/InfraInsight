@@ -4,7 +4,8 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph Video
     direction TB
-    X["VideoQK"] -->|"x: [1728,8,128]"| N["RMSNorm"]
+    X["VideoQ"] -->|"VideoQ: [1728,8,128]"| N["RMSNorm"]
+    KIN["VideoK"] -->|"VideoK: [1728,8,128]"| N
     N -->|"norm: [1728,8,128]"| S["Split"]
     S -->|"time: [1728,8,32]"| T["RoPE"]
     T -->|"rot_t: [1728,8,32]"| J["Concat"]
@@ -12,12 +13,15 @@ flowchart TD
     H -->|"rot_h: [1728,8,48]"| J
     S -->|"width: [1728,8,48]"| W["RoPE"]
     W -->|"rot_w: [1728,8,48]"| J
-    J -->|"rot: [1728,8,128]"| Y["VideoOutput"]
+    J -->|"RotVideoK: [1728,8,128]"| KOUT["RotVideoK"]
+    J -->|"RotVideoQ: [1728,8,128]"| Y["RotVideoQ"]
     end
     subgraph Audio
     direction TB
-    A["AudioQK"] -->|"a: [25,8,128]"| AN["RMSNorm"]
+    A["AudioQ"] -->|"AudioQ: [25,8,128]"| AN["RMSNorm"]
+    AKIN["AudioK"] -->|"AudioK: [25,8,128]"| AN
     AN -->|"norm: [25,8,128]"| R["RoPE1D"]
-    R -->|"rot: [25,8,128]"| AO["AudioOutput"]
+    R -->|"RotAudioK: [25,8,128]"| AKOUT["RotAudioK"]
+    R -->|"RotAudioQ: [25,8,128]"| AO["RotAudioQ"]
     end
     class T,H,W,R key

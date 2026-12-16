@@ -22,7 +22,7 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 <p>官方的 80B 总量与 13B 激活量是模型规模的近似口径。下文分别给出文件内的存储元素、单位置激活的专家矩阵与整套权重的磁盘字节数。</p>
 </section>
 <section id="path"><h2>1. 整体架构与张量流</h2>
-<figure data-graph="hy-series">
+<figure data-graph="hy-series" id="hy-series">
 <figcaption><b>图 01　HunyuanImage 3.0 · 版本选择和最终解码</b><a href="../assets/graphs/hy-series.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-series.svg" aria-label="放大HunyuanImage 3.0 · 版本选择和最终解码"><img src="../assets/graphs/hy-series.svg" alt="HunyuanImage 3.0 · 版本选择和最终解码"></a>
 <p class="legend">示例 B = 1，目标为 1024²。P 包含模板和可选的参考条件。标准 CFG 以引导强度大于 1 为例，关闭时直接使用条件预测。</p>
@@ -47,7 +47,7 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 <tr><td>scores · 路由</td><td>[BS,E] → [BS,k]</td><td>每个位置从 64 个专家里选 8 个</td><td>[4099,64] → [4099,8]</td></tr>
 <tr><td>prediction · 输出头</td><td>[B,C,h,w]</td><td>选择 4096 行，再恢复空间布局</td><td>[1,32,64,64]</td></tr>
 <tr><td>image · 解码</td><td>[B,3,1,16h,16w]</td><td>去掉长度为 1 的时间轴</td><td>[1,3,1024,1024]</td></tr></table></div>
-<h3>1.1　蒸馏版实例 · 8 步文生图</h3><figure data-graph="hy-overview">
+<h3>1.1　蒸馏版实例 · 8 步文生图</h3><figure data-graph="hy-overview" id="hy-overview">
 <figcaption><b>图 02　DistilledForward · 单次蒸馏预测</b><a href="../assets/graphs/hy-overview.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-overview.svg" aria-label="放大DistilledForward · 单次蒸馏预测"><img src="../assets/graphs/hy-overview.svg" alt="DistilledForward · 单次蒸馏预测"></a>
 <p class="legend">N = 4096，D = 4096。Pq 为本次实际参与计算的前缀行数。首步 Pq = P，前缀 KV 命中后 Pq = 0。S = Pq + 4099。SP4 和 Cache-DiT 是该层栈的可选执行策略。</p>
@@ -95,21 +95,21 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 </section>
 <section id="modules"><h2>2. 关键模块</h2>
 <h3 id="block">2.1　共享 Transformer 与稀疏专家</h3>
-<figure data-graph="hy-block">
+<figure data-graph="hy-block" id="hy-block">
 <figcaption><b>图 03　DecoderLayer · 两处预归一化与残差</b><a href="../assets/graphs/hy-block.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-block.svg" aria-label="放大DecoderLayer · 两处预归一化与残差"><img src="../assets/graphs/hy-block.svg" alt="DecoderLayer · 两处预归一化与残差"></a>
 <p class="legend">B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先归一化，再进入子层。</p>
 </figure>
 <div class="math">u = x + Attention(RMSNorm(x))<br>y = u + MoE(RMSNorm(u))</div>
 <h4>图像注意力 · 4 个查询头共享一组 K/V</h4>
-<figure data-graph="hy-attn">
+<figure data-graph="hy-attn" id="hy-attn">
 <figcaption><b>图 04　HunYuanAttention · 图像 GQA 与前缀 KV</b><a href="../assets/graphs/hy-attn.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-attn.svg" aria-label="放大HunYuanAttention · 图像 GQA 与前缀 KV"><img src="../assets/graphs/hy-attn.svg" alt="HunYuanAttention · 图像 GQA 与前缀 KV"></a>
 <p class="legend">按未分片逻辑形状标注。K 表示可见键的总行数，K/V 标注为各自的形状。前缀缓存命中时 K = P + S，首步从零预填充时 K = S。掩码为逻辑广播形状。</p>
 </figure>
 <p>将宽度 4096 的输入一次投影为 6144 维，再拆成 Q、K、V。Q 为 32 × 128，K 和 V 各为 8 × 128。图像分支先对 Q/K 应用二维 RoPE，再按每头 128 维进行 RMSNorm。ImageKVCacheManager 处理前缀与当步图像的注意力，输出合并为 4096 维并经过输出投影。</p>
 <h4>专家路由 · 64 选 8，另有 1 个共享专家</h4>
-<figure data-graph="hy-moe">
+<figure data-graph="hy-moe" id="hy-moe">
 <figcaption><b>图 05　SparseMoE · 路由专家与共享分支</b><a href="../assets/graphs/hy-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-moe.svg" aria-label="放大SparseMoE · 路由专家与共享分支"><img src="../assets/graphs/hy-moe.svg" alt="SparseMoE · 路由专家与共享分支"></a>
 <p class="legend">路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有路由专家的 m 合计为 8×B×S。共享专家额外处理 B×S 行。</p>
@@ -122,20 +122,20 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 <div class="mask"><span class="causal">1</span><span class="empty">0</span><span class="empty">0</span><span class="empty">0</span><span class="empty">0</span><span class="empty">0</span><span class="causal">1</span><span class="causal">1</span><span class="empty">0</span><span class="empty">0</span><span class="empty">0</span><span class="empty">0</span><span class="causal">1</span><span class="causal">1</span><span class="causal">1</span><span class="empty">0</span><span class="empty">0</span><span class="empty">0</span><span class="causal">1</span><span class="causal">1</span><span class="causal">1</span><span class="full">1</span><span class="full">1</span><span class="full">1</span><span class="causal">1</span><span class="causal">1</span><span class="causal">1</span><span class="full">1</span><span class="full">1</span><span class="full">1</span><span class="causal">1</span><span class="causal">1</span><span class="causal">1</span><span class="full">1</span><span class="full">1</span><span class="full">1</span></div>
 <p>生成分支将 Q、K 拆为多头，使用图像二维位置对应的 cos/sin 表。核对版本的原生实现先转 FP32 旋转，再转 BF16 做按头归一化。V 保持内容向量。逻辑上的可见区域不代表物理内核一定跳过所有被掩码的位置。</p>
 <h3 id="stages">2.3　AR 过渡、视觉条件与 VAE</h3>
-<figure data-graph="hy-bridge">
+<figure data-graph="hy-bridge" id="hy-bridge">
 <figcaption><b>图 06　PreparePrefix · 模板、可选 AR 与前缀重建</b><a href="../assets/graphs/hy-bridge.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-bridge.svg" aria-label="放大PreparePrefix · 模板、可选 AR 与前缀重建"><img src="../assets/graphs/hy-bridge.svg" alt="PreparePrefix · 模板、可选 AR 与前缀重建"></a>
 <p class="legend">Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为重建的前缀长度，Pkv 为可复用长度。纯文本与带参考图的输出二选一。</p>
-</figure><p>可选 AR 阶段先预填充，再逐 token 生成文本。切换阶段时重建模板、分辨率对应的图像占位和位置索引。可通过 cot_text 传入生成文本。只有前缀对齐且启用 KV 注入，才可复用已有键值。直接文生图的首步自行建立前缀。</p><figure data-graph="hy-vision">
+</figure><p>可选 AR 阶段先预填充，再逐 token 生成文本。切换阶段时重建模板、分辨率对应的图像占位和位置索引。可通过 cot_text 传入生成文本。只有前缀对齐且启用 KV 注入，才可复用已有键值。直接文生图的首步自行建立前缀。</p><figure data-graph="hy-vision" id="hy-vision">
 <figcaption><b>图 07　ImageCondition · 双路参考图条件</b><a href="../assets/graphs/hy-vision.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-vision.svg" aria-label="放大ImageCondition · 双路参考图条件"><img src="../assets/graphs/hy-vision.svg" alt="ImageCondition · 双路参考图条件"></a>
 <p class="legend">H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode 包括后验采样。</p>
-</figure><p>参考图的语义路径由 SigLIP2 编码并经投影对齐到主干宽度。另一条路径将 VAE latent 转成空间 token。两路根据各自的 mask 放回指定位置，语义 token 数由预处理后的网格决定。纯文生图不支付这两路编码开销。</p><figure data-graph="hy-encoder">
+</figure><p>参考图的语义路径由 SigLIP2 编码并经投影对齐到主干宽度。另一条路径将 VAE latent 转成空间 token。两路根据各自的 mask 放回指定位置，语义 token 数由预处理后的网格决定。纯文生图不支付这两路编码开销。</p><figure data-graph="hy-encoder" id="hy-encoder">
 <figcaption><b>图 08　VAEEncode · 参考图编码与采样</b><a href="../assets/graphs/hy-encoder.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-encoder.svg" aria-label="放大VAEEncode · 参考图编码与采样"><img src="../assets/graphs/hy-encoder.svg" alt="VAEEncode · 参考图编码与采样"></a>
 <p class="legend">示例 B = 1，H = W = 1024。编码末端将 1024 通道重排为 64 组，每组 16 通道取均值，再与卷积输出相加。</p>
 </figure>
-<figure data-graph="hy-vae">
+<figure data-graph="hy-vae" id="hy-vae">
 <figcaption><b>图 09　VAEDecoder · 分片解码与拼接</b><a href="../assets/graphs/hy-vae.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-vae.svg" aria-label="放大VAEDecoder · 分片解码与拼接"><img src="../assets/graphs/hy-vae.svg" alt="VAEDecoder · 分片解码与拼接"></a>
 <p class="legend">时间维为 1。入口按通道重复 32 次形成残差。h、w 表示单片网格，Nt 是汇聚的切片总数，图示各片等形的逻辑布局。</p>
@@ -143,7 +143,7 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 
 </section>
 <section id="variants"><h2>3. 版本差异与权重布局</h2>
-<figure data-graph="hy-guidance">
+<figure data-graph="hy-guidance" id="hy-guidance">
 <figcaption><b>图 10　StandardCFG · 双路预测合并</b><a href="../assets/graphs/hy-guidance.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-guidance.svg" aria-label="放大StandardCFG · 双路预测合并"><img src="../assets/graphs/hy-guidance.svg" alt="StandardCFG · 双路预测合并"></a>
 <p class="legend">条件预测 c 和无条件预测 u 的形状一致。每个样本用标量 g 计算 u + g(c − u)。</p>
@@ -204,7 +204,7 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 <tr><td>纯 SP4</td><td>按序列切分动态位置，Ulysses 在序列与头分片间交换数据</td><td>TP = 1，EP 关闭，每卡保留完整专家权重，处理本地序列</td></tr>
 <tr><td>SP4 + EP4</td><td>保留序列并行</td><td>分布放置路由专家，按路由交换 token，合并结果</td></tr>
 </table></div>
-<figure data-graph="hy-sp">
+<figure data-graph="hy-sp" id="hy-sp">
 <figcaption><b>图 11　纯 SP4 · 首步保留前缀，动态段单独切分</b><a href="../assets/graphs/hy-sp.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-sp.svg" aria-label="放大纯 SP4 · 首步保留前缀，动态段单独切分"><img src="../assets/graphs/hy-sp.svg" alt="纯 SP4 · 首步保留前缀，动态段单独切分"></a>
 <p class="legend">此图的 P 仅指本次参与计算的前缀行数，后续步 P = 0。图中分片后展示单卡范围，汇聚后恢复为全局范围。</p>
@@ -223,7 +223,7 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 <tr><td>少步蒸馏</td><td>guidance 与 r 参与每一步</td><td>8 步权重，未做与非蒸馏版的同条件对照</td></tr>
 <tr><td>跨步缓存</td><td>仅在第 5、7 步复用剩余层</td><td>独立五场景对照，保留 8 次调度更新</td></tr></table></div>
 <h3 id="cache">4.4　Cache-DiT · 8 次更新与 6 次完整前向</h3>
-<figure data-graph="hy-cache">
+<figure data-graph="hy-cache" id="hy-cache">
 <figcaption><b>图 12　跨步残差 · 完整步和复用步</b><a href="../assets/graphs/hy-cache.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/hy-cache.svg" aria-label="放大跨步残差 · 完整步和复用步"><img src="../assets/graphs/hy-cache.svg" alt="跨步残差 · 完整步和复用步"></a>
 <p class="legend">以蒸馏版后续步为例，显示汇聚后的全局等价形状。残差在隐藏状态空间相加，输出头才恢复 32 通道。</p>

@@ -2,27 +2,27 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    Z["LowLatent"] -->|"z_LR: [1,48,n,24,24]"| J["Concat"]
-    P["PreviousLR"] -.->|"prev: [1,48,1,24,24]"| J
+    Z["LowLatent"] -->|"LowLatent: [1,48,n,24,24]"| J["Concat"]
+    P["PreviousLR"] -.->|"PreviousLR: [1,48,1,24,24]"| J
     J -->|"x: [1,48,4,24,24]"| U["LatentUpscaler"]
     U -->|"up: [1,48,4,48,48]"| S["Scatter"]
-    H["Anchor"] -.->|"ref: [1,48,1,48,48]"| S
+    H["AnchorLatent"] -.->|"AnchorLatent: [1,48,1,48,48]"| S
     S -->|"state: [1,48,4,48,48]"| N["Slice"]
     N -->|"new: [1,48,3,48,48]"| M["Mul"]
     M -->|"half: [1,48,3,48,48]"| A["Add"]
-    R["Noise"] -->|"eps: [1,48,3,48,48]"| E["Mul"]
+    R["RefinerNoise"] -->|"RefinerNoise: [1,48,3,48,48]"| E["Mul"]
     E -->|"half: [1,48,3,48,48]"| A
     A -->|"noisy: [1,48,3,48,48]"| C["Concat"]
-    H -.->|"ref: [1,48,1,48,48]"| C
+    H -.->|"AnchorLatent: [1,48,1,48,48]"| C
     C -->|"z_t: [1,48,4,48,48]"| FL["Reshape"]
     FL -->|"rows: [9216,1,48]"| SP["Split"]
     SP -->|"local: [2304,1,48]"| TR["Transpose"]
     TR -->|"x: [1,2304,48]"| PE["patch_embed"]
-    PE -->|"x: [1,2304,4096]"| D["RefinerBlock ×24"]
-    DAC["DAC"] -.->|"dac: [1,64,Ad]"| DT["Transpose"]
-    DT -->|"features: [1,Ad,64]"| DA["a_embed"]
-    DA -->|"a: [1,Ad,4096]"| D
-    D -->|"h: [1,2304,4096]"| PROJ["FinalLayer"]
+    PE -->|"RefVideoTokens: [1,2304,4096]"| D["RefinerBlock ×24"]
+    DAC["RefinerDAC"] -.->|"RefinerDAC: [1,64,Ad]"| DT["Transpose"]
+    DT -->|"RefinerDACRows: [1,Ad,64]"| DA["a_embed"]
+    DA -->|"RefAudioTokens: [1,Ad,4096]"| D
+    D -->|"RefVideoStates: [1,2304,4096]"| PROJ["FinalLayer"]
     PROJ -->|"local: [1,2304,48]"| TT["Transpose"]
     TT -->|"v: [2304,1,48]"| GG["AllGather"]
     GG -->|"v: [9216,1,48]"| RES["Reshape"]
@@ -31,7 +31,7 @@ flowchart TD
     K -->|"delta: [1,48,3,48,48]"| F["Sub"]
     A -.->|"noisy: [1,48,3,48,48]"| F
     F -->|"clean: [1,48,3,48,48]"| Q["Concat"]
-    H -.->|"first: [1,48,1,48,48]"| Q
-    Q -->|"z_HR: [1,48,n,48,48]"| O["RefinedLatent"]
+    H -.->|"AnchorLatent: [1,48,1,48,48]"| Q
+    Q -->|"RefinedLatent: [1,48,n,48,48]"| O["RefinedLatent"]
     class D core
     class U,GG key

@@ -3,7 +3,7 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph Router
-    X["LocalInput"] -->|"local: [432,4096]"| G["AllGather"]
+    X["MoEIn"] -->|"MoEIn: [432,4096]"| G["AllGather"]
     G -->|"x: [1728,4096]"| R["Linear"]
     R -->|"proj: [1728,1024]"| A["GELU"]
     A -->|"act: [1728,1024]"| F["Cast"]
@@ -12,7 +12,7 @@ flowchart TD
     AR -->|"logits: [1728,256]"| S["Sigmoid"]
     S -->|"scores: [1728,256]"| B["Add"]
     B -->|"biased: [1728,256]"| K["TopK"]
-    Bias["ExpertBias"] -.->|"bias: [256]"| B
+    Bias["ExpertBias"] -.->|"ExpertBias: [256]"| B
     K -->|"indices: [1728,8]"| GA["Gather"]
     S -.->|"scores: [1728,256]"| GA
     GA -->|"scores: [1728,8]"| N["Normalize"]
@@ -28,7 +28,7 @@ flowchart TD
     N -.->|"weights: [1728,8]"| W
     W -->|"weighted: [1728,8,4096]"| SUM["ReduceSum"]
     SUM -->|"partial: [1728,4096]"| RS["ReduceScatter"]
-    RS -->|"y: [432,4096]"| Y["Output"]
+    RS -->|"MoEOut: [432,4096]"| Y["MoEOut"]
     end
     class E,O core
     class G,AR,RS key

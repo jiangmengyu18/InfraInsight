@@ -2,7 +2,7 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    X["Input"] -->|"x: [B,S,4096]"| F["Flatten"]
+    X["MoEIn"] -->|"MoEIn: [B,S,4096]"| F["Flatten"]
     F -->|"x: [BS,4096]"| G["RouterLinear"]
     G -->|"logits: [BS,64]"| A["Softmax"]
     A -->|"scores: [BS,64]"| K["TopK"]
@@ -26,7 +26,7 @@ flowchart TD
     SO -->|"shared: [BS,4096]"| R["Add"]
     C -->|"routed: [BS,4096]"| R
     R -->|"y: [BS,4096]"| H["Reshape"]
-    H -->|"y: [B,S,4096]"| OUT["Output"]
+    H -->|"MoEOut: [B,S,4096]"| OUT["MoEOut"]
     class E,O core
     class G,SG,SO key
     class X,OUT aux

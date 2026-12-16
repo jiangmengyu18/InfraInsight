@@ -4,7 +4,7 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph LightVAE
     direction TB
-    L["VideoLatent"] -->|"z: [1,48,n,48,48]"| D["Div"]
+    L["RefinedLatent"] -->|"RefinedLatent: [1,48,n,48,48]"| D["Div"]
     D -->|"scaled: [1,48,n,48,48]"| J["Add"]
     J -->|"latent: [1,48,n,48,48]"| Z["Conv3d"]
     Z -->|"x: [1,48,n,48,48]"| F["Conv3d"]
@@ -13,7 +13,7 @@ flowchart TD
     RN -->|"norm: [1,64,f,384,384]"| SI["SiLU"]
     SI -->|"h: [1,64,f,384,384]"| O["Conv3d"]
     O -->|"px: [1,12,f,384,384]"| Y["PixelShuffle"]
-    Y -->|"rgb: [1,3,f,768,768]"| END["Video"]
-    H["FeatureCache"] -.->|"prefix: [1,C,t,hc,wc]"| R
+    Y -->|"ChunkRGB: [1,3,f,768,768]"| END["ChunkRGB"]
+    H["ConvCache"] -.->|"ConvCache: [1,C,t,hc,wc]"| R
     end
     class R core

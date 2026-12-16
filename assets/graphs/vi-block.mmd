@@ -3,37 +3,37 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph AttentionResidual
-    VH["VideoHistory"] -.->|"raw_k_v: [2,Kh,8,128]"| A
-    AH["AudioHistory"] -.->|"raw_ak_av: [2,Ka0,8,128]"| A
-    TK["CaptionCache"] -.->|"ck_cv: [2,T,8,128]"| A
-    X["Video"] -->|"x: [432,4096]"| N["RMSNorm"]
+    VH["VideoHistory"] -.->|"VideoHistory: [2,Kh,8,128]"| A
+    AH["AudioHistory"] -.->|"AudioHistory: [2,Ka0,8,128]"| A
+    TK["CaptionCache"] -.->|"CaptionCache: [2,T,8,128]"| A
+    X["VideoTokens"] -->|"VideoTokens: [432,4096]"| N["RMSNorm"]
     N -->|"h: [432,4096]"| S["Mul"]
-    S -->|"h_scaled: [432,4096]"| A["MoEAttention.avatar"]
-    A -->|"a: [432,4096]"| N2["RMSNorm"]
+    S -->|"VideoAttnIn: [432,4096]"| A["MoEAttention.avatar"]
+    A -->|"VideoAttnOut: [432,4096]"| N2["RMSNorm"]
     N2 -->|"norm: [432,4096]"| G["Mul"]
     G -->|"delta: [432,4096]"| R["Add"]
-    X -.->|"x: [432,4096]"| R
+    X -.->|"VideoTokens: [432,4096]"| R
     end
     subgraph FFNResidual
     R -->|"u: [432,4096]"| M["RMSNorm"]
     M -->|"norm: [432,4096]"| L["Mul"]
     L -->|"h0: [432,4096]"| D["DenseMLP"]
     D -->|"y0: [432,4096]"| N3["RMSNorm"]
-    L -->|"h1_28: [432,4096]"| MO["MoE"]
-    MO -->|"y1_28: [432,4096]"| N3
+    L -->|"MoEIn: [432,4096]"| MO["MoE"]
+    MO -->|"MoEOut: [432,4096]"| N3
     N3 -->|"norm: [432,4096]"| MG["Mul"]
     MG -->|"delta: [432,4096]"| J["Add"]
-    J -->|"y: [432,4096]"| OUT["VideoOutput"]
+    J -->|"VideoStates: [432,4096]"| OUT["VideoStates"]
     R -.->|"u: [432,4096]"| J
     end
     subgraph AudioResidual
-    AX["Audio"] -->|"audio: [Na,4096]"| AN["RMSNorm"]
+    AX["AudioTokens"] -->|"AudioTokens: [Na,4096]"| AN["RMSNorm"]
     AN -->|"norm: [Na,4096]"| AM["Mul"]
-    AM -->|"scaled: [Na,4096]"| A
-    A -->|"ax: [Na,4096]"| AO["RMSNorm"]
+    AM -->|"AudioAttnIn: [Na,4096]"| A
+    A -->|"AudioAttnOut: [Na,4096]"| AO["RMSNorm"]
     AO -->|"norm: [Na,4096]"| AG["Mul"]
     AG -->|"delta: [Na,4096]"| AR["Add"]
-    AX -.->|"audio: [Na,4096]"| AR
+    AX -.->|"AudioTokens: [Na,4096]"| AR
     AR -->|"u: [Na,4096]"| AN2["RMSNorm"]
     AN2 -->|"norm: [Na,4096]"| AM2["Mul"]
     AM2 -->|"scaled: [Na,4096]"| AF["a_mlp"]
@@ -41,7 +41,7 @@ flowchart TD
     AO2 -->|"norm: [Na,4096]"| AG2["Mul"]
     AG2 -->|"delta: [Na,4096]"| AJ["Add"]
     AR -.->|"u: [Na,4096]"| AJ
-    AJ -->|"a: [Na,4096]"| AY["AudioOutput"]
+    AJ -->|"AudioStates: [Na,4096]"| AY["AudioStates"]
     end
     class A,MO,AF core
     class X,OUT,AX,AY aux

@@ -2,27 +2,27 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    I["Portrait"] -->|"rgb: [1,3,1,384,384]"| V["WanEncoder"]
-    V -->|"head: [1,48,1,24,24]"| P["PortraitPrefill"]
-    A["Audio"] -->|"wav: [1,2,48000]"| C["Conditioning"]
-    T["Prompt"] -->|"ids: [1,L]"| C
-    C -.->|"head_audio: [1,832,8]"| P
-    C -.->|"text: [T,3584]"| P
-    P -.->|"raw_video_kv: [2,576,8,128]"| D["DecodeChunk"]
-    P -.->|"raw_audio_kv: [2,8,8,128]"| AH["AudioHistory"]
-    AH -.->|"kv: [2,8,8,128]"| D
-    P -.->|"text_kv: [2,T,8,128]"| D
-    C -.->|"audio: [1,832,25]"| D
-    Z["Noise"] -->|"z_t: [1,48,3,24,24]"| D
-    D -->|"body: [1,48,3,24,24]"| Q["Concat"]
-    V -.->|"first_only: [1,48,1,24,24]"| Q
-    Q -->|"z_LR: [1,48,n,24,24]"| CPU["CopyToCPU"]
-    CPU -->|"z_LR: [1,48,n,24,24]"| G["CopyToNPU"]
-    G -->|"z_LR: [1,48,n,24,24]"| M["Refiner"]
-    C -.->|"dac: [1,64,Ad]"| M
-    W["Anchor"] -.->|"ref: [1,48,1,48,48]"| M
-    M -->|"z_HR: [1,48,n,48,48]"| L["LightVAE"]
-    L -->|"frames: [1,3,f,768,768]"| Y["Concat"]
-    Y -->|"rgb: [1,3,25,768,768]"| OUT["Video"]
+    I["PortraitRGB"] -->|"PortraitRGB: [1,3,1,384,384]"| V["WanEncoder"]
+    V -->|"PortraitLatent: [1,48,1,24,24]"| P["PortraitPrefill"]
+    A["Waveform"] -->|"Waveform: [1,2,48000]"| C["Conditioning"]
+    T["PromptIDs"] -->|"PromptIDs: [1,L]"| C
+    C -.->|"PrefillAudioFeatures: [1,832,8]"| P
+    C -.->|"TextFeatures: [T,3584]"| P
+    P -.->|"VideoHistory: [2,576,8,128]"| D["DecodeChunk"]
+    P -.->|"AudioHistory: [2,8,8,128]"| AH["AudioHistory"]
+    AH -.->|"AudioHistory: [2,8,8,128]"| D
+    P -.->|"CaptionCache: [2,T,8,128]"| D
+    C -.->|"ChunkAudioFeatures: [1,832,25]"| D
+    Z["NoisyLatent"] -->|"NoisyLatent: [1,48,3,24,24]"| D
+    D -->|"BodyLatent: [1,48,3,24,24]"| Q["Concat"]
+    V -.->|"PortraitLatent: [1,48,1,24,24]"| Q
+    Q -->|"LowLatent: [1,48,n,24,24]"| CPU["CopyToCPU"]
+    CPU -->|"LowLatent: [1,48,n,24,24]"| G["CopyToNPU"]
+    G -->|"LowLatent: [1,48,n,24,24]"| M["Refiner"]
+    C -.->|"RefinerDAC: [1,64,Ad]"| M
+    W["AnchorLatent"] -.->|"AnchorLatent: [1,48,1,48,48]"| M
+    M -->|"RefinedLatent: [1,48,n,48,48]"| L["LightVAE"]
+    L -->|"ChunkRGB: [1,3,f,768,768]"| Y["Concat"]
+    Y -->|"AvatarRGB: [1,3,25,768,768]"| OUT["AvatarRGB"]
     class P,D,M core
     class V,C,L key

@@ -38,7 +38,7 @@ for report in sorted((root / "reports").glob("*.html")):
     toc = "\n".join(f"- [{heading}](#{key})" for key, heading, _ in sections)
     out = [f"[← 全部报告](README.md)\n\n# {title}", desc, "## 目录", toc]
     for key, heading, body in sections:
-        body = re.sub(r'<figure data-graph="([^"]+)">\s*<figcaption><b>(.*?)</b>.*?<p class="legend">(.*?)</p>\s*</figure>',
+        body = re.sub(r'<figure data-graph="([^"]+)" id="\1">\s*<figcaption><b>(.*?)</b>.*?<p class="legend">(.*?)</p>\s*</figure>',
                       graph, body, flags=re.S)
         body = re.sub(r'<div class="panel"><div class="steps">.*?</p></div>',
                       '<p>第 1 至 8 步依次执行 32、32、32、32、1、32、1、32 层。第 5 步读第 4 步残差，第 7 步读第 6 步残差。</p>',

@@ -70,7 +70,7 @@ for p in sorted((root / "reports").glob("*.html")):
     assert meta.title and meta.desc and not meta.links - meta.ids, (p, meta.links - meta.ids)
     for asset in re.findall(r'(?:src|href)="(\.\./assets/[^"]+)"', html):
         assert (p.parent / asset).is_file(), asset
-    graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)">', html)
+    graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)" id="\1">', html)
     assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
     diagrams.validate(graphs)
     assert html.index("assets/diagram-index.js") < html.index("assets/report.js")

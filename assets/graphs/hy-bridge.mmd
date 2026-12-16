@@ -2,7 +2,7 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    P["Prompt"] -->|"ids: [B,L]"| T["ApplyChatTemplate"]
+    P["PromptIDs"] -->|"PromptIDs: [B,L]"| T["ApplyChatTemplate"]
     T -->|"ids: [B,Lp]"| A["Embedding"]
     A -->|"h: [B,Lp,4096]"| F["CausalLayer ×32"]
     F -->|"h: [B,La,4096]"| O["LMHead"]
@@ -11,9 +11,9 @@ flowchart TD
     C -->|"cot: [B,Lc]"| R["BuildLayout"]
     T -.->|"ids: [B,Lp]"| R
     R -->|"prefix_ids: [B,P]"| E["Embedding"]
-    E -->|"ctx: [B,P,4096]"| M["ImageCondition"]
-    I["Reference"] -.->|"rgb: [B,3,H,W]"| M
-    E -->|"text_only: [B,P,4096]"| Y["Prefix"]
-    M -->|"multimodal: [B,P,4096]"| Y
-    F -.->|"aligned_kv: [2,B,Pkv,8,128]"| K["PrefixCache"]
+    E -->|"TextPrefix: [B,P,4096]"| M["ImageCondition"]
+    I["ReferenceRGB"] -.->|"ReferenceRGB: [B,3,H,W]"| M
+    E -->|"PrefixStates: [B,P,4096]"| Y["PrefixStates"]
+    M -->|"PrefixStates: [B,P,4096]"| Y
+    F -.->|"PrefixCache: [2,B,Pkv,8,128]"| K["PrefixCache"]
     class F,R,M core

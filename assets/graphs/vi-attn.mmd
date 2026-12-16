@@ -2,57 +2,57 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    X["Video"] -->|"x_local: [432,4096]"| AG["AllGather"]
+    X["VideoAttnIn"] -->|"VideoAttnIn: [432,4096]"| AG["AllGather"]
     AG -->|"x: [1728,4096]"| QKV["x_qkv"]
     QKV -->|"qkv: [1728,3072]"| RES["Reshape"]
     RES -->|"qkv: [1728,8,3,128]"| SPL["Split"]
-    SPL -->|"q: [1728,8,128]"| QR["apply_rotary"]
-    QR -->|"q_rot: [1728,8,128]"| V["Add"]
-    ID["Identity"] -.->|"id: [128]"| V
+    SPL -->|"VideoQ: [1728,8,128]"| QR["apply_rotary"]
+    QR -->|"RotVideoQ: [1728,8,128]"| V["Add"]
+    ID["Identity"] -.->|"Identity: [128]"| V
     V -->|"q_v: [1728,8,128]"| VA["attend"]
-    SPL -->|"k: [1728,8,128]"| KR["apply_rotary"]
-    KR -->|"k_rot: [1728,8,128]"| KA["Add"]
-    ID2["Identity"] -.->|"id: [128]"| KA
+    SPL -->|"VideoK: [1728,8,128]"| KR["apply_rotary"]
+    KR -->|"RotVideoK: [1728,8,128]"| KA["Add"]
+    ID2["Identity"] -.->|"Identity: [128]"| KA
     KA -->|"key: [1728,8,128]"| VK["Stack"]
     SPL -->|"value: [1728,8,128]"| VK
-    VR["VideoHistory"] -->|"vkv: [2,Kh,8,128]"| VU["Unbind"]
+    VR["VideoHistory"] -->|"VideoHistory: [2,Kh,8,128]"| VU["Unbind"]
     VU -->|"k: [Kh,8,128]"| VT["apply_rotary"]
     VT -->|"rot: [Kh,8,128]"| VI["Add"]
-    ID3["Identity"] -.->|"id: [128]"| VI
+    ID3["Identity"] -.->|"Identity: [128]"| VI
     VI -->|"k: [Kh,8,128]"| VH["Stack"]
     VU -->|"v: [Kh,8,128]"| VH
-    ARW["AudioHistory"] -->|"akv: [2,Ka0,8,128]"| AU["Unbind"]
+    ARW["AudioHistory"] -->|"AudioHistory: [2,Ka0,8,128]"| AU["Unbind"]
     AU -->|"ak: [Ka0,8,128]"| AT["apply_rotary"]
     AT -->|"rot: [Ka0,8,128]"| AH["Stack"]
     AU -->|"av: [Ka0,8,128]"| AH
-    TK["TextKV"] -.->|"txt: [2,T,8,128]"| VC
-    TK -.->|"txt: [2,T,8,128]"| AC
-    AK -->|"akv: [2,25,8,128]"| AC
-    VK -->|"kv_v: [2,1728,8,128]"| VC
-    RF["Reference"] -.->|"ref: [2,R,8,128]"| VC
-    AK -.->|"akv: [2,25,8,128]"| VC
-    VC -->|"kv: [2,Kv,8,128]"| VA
+    AH -.->|"PastAudioKV: [2,Ka0,8,128]"| VC
+    VK -->|"ChunkVideoKV: [2,1728,8,128]"| VC
+    AK -->|"ChunkAudioKV: [2,25,8,128]"| AC
+    RF["ReferenceKV"] -.->|"ReferenceKV: [2,R,8,128]"| VC
+    AK -.->|"ChunkAudioKV: [2,25,8,128]"| VC
+    TK -.->|"CaptionCache: [2,T,8,128]"| AC
+    VC -->|"VideoContext: [2,Kv,8,128]"| VA
     VA -->|"out: [1728,8,128]"| H["AllToAll"]
     H -->|"local: [432,32,128]"| F["Flatten"]
     F -->|"x: [432,4096]"| O["x_proj"]
-    O -->|"y: [432,4096]"| VO["VideoOutput"]
-    AX["Audio"] -->|"a: [Na,4096]"| G["AllGather"]
-    G -->|"a: [25,4096]"| AL["a_qkv"]
-    AL -->|"qkv: [25,3072]"| AR["Reshape"]
+    O -->|"VideoAttnOut: [432,4096]"| VO["VideoAttnOut"]
+    AX["AudioAttnIn"] -->|"AudioAttnIn: [Na,4096]"| G["AllGather"]
+    G -->|"FullAudioTokens: [25,4096]"| AL["a_qkv"]
+    AL -->|"AudioQKV: [25,3072]"| AR["Reshape"]
     AR -->|"qkv: [25,8,3,128]"| AS["Split"]
-    AS -->|"aq: [25,8,128]"| AQ["apply_rotary"]
-    AS -->|"ak: [25,8,128]"| ARO["apply_rotary"]
-    ARO -->|"ak_rot: [25,8,128]"| AK["Stack"]
+    AS -->|"AudioQ: [25,8,128]"| AQ["apply_rotary"]
+    AS -->|"AudioK: [25,8,128]"| ARO["apply_rotary"]
+    ARO -->|"RotAudioK: [25,8,128]"| AK["Stack"]
     AS -->|"av: [25,8,128]"| AK
-    AQ -->|"q_a: [25,8,128]"| AA["attend"]
-    AH -.->|"ah: [2,Ka0,8,128]"| VC
-    VH -.->|"kv_vh: [2,Kh,8,128]"| VC["Concat"]
-    AH -.->|"ah: [2,Ka0,8,128]"| AC["Concat"]
-    AC -->|"kv: [2,Ka,8,128]"| AA
+    AQ -->|"RotAudioQ: [25,8,128]"| AA["attend"]
+    AH -.->|"PastAudioKV: [2,Ka0,8,128]"| AC["Concat"]
+    VH -.->|"PastVideoKV: [2,Kh,8,128]"| VC["Concat"]
+    TK["CaptionCache"] -.->|"CaptionCache: [2,T,8,128]"| VC
+    AC -->|"AudioContext: [2,Ka,8,128]"| AA
     AA -->|"out: [25,8,128]"| AF["Flatten"]
     AF -->|"a: [25,1024]"| AO["a_proj"]
     AO -->|"partial: [25,4096]"| RS["ReduceScatter"]
-    RS -->|"ax: [Na,4096]"| AY["AudioOutput"]
+    RS -->|"AudioAttnOut: [Na,4096]"| AY["AudioAttnOut"]
     class VA,AA core
     class H,RS,AG,QKV,AL,G key
     class X,ID,VH,AH,RF,TK,VO,AX,AY aux

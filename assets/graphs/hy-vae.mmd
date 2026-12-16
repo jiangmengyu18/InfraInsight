@@ -4,7 +4,7 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph DistributedDecoder
     direction TB
-    X["Latent"] -->|"z: [1,32,1,64,64]"| T["Tile"]
+    X["VAELatent"] -->|"VAELatent: [1,32,1,64,64]"| T["Tile"]
     T -->|"tile: [1,32,1,h,w]"| B["Conv3d"]
     B -->|"conv: [1,1024,1,h,w]"| JOIN["Add"]
     JOIN -->|"h: [1,1024,1,h,w]"| RR["ResnetBlock"]
@@ -16,7 +16,7 @@ flowchart TD
     LL -->|"h: [1,128,1,16h,16w]"| CC["Conv3d"]
     CC -->|"rgb: [1,3,1,16h,16w]"| G["AllGather"]
     G -->|"tiles: [Nt,1,3,1,16h,16w]"| J["Stitch"]
-    J -->|"rgb: [1,3,1,1024,1024]"| O["Image"]
+    J -->|"DecodedRGB: [1,3,1,1024,1024]"| O["DecodedRGB"]
     T -.->|"tile: [1,32,1,h,w]"| REP["RepeatInterleave"]
     REP -->|"skip: [1,1024,1,h,w]"| JOIN
     end

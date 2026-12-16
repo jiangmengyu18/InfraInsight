@@ -2,7 +2,7 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    X["Input"] -->|"x: [B,S,4096]"| L["QKVLinear"]
+    X["AttnIn"] -->|"AttnIn: [B,S,4096]"| L["QKVLinear"]
     L -->|"qkv: [B,S,6144]"| F["Split"]
     F -->|"q: [B,S,4096]"| QR["Reshape"]
     QR -->|"q: [B,S,32,128]"| Q["RoPE2D"]
@@ -16,12 +16,12 @@ flowchart TD
     F -->|"v: [B,S,1024]"| VR["Reshape"]
     VR -->|"v: [B,S,8,128]"| VC["Concat"]
     VC -->|"v_all: [B,K,8,128]"| A
-    PK["PrefixKey"] -.->|"k_cache: [B,P,8,128]"| KC
-    PV["PrefixValue"] -.->|"v_cache: [B,P,8,128]"| VC
-    M["Mask"] -.->|"mask: [B,1,S,K]"| A
+    PK["PrefixKey"] -.->|"PrefixKey: [B,P,8,128]"| KC
+    PV["PrefixValue"] -.->|"PrefixValue: [B,P,8,128]"| VC
+    M["Mask"] -.->|"Mask: [B,1,S,K]"| A
     A -->|"out: [B,S,32,128]"| H["Reshape"]
     H -->|"h: [B,S,4096]"| O["OutputLinear"]
-    O -->|"y: [B,S,4096]"| Y["Output"]
+    O -->|"AttnOut: [B,S,4096]"| Y["AttnOut"]
     class A core
     class L,O key
     class X,PK,PV,M,Y aux

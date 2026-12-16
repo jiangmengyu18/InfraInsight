@@ -24,44 +24,59 @@ def bounds(tree, node, parents):
     return [round(v * 100, 5) for v in ((x-left)/width, (y-top)/height, w/width, h/height)]
 
 
-def edges(key):
-    source = (ROOT / "assets/graphs" / (key + ".mmd")).read_text(encoding="utf8")
-    row = r'^\s*(\w+)(?:\["[^"]+"\])?\s+(?:-->|-\.->)\|"\w+: \[([^]]+)\][^"]*"\|\s*(\w+)'
+def edges(source):
+    row = r'^\s*(\w+)(?:\["[^"]+"\])?\s+(?:-->|-\.->)\|"(\w+): \[([^]]+)\][^"]*"\|\s*(\w+)'
     return re.findall(row, source, re.M)
 
 
 def validate_interfaces(keys):
     """Compare every parent port to a child boundary, allowing declared specializations."""
-    graphs = {k: edges(k) for k in keys}
-    for key, rows in graphs.items():
+    graphs = {}
+    boundaries = {}
+    for key in keys:
         source = (ROOT / "assets/graphs" / (key + ".mmd")).read_text(encoding="utf8")
+        rows = edges(source)
         assert rows and len(rows) == source.count('->|"'), (key, "unparsed edge")
+        graphs[key] = rows
+        names = dict(re.findall(r'(\w+)\["([^"]+)"\]', source))
+        starts = {a for a, _, _, _ in rows}
+        ends = {b for _, _, _, b in rows}
+        inputs, outputs = set(), set()
+        for a, name, shape, b in rows:
+            if a not in ends:
+                assert names[a] == name, (key, "input", names[a], name)
+                inputs.add((name, shape))
+            if b not in starts:
+                assert names[b] == name, (key, "output", names[b], name)
+                outputs.add((name, shape))
+        boundaries[key] = inputs, outputs
         info = MAP[key]
-        labels = {op.split(' ×')[0] for op in re.findall(r'\["([^"]+)"\]', source)}
+        labels = {op.split(' ×')[0] for op in names.values()}
         for op in info.get("requires", []):
             assert op in labels, (key, "missing operation", op)
         for op in info.get("excludes", []):
             assert op not in labels, (key, "operation belongs in another diagram", op)
-        for link in info["links"]:
+
+    for key, rows in graphs.items():
+        for link in MAP[key]["links"]:
             target, node = link["to"], link["id"]
             child = MAP[target]
-            assert any(node in (a, b) for a, _, b in rows), (key, node)
+            assert any(node in (a, b) for a, _, _, b in rows), (key, node)
             assert link["op"] == child["caller"], (key, node, "wrong module", target)
             if link["kind"] in ("并行布局", "跨步复用"):
                 assert child["relation"] == link["kind"], (key, node, target)
-                continue
-            assert "relation" not in child, (key, node, target)
-            ports = graphs[target]
-            starts = {a for a, _, b in ports}
-            ends = {b for a, _, b in ports}
-            inputs = {s for a, s, b in ports if a not in ends}
-            outputs = {s for a, s, b in ports if b not in starts}
-            for a, shape, b in rows:
+            else:
+                assert "relation" not in child, (key, node, target)
+            for a, name, shape, b in rows:
                 if node not in (a, b):
                     continue
-                choices = inputs if b == node else outputs
-                accepted = child.get("shapes", {}).get(shape, shape)
-                assert accepted in choices, (key, node, target, shape, choices)
+                direction = 0 if b == node else 1
+                if "ports" in link:
+                    assert name == link["ports"][direction], (key, node, "wrong branch", name)
+                expected = child.get("shapes", {}).get(shape, shape)
+                choices = boundaries[target][direction]
+                assert (name, expected) in choices, (
+                    key, node, target, "input" if b == node else "output", name, expected, choices)
 
 
 def validate(keys):

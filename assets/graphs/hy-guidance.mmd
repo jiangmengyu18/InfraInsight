@@ -2,11 +2,11 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    C["ConditionalPrediction"] -->|"c: [1,32,64,64]"| M["Sub"]
-    B["UnconditionalPrediction"] -->|"u: [1,32,64,64]"| M
+    C["CondPred"] -->|"CondPred: [1,32,64,64]"| M["Sub"]
+    B["UncondPred"] -->|"UncondPred: [1,32,64,64]"| M
     M -->|"delta: [1,32,64,64]"| W["Mul"]
-    S["Scale"] -.->|"g: [1]"| W
+    S["GuidanceScale"] -.->|"GuidanceScale: [1]"| W
     W -->|"scaled: [1,32,64,64]"| A["Add"]
-    B -.->|"u: [1,32,64,64]"| A
-    A -->|"pred: [1,32,64,64]"| Y["Prediction"]
+    B -.->|"UncondPred: [1,32,64,64]"| A
+    A -->|"GuidedPred: [1,32,64,64]"| Y["GuidedPred"]
     class A,W core

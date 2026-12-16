@@ -3,19 +3,19 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph Avatar
-    I["Portrait"] -->|"rgb: [1,3,1,384,384]"| A["AvatarPro"]
-    W["Audio"] -.->|"wav: [1,2,48000]"| A
-    T["Prompt"] -.->|"ids: [1,L]"| A
-    A -->|"rgb: [1,3,25,768,768]"| O["Video"]
+    I["PortraitRGB"] -->|"PortraitRGB: [1,3,1,384,384]"| A["AvatarPro"]
+    W["Waveform"] -.->|"Waveform: [1,2,48000]"| A
+    T["PromptIDs"] -.->|"PromptIDs: [1,L]"| A
+    A -->|"AvatarRGB: [1,3,25,768,768]"| O["AvatarRGB"]
     end
     subgraph Editing
-    S["SourceLatent"] -->|"src: [1,48,F,h,w]"| E["EditingPro"]
-    R["ReferenceLatent"] -.->|"ref: [1,48,1,hr,wr]"| E
-    P["Text"] -.->|"ctx: [T,3584]"| E
-    E -->|"rgb: [1,3,f,32h,32w]"| Y["EditedChunk"]
+    S["SourceLatent"] -->|"SourceLatent: [1,48,F,h,w]"| E["EditingPro"]
+    R["ReferenceLatent"] -.->|"ReferenceLatent: [1,48,1,hr,wr]"| E
+    P["EditText"] -.->|"EditText: [T,3584]"| E
+    E -->|"EditedRGB: [1,3,f,32h,32w]"| Y["EditedRGB"]
     end
     subgraph Mini
-    X["AttentionResidual"] -->|"x: [N,4096]"| M["DenseFFN"]
-    M -->|"y: [N,4096]"| Z["BlockOutput"]
+    X["MiniFFNIn"] -->|"MiniFFNIn: [N,4096]"| M["DenseFFN"]
+    M -->|"MiniFFNOut: [N,4096]"| Z["MiniFFNOut"]
     end
     class A,E,M core

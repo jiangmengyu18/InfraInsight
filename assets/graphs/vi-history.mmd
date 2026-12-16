@@ -3,17 +3,17 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph SinkKV
-    A["PortraitKV"] -->|"kv0: [2,576,8,128]"| J["Concat"]
-    Z["CleanLatent"] -->|"z: [1,48,3,24,24]"| C["CleanForward"]
+    A["PortraitKV"] -->|"PortraitKV: [2,576,8,128]"| J["Concat"]
+    Z["BodyLatent"] -->|"BodyLatent: [1,48,3,24,24]"| C["CleanForward"]
     C -->|"kv1: [2,1728,8,128]"| J
     J -->|"sink: [2,2304,8,128]"| H["Concat"]
     end
     subgraph RollingKV
-    R["History"] -.->|"rolling: [2,Kr,8,128]"| H
-    H -->|"raw_k_v: [2,Kh,8,128]"| Y["VideoHistory"]
-    R -->|"rolling: [2,Kr,8,128]"| T["Concat"]
-    V["CommittedKV"] -.->|"kv_new: [2,1728,8,128]"| T
+    R["RollingKV"] -.->|"RollingKV: [2,Kr,8,128]"| H
+    H -->|"VideoHistory: [2,Kh,8,128]"| Y["VideoHistory"]
+    R -->|"RollingKV: [2,Kr,8,128]"| T["Concat"]
+    V["CommittedKV"] -.->|"CommittedKV: [2,1728,8,128]"| T
     T -->|"pending: [2,Kr+1728,8,128]"| E["Slice"]
-    E -->|"kept: [2,KrNext,8,128]"| O["NextHistory"]
+    E -->|"NextHistory: [2,KrNext,8,128]"| O["NextHistory"]
     end
     class J,E key

@@ -425,7 +425,7 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 **图 11　纯 SP4 · 首步保留前缀，动态段单独切分**
 
-从动态序列切分到隐藏状态汇聚和裁剪。结果交还上层 Select。前缀保留在每个 rank。
+从全局 LayerIn 分离前缀与动态段。DecoderLayer 两侧标注本卡 LayerIn 和 LayerOut，汇聚裁剪后的全局 LayerOut 返回 Select。
 
 上层　[DistilledForward · 单次蒸馏预测 / DecoderLayer](#hy-overview)
 
@@ -470,7 +470,7 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 **图 12　跨步残差 · 完整步和复用步**
 
-在去噪循环中复用主干残差。完整步计算 32 层，复用步只运行首层，两者都保留输出头和调度更新。
+以没有新增前缀的后续步为例。完整步首层的 LayerOut 成为后 31 层的 LayerIn。复用步将首层输出与已缓存残差相加得到最终 LayerOut。
 
 上层　[DistilledForward · 单次蒸馏预测 / DecoderLayer](#hy-overview)
 

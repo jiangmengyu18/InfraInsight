@@ -4,30 +4,30 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph AudioCondition
     direction TB
-    W["Audio"] -->|"wav: [1,2,48000]"| P["PadHead"]
+    W["Waveform"] -->|"Waveform: [1,2,48000]"| P["PadHead"]
     P -->|"padded: [1,2,56000]"| S["Split"]
-    S -->|"head: [1,2,8000]"| D["DACEncoder"]
-    S -->|"body: [1,2,48000]"| B["DACEncoder"]
-    D -->|"head: [1,64,8]"| J["Concat"]
-    B -->|"body: [1,64,50]"| J
+    S -->|"HeadPCM: [1,2,8000]"| D["DACEncoder"]
+    S -->|"BodyPCM: [1,2,48000]"| B["DACEncoder"]
+    D -->|"HeadDAC: [1,64,8]"| J["Concat"]
+    B -->|"BodyDAC: [1,64,50]"| J
     P -->|"padded: [1,2,56000]"| M["Mean"]
     M -->|"mono: [1,56000]"| K["Resample"]
-    K -->|"audio: [1,18667]"| A["Wav2Vec2"]
-    A -->|"speech: [1,58,768]"| TR["Transpose"]
+    K -->|"SpeechPCM: [1,18667]"| A["Wav2Vec2"]
+    A -->|"SpeechFeatures: [1,58,768]"| TR["Transpose"]
     TR -->|"features: [1,768,58]"| C["Concat"]
-    J -->|"dac: [1,64,58]"| C
-    C -->|"cond: [1,832,58]"| F["Slice"]
-    F -->|"head_audio: [1,832,8]"| HD["HeadAudio"]
-    F -->|"audio: [1,832,25]"| O["BodyAudio"]
-    J -.->|"dac: [1,64,58]"| T["Slice"]
-    T -->|"ref: [1,64,25]"| H["Concat"]
-    PRE["AudioTail"] -.->|"tail: [1,64,2]"| H
-    H -->|"dac: [1,64,Ad]"| R["RefinerInput"]
+    J -->|"FullDAC: [1,64,58]"| C
+    C -->|"AlignedFeatures: [1,832,58]"| F["Slice"]
+    F -->|"PrefillAudioFeatures: [1,832,8]"| HD["PrefillAudioFeatures"]
+    F -->|"ChunkAudioFeatures: [1,832,25]"| O["ChunkAudioFeatures"]
+    J -.->|"FullDAC: [1,64,58]"| T["Slice"]
+    T -->|"ChunkDAC: [1,64,25]"| H["Concat"]
+    PRE["DACTail"] -.->|"DACTail: [1,64,2]"| H
+    H -->|"RefinerDAC: [1,64,Ad]"| R["RefinerDAC"]
     end
     subgraph TextCondition
     direction TB
-    TX["Prompt"] -->|"ids: [1,L]"| E["T5GemmaLayer ×42"]
+    TX["PromptIDs"] -->|"PromptIDs: [1,L]"| E["T5GemmaLayer ×42"]
     E -->|"ctx: [1,L,3584]"| X["MaskSelect"]
-    X -->|"text: [T,3584]"| Y["TextFeatures"]
+    X -->|"TextFeatures: [T,3584]"| Y["TextFeatures"]
     end
     class D,B,A,E core

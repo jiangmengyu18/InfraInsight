@@ -79,7 +79,7 @@
   },
   "vi-prefill": {
     "title": "PortraitPrefill · 肖像前向与每层缓存写入",
-    "note": "仅 Avatar 首次 infer 读取 cond_video_latent。在 t = 0 执行一次 forward_with_context，commit=True，直接保留肖像作为首帧。",
+    "note": "PortraitPrefill 读取 PortraitLatent、PrefillAudioFeatures 和 TextFeatures。在 t = 0 提交 VideoHistory、AudioHistory 和 CaptionCache，保留肖像作为首帧。",
     "links": [],
     "caller": "PortraitPrefill",
     "requires": [
@@ -96,7 +96,7 @@
   },
   "vi-decode": {
     "title": "DecodeChunk · 单次速度预测与 Euler 更新",
-    "note": "每个主体 Chunk 执行三次速度预测。前两次的 z_next 回到下一步输入，第三次交付主体 latent。首个 Chunk 还在 t = 0 单独写回干净历史。",
+    "note": "每个主体 Chunk 复用同一份 ChunkAudioFeatures，执行三次速度预测。中间结果作为下一步 NoisyLatent，第三次更新得到 BodyLatent。首个 Chunk 还在 t = 0 写回干净历史。",
     "links": [
       {
         "id": "B",
@@ -128,7 +128,7 @@
   },
   "vi-condition": {
     "title": "Conditioning · 音频切片与有效文本",
-    "note": "音频分为肖像、主体和精修三条路径。文本完成掩码筛选后进入主干的 c_embed。",
+    "note": "Waveform 编码后分三路。PrefillAudioFeatures 送入 PortraitPrefill，ChunkAudioFeatures 送入 DecodeChunk，RefinerDAC 仅送入 Refiner。",
     "links": [],
     "caller": "Conditioning"
   },
@@ -150,7 +150,7 @@
   },
   "vi-block": {
     "title": "MoEBlock.avatar · 主体 Chunk 的单层残差",
-    "note": "对应 Pro 主干的 29 层。视频与音频共用一次 MoEAttention.avatar 调用，各自更新两次残差。",
+    "note": "29 层沿用相同接口。每层接收 VideoTokens 与 AudioTokens，将 VideoStates 与 AudioStates 交给下一层。末层仅 VideoStates 送到 FinalLayer。",
     "links": [
       {
         "id": "A",
@@ -168,8 +168,8 @@
     "caller": "MoEBlock.avatar",
     "requires": [
       "MoEAttention.avatar",
-      "AudioOutput",
-      "VideoOutput",
+      "AudioStates",
+      "VideoStates",
       "a_mlp",
       "MoE"
     ],
@@ -182,35 +182,51 @@
   },
   "vi-attn": {
     "title": "MoEAttention.avatar · 视频与音频 Query",
-    "note": "同一层先调用 attend(q, …)，再调用 attend(aq, …)。视频和音频各用一套投影，当前音频 KV 供两路读取。",
+    "note": "VideoAttnIn 和 AudioAttnIn 已分别调制。先计算视频 Query，再计算音频 Query。VideoAttnOut 和 AudioAttnOut 返回各自的残差支路。",
     "links": [
       {
         "id": "QR",
         "op": "apply_rotary",
         "to": "vi-rope",
         "kind": "展开",
-        "scope": "视频Q"
+        "scope": "VideoQ",
+        "ports": [
+          "VideoQ",
+          "RotVideoQ"
+        ]
       },
       {
         "id": "KR",
         "op": "apply_rotary",
         "to": "vi-rope",
         "kind": "展开",
-        "scope": "视频K"
+        "scope": "VideoK",
+        "ports": [
+          "VideoK",
+          "RotVideoK"
+        ]
       },
       {
         "id": "AQ",
         "op": "apply_rotary",
         "to": "vi-rope",
         "kind": "展开",
-        "scope": "音频Q"
+        "scope": "AudioQ",
+        "ports": [
+          "AudioQ",
+          "RotAudioQ"
+        ]
       },
       {
         "id": "ARO",
         "op": "apply_rotary",
         "to": "vi-rope",
         "kind": "展开",
-        "scope": "音频K"
+        "scope": "AudioK",
+        "ports": [
+          "AudioK",
+          "RotAudioK"
+        ]
       }
     ],
     "caller": "MoEAttention.avatar",
@@ -229,7 +245,7 @@
   },
   "vi-rope": {
     "title": "apply_rotary · 视频三轴与音频时间轴",
-    "note": "展开当前 Chunk 的 Q 或 K。归一化和旋转保持原形状，视频身份向量由调用方在返回后相加。",
+    "note": "各箭头分别代表一次调用。VideoQ 与 VideoK 独立执行同一流程，AudioQ 与 AudioK 同理。视频身份向量在调用方相加。",
     "links": [],
     "caller": "apply_rotary"
   },
@@ -241,7 +257,7 @@
   },
   "vi-refine": {
     "title": "Refiner · 单步速度修正与跨 Chunk 锚点",
-    "note": "接收低分辨率 latent 和 DAC 特征。前缀拼接、升采样与单步修正均在此处展示，结果返回调用方解码。",
+    "note": "精修器接收 LowLatent、AnchorLatent 和 RefinerDAC。RefinerDAC 投影成 RefAudioTokens，视频分支输出 RefinedLatent 后交给 LightVAE。",
     "links": [
       {
         "id": "D",
@@ -263,7 +279,7 @@
   },
   "vi-refblock": {
     "title": "RefinerBlock · 单层",
-    "note": "展开 Avatar 精修器 24 层中的一层。联合注意力后，视频和音频分别更新各自的残差与 FFN。",
+    "note": "单层接收 RefVideoTokens 和 RefAudioTokens。RefVideoStates 与 RefAudioStates 传给下一层，末层仅 RefVideoStates 进入输出头。",
     "links": [
       {
         "id": "A",
@@ -319,7 +335,7 @@
     "links": [],
     "caller": "prefill_editing",
     "requires": [
-      "EditingConditions",
+      "EditRefKV",
       "c_embed"
     ],
     "excludes": [
@@ -459,7 +475,7 @@
   },
   "hy-sp": {
     "title": "SP4 · 序列切分",
-    "note": "从动态序列切分到隐藏状态汇聚和裁剪。结果交还上层 Select。前缀保留在每个 rank。",
+    "note": "从全局 LayerIn 分离前缀与动态段。DecoderLayer 两侧标注本卡 LayerIn 和 LayerOut，汇聚裁剪后的全局 LayerOut 返回 Select。",
     "links": [
       {
         "id": "L",
@@ -478,11 +494,15 @@
     "excludes": [
       "Select",
       "UNetUp"
-    ]
+    ],
+    "shapes": {
+      "B,S,D": "1,P+4099,4096",
+      "1,S,4096": "1,P+4099,4096"
+    }
   },
   "hy-cache": {
     "title": "Cache-DiT · 跨步复用",
-    "note": "在去噪循环中复用主干残差。完整步计算 32 层，复用步只运行首层，两者都保留输出头和调度更新。",
+    "note": "以没有新增前缀的后续步为例。完整步首层的 LayerOut 成为后 31 层的 LayerIn。复用步将首层输出与已缓存残差相加得到最终 LayerOut。",
     "links": [
       {
         "id": "A",
@@ -515,7 +535,11 @@
     "excludes": [
       "UNetUp",
       "Select"
-    ]
+    ],
+    "shapes": {
+      "B,S,D": "1,4099,4096",
+      "1,S,4096": "1,4099,4096"
+    }
   },
   "hy-bridge": {
     "title": "PreparePrefix · 模板、可选 AR 与前缀重建",
@@ -583,8 +607,8 @@
     "links": [],
     "caller": "StandardCFG",
     "requires": [
-      "ConditionalPrediction",
-      "UnconditionalPrediction"
+      "CondPred",
+      "UncondPred"
     ],
     "excludes": [
       "GuidanceEmbedder"

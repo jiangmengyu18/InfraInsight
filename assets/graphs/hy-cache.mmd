@@ -3,16 +3,17 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph FullStep
-    X["FullStep"] -->|"x: [1,4099,4096]"| A["DecoderLayer"]
-    A -->|"h1: [1,4099,4096]"| B["DecoderLayer ×31"]
-    B -->|"h32: [1,4099,4096]"| S["Sub"]
-    A -.->|"h1: [1,4099,4096]"| S
-    B -->|"h32: [1,4099,4096]"| Y["HiddenStates"]
+    X["LayerIn"] -->|"LayerIn: [1,4099,4096]"| A["DecoderLayer"]
+    A -->|"LayerOut: [1,4099,4096]"| H["FirstLayerStates"]
+    H -->|"LayerIn: [1,4099,4096]"| B["DecoderLayer ×31"]
+    B -->|"LayerOut: [1,4099,4096]"| S["Sub"]
+    H -.->|"FirstLayerStates: [1,4099,4096]"| S
+    B -->|"LayerOut: [1,4099,4096]"| Y["LayerOut"]
     end
     subgraph ReuseStep
-    V["ReuseStep"] -->|"x: [1,4099,4096]"| D["DecoderLayer"]
-    D -->|"h1: [1,4099,4096]"| J["Add"]
+    V["LayerIn"] -->|"LayerIn: [1,4099,4096]"| D["DecoderLayer"]
+    D -->|"LayerOut: [1,4099,4096]"| J["Add"]
     S -.->|"residual: [1,4099,4096]"| J
-    J -->|"h_est: [1,4099,4096]"| OUT["HiddenStates"]
+    J -->|"LayerOut: [1,4099,4096]"| OUT["LayerOut"]
     end
     class B,J core

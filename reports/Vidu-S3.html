@@ -15,7 +15,7 @@
 <tr><td>Editing Pro</td><td>MoE W4A8</td><td>2 步</td><td>编辑分支有独立的源视频与参考位置编码</td></tr></table></div><p>四个变体共用 48 通道视频 latent 接口与 4096 隐藏宽度。Avatar 和 Editing 分别加载独立的精修权重。</p>
 </section>
 <section id="path"><h2>1. 整体架构与张量流</h2>
-<figure data-graph="vi-series">
+<figure data-graph="vi-series" id="vi-series">
 <figcaption><b>图 01　Vidu S3 · 任务入口与主干选择</b><a href="../assets/graphs/vi-series.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-series.svg" aria-label="放大Vidu S3 · 任务入口与主干选择"><img src="../assets/graphs/vi-series.svg" alt="Vidu S3 · 任务入口与主干选择"></a>
 <p class="legend">三个区域为独立入口。L 为文本输入长度，T 为有效长度，F 为源 latent 帧数，h、w 与 hr、wr 分别为源帧和参考图网格。f 为本次输出帧数。N 是 Mini 单卡行数。</p>
@@ -39,7 +39,7 @@
 <tr><td>x_refine · CP4 每卡</td><td>[1,4×2h×2w/4,D]</td><td>32640 / 4 = 8160 行</td><td>[1,8160,4096]</td></tr>
 <tr><td>z_HR · 累计交付</td><td>[1,48,1+3N,2h,2w]</td><td>首个 Chunk 4 帧 + 9 × 3 帧 = 31 帧</td><td>[1,48,31,68,120]</td></tr>
 <tr><td>video · 解码累计</td><td>[1,3,1+12N,2H,2W]</td><td>首个 Chunk 13 + 9 × 12 = 121 帧</td><td>[1,3,121,1088,1920]</td></tr></table></div>
-<h3>1.1　Avatar Pro · 两个 Chunk 离线示例</h3><figure data-graph="vi-overview">
+<h3>1.1　Avatar Pro · 两个 Chunk 离线示例</h3><figure data-graph="vi-overview" id="vi-overview">
 <figcaption><b>图 02　Avatar Pro · 两个 Chunk 的离线调用顺序</b><a href="../assets/graphs/vi-overview.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-overview.svg" aria-label="放大Avatar Pro · 两个 Chunk 的离线调用顺序"><img src="../assets/graphs/vi-overview.svg" alt="Avatar Pro · 两个 Chunk 的离线调用顺序"></a>
 <p class="legend">示例为 TP4，历史箭头标出首个 DecodeChunk 的每层每卡初始状态。第二个 Chunk 继续读取首段写入的历史。首段拼回肖像，n = 4、Ad = 25、f = 13，后续 n = 3、Ad = 27、f = 12。</p>
@@ -80,42 +80,47 @@
 </section>
 <section id="modules"><h2>2. 关键模块</h2>
 <h3 id="condition">2.1　条件编码与视频编解码</h3>
-<figure data-graph="vi-condition">
+<figure data-graph="vi-condition" id="vi-condition">
 <figcaption><b>图 03　Conditioning · 音频切片与有效文本</b><a href="../assets/graphs/vi-condition.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-condition.svg" aria-label="放大Conditioning · 音频切片与有效文本"><img src="../assets/graphs/vi-condition.svg" alt="Conditioning · 音频切片与有效文本"></a>
 <p class="legend">T 为有效文本长度。58 行取前 8 行供肖像预填充，其余分两段各 25 行。精修器只用 DAC 特征，后续段拼入前段末尾 2 行。</p>
 </figure><h4>T5Gemma 与文本投影</h4><p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
+<div class="scroll"><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
+<tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>DAC + Wav2Vec2 起始 8 行</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
+<tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
+<tr><td>RefinerDAC</td><td>[1,64,Ad]</td><td>仅 DAC，首段 25 行，后续 27 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
+</table></div>
 <h4>DAC 与 Wav2Vec2</h4><p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。首段条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
 <h4>Wan2.2 与 LightVAE</h4><p>编码器使用 Wan2.2 权重。解码器使用裁剪后的 LightVAE，基础通道 64。两者装入同一视频编解码对象。逐 Chunk 解码保留因果卷积状态。Chunk 间重编码末帧时，保存并恢复解码特征缓存，避免下一 Chunk 重新起算。</p>
-<figure data-graph="vi-encoder">
+<figure data-graph="vi-encoder" id="vi-encoder">
 <figcaption><b>图 04　WanEncoder · 肖像编码</b><a href="../assets/graphs/vi-encoder.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-encoder.svg" aria-label="放大WanEncoder · 肖像编码"><img src="../assets/graphs/vi-encoder.svg" alt="WanEncoder · 肖像编码"></a>
 <p class="legend">H2、W2 表示 H/2、W/2，h、w 表示 H/16、W/16。此例 H = W = 384，h = w = 24。</p>
 </figure>
-<figure data-graph="vi-codec">
+<figure data-graph="vi-codec" id="vi-codec">
 <figcaption><b>图 05　LightVAE · Avatar 视频解码</b><a href="../assets/graphs/vi-codec.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-codec.svg" aria-label="放大LightVAE · Avatar 视频解码"><img src="../assets/graphs/vi-codec.svg" alt="LightVAE · Avatar 视频解码"></a>
 <p class="legend">首段 n = 4、f = 13，后续 n = 3、f = 12。C、t、hc、wc 表示缓存的通道、时间和空间尺寸。省略分片重叠。</p>
 </figure>
 <p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/vae.py#L245-L261">latent 归一化</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/vae.py#L335-L379">逐 Chunk 解码</a></p>
 <h3 id="block">2.2　Pro 主干与视频残差块</h3>
-<figure data-graph="vi-prefill">
+<figure data-graph="vi-prefill" id="vi-prefill">
 <figcaption><b>图 06　PortraitPrefill · 肖像前向与每层缓存写入</b><a href="../assets/graphs/vi-prefill.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-prefill.svg" aria-label="放大PortraitPrefill · 肖像前向与每层缓存写入"><img src="../assets/graphs/vi-prefill.svg" alt="PortraitPrefill · 肖像前向与每层缓存写入"></a>
 <p class="legend">TP4 将 576 个视频位置和 8 个音频位置分别切为每卡 144 行和 2 行。Nt 为本卡文本行数。各层写入旋转前的 K 和原始 V，文本缓存保存归一化后的 K 和原始 V。首维 2 表示成对的 K、V。这里仅追踪缓存输出。</p>
 </figure><div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L998-L1009">肖像入口 · 998–1009</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L214-L272">肖像前向 · 214–272</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L381-L405">提交 KV · 381–405</a></div>
-<figure data-graph="vi-decode">
+<figure data-graph="vi-decode" id="vi-decode">
 <figcaption><b>图 07　DecodeChunk · 单次速度预测与 Euler 更新</b><a href="../assets/graphs/vi-decode.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-decode.svg" aria-label="放大DecodeChunk · 单次速度预测与 Euler 更新"><img src="../assets/graphs/vi-decode.svg" alt="DecodeChunk · 单次速度预测与 Euler 更新"></a>
 <p class="legend">TP4 每卡 432 行视频和 Na 行音频，四卡的 Na 合计为 25。Kh、Ka0 是读入的历史视频和音频行数，首段分别为 576、8。图示提示词不变且文本缓存命中。</p>
 </figure><div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L283-L326">去噪与写回 · 283–326</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L503-L517">逐层调用 · 503–517</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L578-L586">输出汇聚 · 578–586</a></div>
-<figure data-graph="vi-block">
+<figure data-graph="vi-block" id="vi-block">
 <figcaption><b>图 08　MoEBlock.avatar · 主体 Chunk 的单层残差</b><a href="../assets/graphs/vi-block.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-block.svg" aria-label="放大MoEBlock.avatar · 主体 Chunk 的单层残差"><img src="../assets/graphs/vi-block.svg" alt="MoEBlock.avatar · 主体 Chunk 的单层残差"></a>
 <p class="legend">TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 1–28 层使用 MoE。音频始终调用 a_mlp。历史 K 在注意力内部按新坐标旋转，文本 KV 直接复用。图中省略可选参考支路。</p>
 </figure><p>注意力和 FFN 都采用 RMSNorm、缩放、子层计算、输出归一化、门控和残差相加的顺序。文本 KV 命中时跳过文本投影。</p>
 <h3 id="attention">2.3　Avatar Pro · 按 Query 划分的可见范围</h3>
-<figure data-graph="vi-attn">
+<figure data-graph="vi-attn" id="vi-attn">
 <figcaption><b>图 09　MoEAttention.avatar · 视频与音频 Query</b><a href="../assets/graphs/vi-attn.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-attn.svg" aria-label="放大MoEAttention.avatar · 视频与音频 Query"><img src="../assets/graphs/vi-attn.svg" alt="MoEAttention.avatar · 视频与音频 Query"></a>
 <p class="legend">TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视频、当前音频、文本拼接，Kv = Kh + Ka0 + R + 1728 + 25 + T。音频 KV 只拼接历史音频、当前音频、文本，Ka = Ka0 + 25 + T。两路共用历史音频、当前音频和文本 KV。Stack 表示 K/V 配对的逻辑视图。</p>
@@ -129,13 +134,13 @@
 <details><summary>展开核算满历史的 K/V 长度</summary><p>写回后最多保留 19 帧视频 KV。以 60 × 34 网格和 T = 512 为例，查询包含 3 × 2040 行，历史加当前共 22 × 2040 行。音频历史为 8 + 6 × 25，当前另有 25。最终视频 K/V 长度为 44,880 + 183 + 512 = <b>45,575</b>。只计算 19 × 2040 + 183 + 512 会漏掉当前 6,120 行。这是大画布推演，未在本次短视频中跑满。</p></details>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L433-L482">moe_backbone.py · 433–482</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L958-L1051">moe_backbone.py · 958–1051</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/kernels/rope.py#L321-L355">kernels/rope.py · 321–355</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/utils.py#L188-L206">utils.py · 188–206</a></div>
 <h3 id="positions">2.4　位置编码</h3>
-<figure data-graph="vi-rope">
+<figure data-graph="vi-rope" id="vi-rope">
 <figcaption><b>图 10　apply_rotary · 视频三轴与音频时间轴</b><a href="../assets/graphs/vi-rope.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-rope.svg" aria-label="放大apply_rotary · 视频三轴与音频时间轴"><img src="../assets/graphs/vi-rope.svg" alt="apply_rotary · 视频三轴与音频时间轴"></a>
 <p class="legend">每头 128 维。视频按时间、高度和宽度分成 32、48、48 维，音频使用独立时间坐标。V 不旋转。</p>
 </figure><p>时间占每头的 1/4，高宽各占 3/8。视频 3D RoPE 在同一时间平面内保留空间差异。音频只有时间坐标。历史缓存存储旋转前的 K，便于滚动后按新位置重算。Editing 的参考与源片段还要区分 segment，本次 Avatar 没有该额外输入。</p>
 <h3 id="moe">2.5　Pro · 专家路由与 TP4</h3>
-<figure data-graph="vi-moe">
+<figure data-graph="vi-moe" id="vi-moe">
 <figcaption><b>图 11　MoE · 路由、专家计算与 ReduceScatter</b><a href="../assets/graphs/vi-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-moe.svg" aria-label="放大MoE · 路由、专家计算与 ReduceScatter"><img src="../assets/graphs/vi-moe.svg" alt="MoE · 路由、专家计算与 ReduceScatter"></a>
 <p class="legend">TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计算的额外对齐行。</p>
@@ -147,20 +152,20 @@
 <p class="note">按一次乘加计 2 FLOPs，首个视频 Chunk 的 28 个 MoE 层在一次前向中，仅专家两次线性投影的逻辑计算量为 4 × 1728 × 8 × 4096 × 1920 × 28 ≈ 12.18 TFLOP。未计补齐、注意力、条件流、路由和通信。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L734-L795">moe_backbone.py · 734–795</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L835-L868">moe_backbone.py · 835–868</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1160-L1206">moe_backbone.py · 1160–1206</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1236-L1277">moe_backbone.py · 1236–1277</a></div>
 <h3 id="refine">2.6　Avatar · 精修与跨 Chunk 重用</h3>
-<figure data-graph="vi-refine">
+<figure data-graph="vi-refine" id="vi-refine">
 <figcaption><b>图 12　Refiner · 单步速度修正与跨 Chunk 锚点</b><a href="../assets/graphs/vi-refine.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-refine.svg" aria-label="放大Refiner · 单步速度修正与跨 Chunk 锚点"><img src="../assets/graphs/vi-refine.svg" alt="Refiner · 单步速度修正与跨 Chunk 锚点"></a>
 <p class="legend">首段保留锚帧，n = 4。后续段拼入上一段末帧，输出 n = 3。CP4 在视频投影前切分 9216 行，输出头后汇聚。音频投影保留全部 Ad 行。</p>
 </figure><div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L268-L305">视频分片与音频投影 · 268–305</a></div>
 <p>主干使用 TP 组，精修器单独传入 world 作为 CP 组。每卡处理一部分序列。精修器为 24 层 Dense INT8，隐藏维 4096，32 头，FFN 宽度 10880。学习式上采样将高宽分别放大两倍，在新帧混入一半噪声，然后以 t = 0.5 做一次速度修正。</p>
 <div class="scroll"><table><tr><th> Chunk </th><th>精修输入与前缀</th><th>输出 latent</th><th>实际解码</th></tr><tr><td>首个 Chunk</td><td>肖像 + 3 帧，首位用高分辨率肖像覆盖，25 个 DAC token</td><td>[1,48,4,48,48]</td><td>13 帧</td></tr><tr><td>Chunk 2</td><td>上一 Chunk 末帧 + 3 帧，复用 2 个 DAC token 再接 25 个</td><td>[1,48,3,48,48]</td><td>12 帧</td></tr></table></div>
-<figure data-graph="vi-refblock">
+<figure data-graph="vi-refblock" id="vi-refblock">
 <figcaption><b>图 13　RefinerBlock · 视频与音频残差分支</b><a href="../assets/graphs/vi-refblock.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-refblock.svg" aria-label="放大RefinerBlock · 视频与音频残差分支"><img src="../assets/graphs/vi-refblock.svg" alt="RefinerBlock · 视频与音频残差分支"></a>
 <p class="legend">图示 Avatar CP4。每卡处理 9216 / 4 = 2304 个视频位置。Ad 为 25 或 27。两个 GatedMLP 分支分别使用独立权重，Editing 不执行音频分支。</p>
 </figure>
 <p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L576-L596">RefinerBlock.forward</a></p>
-<figure data-graph="vi-joint">
+<figure data-graph="vi-joint" id="vi-joint">
 <figcaption><b>图 14　RefinerAttention · 联合注意力</b><a href="../assets/graphs/vi-joint.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-joint.svg" aria-label="放大RefinerAttention · 联合注意力"><img src="../assets/graphs/vi-joint.svg" alt="RefinerAttention · 联合注意力"></a>
 <p class="legend">CP4 将 9216 行分为每卡 2304 行。Ad 首个 Chunk 为 25、后续为 27。Q/K/V 各自的形状相同，联合注意力返回 [序列,头,批量,头维]。</p>
@@ -178,18 +183,18 @@
 <tr><td>Editing Mini</td><td>12,774,445,104</td><td>4 片 · 25,548,937,392 B</td><td>3 片 · 18,017,229,088 B</td></tr>
 <tr><td>Editing Pro</td><td>125,019,960,880</td><td>56 片 · 250,069,365,216 B</td><td>12 片 · 81,712,507,912 B</td></tr></table></div>
 <p>表中为各自 backbone 目录下实际文件的统计，未合并同任务精修器。Editing 不包含 Avatar 的整条音频分支。同为 Pro，两种任务的第 0 层 FC1 存储轴也不同，Avatar W4 用 [4,6144,2048]，Editing W4 用 [24576,2048]，还原的全局逻辑权重均为 [24576,4096]。</p><h3 id="mini">3.1　Mini · 24 个 Dense 块</h3>
-<figure data-graph="vi-mini">
+<figure data-graph="vi-mini" id="vi-mini">
 <figcaption><b>图 15　Mini 视频 FFN · SwiGLU 的双分支</b><a href="../assets/graphs/vi-mini.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-mini.svg" aria-label="放大Mini 视频 FFN · SwiGLU 的双分支"><img src="../assets/graphs/vi-mini.svg" alt="Mini 视频 FFN · SwiGLU 的双分支"></a>
 <p class="legend">N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘积保留 10880 维。</p>
 </figure><p>令 N 为进入本次线性层的本地视频行数。每行宽 4096。两种 Mini 的 FC1 都是 [21760,4096]，一分为二得到 [N,10880] 的门控和内容，SiLU 后相乘，再经 [4096,10880] 回到残差宽度。没有专家分派。以 1728 个主体视频位置为例，CP4 均匀切分时每卡 432 行，单卡保留 1728 行。</p>
 <h3 id="editing">3.2　Editing · 源帧与目标帧的可见域</h3>
-<figure data-graph="vi-editing">
+<figure data-graph="vi-editing" id="vi-editing">
 <figcaption><b>图 16　Editing Pro · 两步预测与源 KV 复用</b><a href="../assets/graphs/vi-editing.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-editing.svg" aria-label="放大Editing Pro · 两步预测与源 KV 复用"><img src="../assets/graphs/vi-editing.svg" alt="Editing Pro · 两步预测与源 KV 复用"></a>
 <p class="legend">TP4 每卡 8 头。工作区每层 K = Kh + hw + hw + R + T，依次为历史、当前目标、源、参考和文本。首次 f = 1，后续 f = 4。</p>
 </figure>
-<figure data-graph="vi-static">
+<figure data-graph="vi-static" id="vi-static">
 <figcaption><b>图 17　prefill_editing · 静态条件预计算</b><a href="../assets/graphs/vi-static.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-static.svg" aria-label="放大prefill_editing · 静态条件预计算"><img src="../assets/graphs/vi-static.svg" alt="prefill_editing · 静态条件预计算"></a>
 <p class="legend">R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先做空间旋转再做段旋转。末端按 head_start 保留本卡 8 头，分层存入 static_conditions。</p>
@@ -248,7 +253,7 @@
 </section>
 <section id="optimization"><h2>4. 推理优化</h2>
 <h3 id="steps">4.1　Avatar Pro · Chunk 与 KV 写回</h3>
-<figure data-graph="vi-history">
+<figure data-graph="vi-history" id="vi-history">
 <figcaption><b>图 18　VideoHistory · 固定前缀和滑动历史</b><a href="../assets/graphs/vi-history.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-history.svg" aria-label="放大VideoHistory · 固定前缀和滑动历史"><img src="../assets/graphs/vi-history.svg" alt="VideoHistory · 固定前缀和滑动历史"></a>
 <p class="legend">首个主体预测前只有 576 行肖像。图示首段写回后，Kh = 2304 + Kr，KrNext = min(Kr + 1728, 8640)。当前待预测的 1728 行不计入 Kh。</p>
