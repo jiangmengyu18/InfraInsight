@@ -1,11 +1,11 @@
 flowchart TD
-P["Portrait · 1"] --> F["First window · 3 Euler calls"]
-F --> C["Clean write · 3 frames"]
-C --> H["Pinned · 1 + 3"]
-H --> R["Rolling · up to 5 × 3"]:::core
-R --> Q["Read history + 3 current"]
-Q --> L["Commit on final Euler call"]
+P["Portrait · 1<br/>[1,48,1,24,24]"] --> F["First window · 3 Euler calls<br/>[1,48,3,24,24]"]
+F --> C["Clean write · 3 frames<br/>[1728,8,128]"]
+C --> H["Pinned video KV · 1 + 3<br/>[2304,8,128]"]
+H --> R["Rolling video KV · up to 5 × 3<br/>[Kr,8,128]"]:::core
+R --> Q["Read history + 3 current<br/>[Kv,8,128]"]
+Q --> L["Commit on final Euler call<br/>[1728,8,128]"]
 L -. evict oldest rolling window .-> R
-L --> Y["12 new frames per window"]:::out
+L --> Y["Refine + decode · 12 frames<br/>[1,3,12,768,768]"]:::out
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
 classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

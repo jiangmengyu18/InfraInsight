@@ -1,6 +1,6 @@
 const slot = document.querySelector('#weights');
 const explorer = document.createElement('div');
-explorer.className = 'panel';
+explorer.className = 'panel inventory';
 explorer.innerHTML = `<h3>权重张量查询</h3>
 <label>检查点 <select></select></label>
 <label>张量名称 <input type="search" placeholder="例如 qkv、experts、conv"></label>
@@ -8,7 +8,7 @@ explorer.innerHTML = `<h3>权重张量查询</h3>
 <div class="scroll" style="max-height:420px"><table>
 <thead><tr><th>名称模式</th><th>存储类型</th><th>物理 shape</th><th>个数</th><th>单张量大小</th></tr></thead><tbody></tbody></table></div>
 <small>星号合并数字层号或专家编号。同名但形状不同的张量分行显示。标量用 [] 表示。</small>`;
-slot.append(explorer);
+slot.after(explorer);
 const pick = explorer.querySelector('select');
 const query = explorer.querySelector('input');
 checkpointGroups.forEach((block, i) => pick.add(new Option(block.name, i)));

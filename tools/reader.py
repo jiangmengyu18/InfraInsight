@@ -9,10 +9,10 @@ index = ["# InfraInsight · 模型架构与推理", "选择模型进入报告。
 
 
 def graph(match):
-    key, caption = match.groups()
+    key, caption, legend = match.groups()
     base = f"../assets/graphs/{key}"
     return (f"\n\n**{caption}**\n\n[![{caption}]({base}.svg)]({base}.svg)"
-            f"\n\n[Mermaid 源码]({base}.mmd)\n\n")
+            f"\n\n{legend}\n\n[Mermaid 源码]({base}.mmd)\n\n")
 
 
 for report in sorted((root / "reports").glob("*.html")):
@@ -25,7 +25,7 @@ for report in sorted((root / "reports").glob("*.html")):
     toc = "\n".join(f"- [{heading}](#{key})" for key, heading, _ in sections)
     out = [f"[← 全部报告](README.md)\n\n# {title}", desc, "## 目录", toc]
     for key, heading, body in sections:
-        body = re.sub(r'<figure data-graph="([^"]+)">\s*<figcaption><b>(.*?)</b>.*?</figure>',
+        body = re.sub(r'<figure data-graph="([^"]+)">\s*<figcaption><b>(.*?)</b>.*?<p class="legend">(.*?)</p>\s*</figure>',
                       graph, body, flags=re.S)
         body = re.sub(r'<div class="panel"><div class="steps">.*?</p></div>',
                       '<p>第 1 至 8 步依次执行 32、32、32、32、1、32、1、32 层。第 5 步读第 4 步残差，第 7 步读第 6 步残差。</p>',

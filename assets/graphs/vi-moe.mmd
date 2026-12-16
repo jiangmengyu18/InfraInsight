@@ -1,13 +1,13 @@
 flowchart TD
-X["Local rows [432,4096]"] --> G["AllGather · 1728 rows"]
-G --> R["Router → AllReduce → sigmoid"]
-R --> P["Bias for selection → TopK"]
-R --> W["Gather scores → renormalize"]
+X["Local rows [432,4096]"] --> G["AllGather · 1728 rows<br/>[1728,4096]"]
+G --> R["Router → AllReduce → sigmoid<br/>[1728,256]"]
+R --> P["Bias for selection → TopK<br/>[1728,8]"]
+R --> W["Gather scores → renormalize<br/>[1728,8]"]
 P -. indices .-> W
-P -. dispatch .-> E["Expert FC1 → GELU → FC2"]:::core
-G --> E
-E --> M["Weighted merge"]
+P -. dispatch .-> E["Expert FC1 → GELU → FC2<br/>[13824,4096]"]:::core
+G -->|"dispatch: [13824,4096]"| E
+E --> M["Weighted merge<br/>[1728,4096]"]
 W -.-> M
-M --> S["ReduceScatter · 432 rows"]:::out
+M --> S["ReduceScatter · 432 rows<br/>[432,4096]"]:::out
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
 classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

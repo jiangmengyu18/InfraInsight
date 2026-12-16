@@ -1,14 +1,14 @@
 flowchart TD
-X["x_norm [B,S,4096]"] --> L["QKVParallelLinear · 6144"]
-L -->|"Q [B,S,32,128]"| Q["2D RoPE → RMSNorm"]
-L -->|"K [B,S,8,128]"| K["2D RoPE → RMSNorm"]
-L -->|"V [B,S,8,128]"| V["Value"]
-K --> KV["ImageKVCacheManager"]
+X["x_norm [B,S,4096]"] --> L["QKVParallelLinear · 6144<br/>[B,S,6144]"]
+L -->|"Q [B,S,32,128]"| Q["2D RoPE → RMSNorm<br/>[B,S,32,128]"]
+L -->|"K [B,S,8,128]"| K["2D RoPE → RMSNorm<br/>[B,S,8,128]"]
+L -->|"V [B,S,8,128]"| V["Value<br/>[B,S,8,128]"]
+K --> KV["ImageKVCacheManager<br/>[B,K,8,128]"]
 V --> KV
-P["Prefix KV"] -. read .-> KV
-Q --> G["GQA · 4:1"]:::core
+P["Prefix KV<br/>[B,P,8,128]"] -. read .-> KV
+Q --> G["GQA · 4:1<br/>[B,S,32,128]"]:::core
 KV --> G
-Mask["Causal + full spans"] -.-> G
-G --> O["Output projection · 4096"]:::out
+Mask["Causal + full spans<br/>[B,1,S,K]"] -.-> G
+G --> O["Output projection · 4096<br/>[B,S,4096]"]:::out
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
 classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

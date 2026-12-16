@@ -1,0 +1,19 @@
+flowchart TD
+A["Portrait<br/>[1,3,1,H,W]"] --> AV["Avatar · 3 Euler steps<br/>[1,48,3,h,w]"]
+E["Source RGB<br/>[1,3,F,H,W]"] --> ED["Editing · 2 Euler steps<br/>[1,48,1,h,w]"]
+Wave["Audio [1,2,24000×N]"] -.-> AV
+Text["Token IDs [1,L]"] -.-> AV
+Text -.-> ED
+Ref["Reference [1,3,1,Hr,Wr]"] -.-> ED
+AV --> AM["Avatar Mini · Dense ×24<br/>[1,48,3,h,w]"]
+AV --> AP["Avatar Pro · Dense + 28 MoE<br/>[1,48,3,h,w]"]
+ED --> EM["Editing Mini · Dense ×24<br/>[1,48,1,h,w]"]
+ED --> EP["Editing Pro · Dense + 28 MoE<br/>[1,48,1,h,w]"]
+AM --> R["Avatar refiner · DAC<br/>[1,48,n,2h,2w]"]:::core
+AP --> R
+EM --> T["Editing refiner · no DAC<br/>[1,48,1,2h,2w]"]:::core
+EP --> T
+R -->|"z_HR: [1,48,n,2h,2w]"| V["LightVAE · causal decode<br/>[1,3,f,2H,2W]"]:::out
+T -->|"z_HR: [1,48,1,2h,2w]"| V
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

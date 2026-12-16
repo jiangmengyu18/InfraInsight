@@ -1,21 +1,21 @@
 flowchart TD
 subgraph A["Optional · AR / instruction"]
-Prompt --> AR["Causal decoder"] --> COT["Prompt + CoT"]
+Prompt["Prompt IDs<br/>[1,L]"] --> AR["Causal decoder<br/>[1,La,4096]"] --> COT["Prompt + CoT<br/>[1,P]"]
 end
 subgraph B["DiT · 8 steps"]
-Noise["Initial noise / z_prev"] --> Z["z_t [1,32,64,64]"] --> U["UNetDown"]:::core
-U -->|"4096 × 4096"| J["Sequence assembly"]
-Cond["t · guidance · r"] -.-> J
-Time["Timestep embedding"] -.-> U
+Noise["Initial noise / z_prev<br/>[1,32,64,64]"] --> Z["z_t [1,32,64,64]"] --> U["UNetDown<br/>[1,4096,4096]"]:::core
+U -->|"x_img: [B,N,D] (1,4096,4096)"| J["Sequence assembly<br/>[1,S,4096]"]
+Cond["t · guidance · r<br/>[1,3,4096]"] -.-> J
+Time["Timestep embedding<br/>[1,4096]"] -.-> U
 Time -.-> O
-J -->|"x [1,S,4096]"| D["DecoderLayer ×32"]:::core
-D --> O["Select image rows → UNetUp"]
-O -->|"prediction [1,32,64,64]"| E["Euler update"]
-E -. repeat .-> Next["z_next → next iteration"]
+J -->|"x: [B,S,D] (1,4099,4096) after prefill"| D["DecoderLayer ×32<br/>[1,S,4096]"]:::core
+D -->|"x_img: [1,4096,4096]"| O["Select image rows → UNetUp<br/>[1,32,64,64]"]
+O -->|"prediction [1,32,64,64]"| E["Euler update<br/>[1,32,64,64]"]
+E -. repeat .-> Next["z_next → next iteration<br/>[1,32,64,64]"]
 end
 Prompt -. direct T2I .-> J
 COT -. prefix .-> J
-AR -. optional prefix KV .-> D
-E -->|"final latent"| V["VAE · spatial ×16"]:::out --> RGB["RGB [1,3,1024,1024]"]
+AR -. KV [1,P,8,128] .-> D
+E -->|"z: [B,C,h,w] (1,32,64,64)"| V["VAE · spatial ×16<br/>[1,3,1,1024,1024]"]:::out --> RGB["RGB [1,3,1024,1024]"]
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
 classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

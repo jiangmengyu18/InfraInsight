@@ -1,0 +1,16 @@
+flowchart TD
+P["Positive prefix<br/>[B,P+,4096]"] --> C["Conditional prediction<br/>[B,32,64,64]"]
+U["Negative / empty prefix<br/>[B,P−,4096]"] --> B["Unconditional prediction<br/>[B,32,64,64]"]
+C --> M["u + scale × (c − u)<br/>[B,32,64,64]"]:::core
+B --> M
+S["Guidance scale<br/>[B]"] -.-> M
+Z["z_t [B,32,64,64]"] --> C
+Z --> B
+Z --> D
+P -. prompt .-> D
+S -. embedded .-> D["Distilled prediction<br/>[B,32,64,64]"]:::core
+T["Current t / next r<br/>[B]"] -.-> D
+M --> X["Update z_t<br/>[B,32,64,64]"]
+D --> Y["Update z_t<br/>[B,32,64,64]"]
+classDef core fill:#1656ae,color:#fff,stroke:#10478c
+classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

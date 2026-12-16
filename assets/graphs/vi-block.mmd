@@ -1,12 +1,12 @@
 flowchart TD
-V["Video · 1728 × 4096"] --> N["Modulation + Norm"] --> A["Video attention"]:::core --> R["Add"]
+V["Video · 1728 × 4096<br/>[1728,4096]"] --> N["Modulation + Norm<br/>[1728,4096]"] --> A["Video attention<br/>[1728,4096]"]:::core --> R["Add<br/>[1728,4096]"]
 V --> R
-C["Audio KV"] -.-> A
-T["Text KV"] -.-> A
-R --> M["Modulation + Norm"]
-M -->|"Layer 0"| D["Dense · 24576"]
-M -->|"Layers 1…28"| E["MoE · 256 choose 8"]:::core
-D --> Y["Add · 4096"]:::out
+C["Audio KV<br/>[Ka,32,128]"] -.-> A
+T["Text KV<br/>[T,32,128]"] -.-> A
+R --> M["Modulation + Norm<br/>[1728,4096]"]
+M -->|"Layer 0"| D["Dense · 24576<br/>[1728,4096]"]
+M -->|"Layers 1…28"| E["MoE · 256 choose 8<br/>[1728,4096]"]:::core
+D --> Y["Add · 4096<br/>[1728,4096]"]:::out
 E --> Y
 R --> Y
 classDef core fill:#1656ae,color:#fff,stroke:#10478c

@@ -19,13 +19,13 @@
 
 ## Mermaid 绘制与复核
 
-在 assets/graphs 下创建短前缀加角色的 .mmd 文件。总图用 overview，单层用 block，注意力用 attn，专家用 moe，其他图按语义命名。模板面向 Transformer。其他主干用实际核心算子替代注意力并同步调整构建规则，禁止虚构注意力。
+在 assets/graphs 下创建短前缀加角色的 .mmd 文件。系列总图用 series，示例总图用 overview，单层用 block，注意力用 attn，专家用 moe，其他图按语义命名。模板面向 Transformer。其他主干用实际核心算子替代注意力并同步调整构建规则，禁止虚构注意力。
 
 ```mermaid
 flowchart TD
-X["x [B,S,D]"] --> N["RMSNorm"]
-N --> A["Attention"]:::core --> R["Add"]
-KV["Prefix KV"] -. read .-> A
+X["x [B,S,D]"] --> N["RMSNorm<br/>[B,S,D]"]
+N --> A["Attention<br/>[B,S,D]"]:::core --> R["Add<br/>[B,S,D]"]
+KV["Prefix KV<br/>[B,P,Hkv,d]"] -. read .-> A
 X --> R
 R --> Y["y [B,S,D]"]
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
@@ -58,3 +58,19 @@ HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figca
 - MoE 明列层号、专家数、共享数、TopK、打分函数、偏置、归一化、门控激活、专家矩阵、每个位置激活量及并行组。VAE 明列编解码来源、基础通道、倍数、每级残差块、时空倍率、latent 通道、输入输出卷积、归一化系数、因果状态或切片边界。缺失项标明未核实。
 - 有权重头时按 assets/weights/explorer.js 的输入格式生成本模型数据文件，赋予每组可读的 name，移除机器路径。报告使用 weights 章节加载本地数据与查询脚本。核对每组张量个数和数据区总量，测试搜索和清空。未拿到权重时只给配置推导和缺口，不能生成假清单。
 - 本仓库由 main 的 GitHub Pages 工作流部署 _site。README 链接指向 github.io，具体报告使用 reports 下的实际文件名。提交前检查公开内容，禁止上传权重文件或内部日志。
+
+## 系列与图内 shape 验收
+
+1. 先按发布清单枚举任务、规模、训练版本等维度。每个变体列出输入、输出、独有分支、层数、参数量、实际文件大小、推理循环与证据。共享模块只讲一次。远端索引、文件头、配置推导、实机观测分别标注。保留没有测量的版本，性能数据只挂在对应版本下。
+2. reports 使用系列名，更新入口并为曾发布的文件名保留带锚点跳转。七个 section 的 id 依次为 spec、path、modules、variants、optimization、performance、refs。系列总图后缀为 series，具体示例总图为 overview。变体路径有实质差异时另画分支图。
+3. 以张量为单位整理「张量与阶段｜符号 shape｜代入和计算｜具体 shape」。包含轴序、B、条件长度、时间和空间、头数、头维、通道、dtype。先给全局值，再给分卡值。对齐前后、缓存读写前后和裁剪前后分列。首帧和稳态分别核算，分清整个请求的累计量与单次真实分配。固定样例必需的假设写在表头附近。
+4. 节点首行写算子或张量名，第二行用方括号写输出 shape。所有叶输入、条件、旁路、分片和汇聚节点同样标注。关键边使用下例的变量、符号和代入值。每个 figure 在图后放 p.legend 解释本图动态符号、范围和轴序。K 与 V 分开计数，注意联合投影和拆头的轴序。不同并行方案不可串接成同一次运行。
+
+```mermaid
+flowchart TD
+Z["z_t<br/>[1,32,64,64]"] --> U["UNetDown<br/>[1,4096,4096]"]
+U -->|"x_img: [B,N,D] (1,4096,4096)"| J["Concat<br/>[1,4099,4096]"]
+T["Conditions<br/>[1,3,4096]"] -.-> J
+```
+
+5. 执行 tools/render.py、tools/build.py 和 tools/reader.py。构建会逐个检查 SVG 数据节点的形状标记，不能判定数学正确性。人工反算元素守恒、拼接和残差维度、每卡切分与去补齐，确认数值有依据。检查浏览器中节点未截断、缩放可读、手机不溢出，图外图例和 GitHub 阅读版要保留动态维度说明。

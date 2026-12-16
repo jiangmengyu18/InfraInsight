@@ -1,13 +1,13 @@
 flowchart TD
-V["Video Q · 1728"] --> VA["Video attention"]:::core
-A["Audio Q · 25"] --> AA["Audio attention"]:::core
-T["Text Q · cold"] --> TA["Text self attention"]
-VK["Past + current video KV"] -.-> VA
-AK["Past + current audio KV"] -.-> VA
+V["Video Q · 1728<br/>[1728,8,128]"] --> VA["Video attention<br/>[1728,8,128]"]:::core
+A["Audio Q · 25<br/>[25,8,128]"] --> AA["Audio attention<br/>[25,8,128]"]:::core
+T["Text Q · cold<br/>[T,8,128]"] --> TA["Text self attention<br/>[T,8,128]"]
+VK["Past + current video KV<br/>[Kv,8,128]"] -.-> VA
+AK["Past + current audio KV<br/>[Ka,8,128]"] -.-> VA
 AK -.-> AA
-TK["Text KV"] -.-> TA
+TK["Text KV<br/>[T,8,128]"] -.-> TA
 TK -.-> AA
 TK -.-> VA
-REF["Optional reference KV"] -.-> VA
+REF["Optional reference KV<br/>[R,8,128]"] -.-> VA
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
 classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

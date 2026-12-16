@@ -1,12 +1,12 @@
 flowchart TD
-V["Video · CP local rows"] --> VX["QKV → sequence to heads"]
-VX --> VN["Q/K norm + video RoPE"]
-A["DAC features"] --> AX["Audio QKV → local head slice"]
-AX --> AN["Q/K norm + audio RoPE"]
-VN --> J["Concat Q, K, V along token axis"]
+V["Video · CP local rows<br/>[1,2304,4096]"] --> VX["Each Q/K/V after exchange<br/>[1,8,9216,128]"]
+VX --> VN["Q/K norm + video RoPE<br/>[1,8,9216,128]"]
+A["Embedded audio<br/>[1,Ad,4096]"] --> AX["Each audio Q/K/V<br/>[1,8,Ad,128]"]
+AX --> AN["Q/K norm + audio RoPE<br/>[1,8,Ad,128]"]
+VN --> J["Concat Q, K, V along token axis<br/>[1,8,9216+Ad,128]"]
 AN --> J
-J --> F["Joint attention"]:::core
-F --> S["Split video / audio rows"]
-S --> O["Video · heads to sequence → projection"]
-S --> P["Audio · gather heads → projection"]
+J --> F["Joint attention<br/>[9216+Ad,8,1,128]"]:::core
+F --> S["Split video / audio rows<br/>[9216+Ad,8,1,128]"]
+S -->|"x: [9216,8,1,128]"| O["Video · heads to sequence → projection<br/>[1,2304,4096]"]
+S -->|"a: [Ad,8,1,128]"| P["Audio · gather heads → projection<br/>[1,Ad,4096]"]
 classDef core fill:#1656ae,color:#fff,stroke:#10478c

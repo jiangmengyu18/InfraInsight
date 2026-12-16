@@ -1,14 +1,14 @@
 flowchart TD
-Q["Video Q / K · 128"] --> N["Per-head norm"]
-N --> T["Time · 32"]
-N --> H["Height · 48"]
-N --> W["Width · 48"]
-T --> R["3D RoPE"]:::core
+Q["Video Q / K · 128<br/>[1728,8,128]"] --> N["Per-head norm<br/>[1728,8,128]"]
+N --> T["Time · 32<br/>[1728,8,32]"]
+N --> H["Height · 48<br/>[1728,8,48]"]
+N --> W["Width · 48<br/>[1728,8,48]"]
+T --> R["3D RoPE<br/>[1728,8,128]"]:::core
 H --> R
 W --> R
-R --> I["Identity embedding"]
-A["Audio Q / K"] --> S["Temporal RoPE"]
-B["Editing reference"] --> E["Spatial / temporal + segment RoPE"]
+R --> I["Identity embedding<br/>[1728,8,128]"]
+A["Audio Q / K<br/>[25,8,128]"] --> S["Temporal RoPE<br/>[25,8,128]"]
+B["Editing reference<br/>[R,8,128]"] --> E["Spatial / temporal + segment RoPE<br/>[R,8,128]"]
 
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
 classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d

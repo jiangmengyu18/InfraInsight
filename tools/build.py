@@ -69,7 +69,10 @@ for p in sorted((root / "reports").glob("*.html")):
     graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)">', html)
     assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
     roles = {key.split("-", 1)[-1] for key in graphs}
-    assert {"overview", "block", "attn"} <= roles, (p, roles)
+    assert {"series", "overview", "block", "attn"} <= roles, (p, roles)
+    assert {"spec", "path", "modules", "variants", "optimization", "performance", "refs"} <= meta.ids, p
+    assert "符号 shape" in html and "具体 shape" in html, p
+    assert html.count('class="legend"') == len(graphs), p
     if "MoE" in html:
         assert "moe" in roles, (p, "missing expert diagram")
     for key in graphs:
@@ -78,20 +81,32 @@ for p in sorted((root / "reports").glob("*.html")):
         svg = base.with_suffix(".svg").read_text(encoding="utf8")
         assert code.startswith("flowchart TD") and "-->" in code, key
         assert svg.startswith("<!-- " + hashlib.sha256(code.encode()).hexdigest() + " -->"), key
-        assert ElementTree.fromstring(svg).tag.endswith("}svg") and "flowchart-link" in svg, key
+        tree = ElementTree.fromstring(svg)
+        assert tree.tag.endswith("}svg") and "flowchart-link" in svg, key
+        nodes = [n for n in tree.iter() if "node" in n.get("class", "").split()]
+        assert len(nodes) >= 2, key
+        for node in nodes:
+            label = "".join(node.itertext())
+            assert re.search(r"\[[^\[\]]+\]", label), (key, "missing tensor shape", label)
         assert f'src="../assets/graphs/{key}.svg"' in html and f'href="../assets/graphs/{key}.mmd"' in html, key
     assert set(re.findall(r'<section id="([^"]+)"', html)) <= meta.links, p
     assert "<table>" in html and "FLOP" in html and 'id="refs"' in html, p
     assert not re.search(r'<(?:script|img|link)\b[^>]*?(?:src|href)="(?:https?:)?//', html), p
     shutil.copy(p, site / "reports")
-    cover = next(g for g in graphs if g.endswith("-overview"))
+    cover = next(g for g in graphs if g.endswith("-series"))
     cards.append(f'<a class="card" href="reports/{quote(p.name)}"><small>REPORT {len(cards)+1:02}　/　{len(graphs)} 张架构图</small><h2>{escape(meta.title)} ↗</h2><p>{escape(meta.desc)}</p><img src="assets/graphs/{cover}.svg" alt=""></a>')
 assert cards
+for old, current in {"Vidu-S3-Avatar-Pro": "Vidu-S3", "HunyuanImage-3.0-Instruct-Distil": "HunyuanImage-3.0"}.items():
+    assert (site / "reports" / (current + ".html")).is_file()
+    (site / "reports" / (old + ".html")).write_text(
+        f'<!doctype html><meta charset="utf-8"><title>{current}</title>'
+        f'<script>location.replace("{current}.html"+location.search+location.hash)</script>'
+        f'<a href="{current}.html">{current}</a>', encoding="utf8")
 (site / "index.html").write_text(f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>InfraInsight · 模型架构与推理</title>
 <link rel="stylesheet" href="assets/site.css"><main>
 <header><b>◈ InfraInsight</b><a href="https://github.com/jiangmengyu18/InfraInsight">GitHub ↗</a></header>
 <section class="hero"><small>INFERENCE RESEARCH / {len(cards):02} 篇报告</small><h1>模型架构与推理</h1>
-<p>沿着一次真实请求，查看张量形状、并行通信和推理结果。</p></section>
+<p>按模型系列对照变体，沿架构图核算张量形状、权重布局与推理开销。</p></section>
 {''.join(cards)}<footer>InfraInsight · <a href="https://github.com/jiangmengyu18/InfraInsight/tree/main/.agents/skills">使用分析 Skills ↗</a></footer></main></html>""", encoding="utf8")
 print("Built", len(cards), "reports")

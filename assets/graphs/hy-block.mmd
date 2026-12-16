@@ -1,8 +1,8 @@
 flowchart TD
-X["x [B,S,4096]"] --> N["RMSNorm"]
-N --> A["HunYuanAttention"]:::core --> R["Add"]
+X["x [B,S,4096]"] --> N["RMSNorm<br/>[B,S,4096]"]
+N --> A["HunYuanAttention<br/>[B,S,4096]"]:::core --> R["Add<br/>[B,S,4096]"]
 X --> R
-R --> M["RMSNorm"] --> F["SparseMoE"]:::core --> T["Add"]
+R --> M["RMSNorm<br/>[B,S,4096]"] --> F["SparseMoE<br/>[B,S,4096]"]:::core --> T["Add<br/>[B,S,4096]"]
 R --> T
 T --> Y["y [B,S,4096]"]:::out
 classDef core fill:#1656ae,color:#fff,stroke:#10478c

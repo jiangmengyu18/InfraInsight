@@ -1,13 +1,13 @@
 flowchart TD
-D["Dynamic rows · 4099"] --> P["Pad to 4100"]
-P --> C["Split · 4 × 1025 rows"]
-T["Prefix · P rows on first step"] -.-> J["Local sequence assembly"]
+D["Dynamic rows · 4099<br/>[1,4099,4096]"] --> P["Pad to 4100<br/>[1,4100,4096]"]
+P --> C["Split · 4 × 1025 rows<br/>[1,1025,4096]"]
+T["Prefix · P rows on first step<br/>[1,P,4096]"] -.-> J["Local sequence assembly<br/>[1,P+1025,4096]"]
 C --> J
-J --> M["Attention + local MoE"]:::core
-M --> X["Separate prefix and image outputs"]
-X --> A["Gather 4 dynamic shards"]
-X -. first step .-> Y["Keep one prefix"]
-A --> B["Rejoin + remove padding"]
+J --> M["Attention + local MoE<br/>[1,P+1025,4096]"]:::core
+M --> X["Local dynamic slice<br/>[1,1025,4096]"]
+X --> A["Gather 4 dynamic shards<br/>[1,4100,4096]"]
+M -. first step .-> Y["Keep one prefix<br/>[1,P,4096]"]
+A --> B["Rejoin + remove padding<br/>[1,P+4099,4096]"]
 Y --> B
-B --> H["Select 4096 image rows"]
+B --> H["Select 4096 image rows<br/>[1,4096,4096]"]
 classDef core fill:#1656ae,color:#fff,stroke:#10478c
