@@ -103,15 +103,15 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 <div class="math">u = x + Attention(RMSNorm(x))<br>y = u + MoE(RMSNorm(u))</div>
 <h4>图像注意力 · 4 个查询头共享一组 K/V</h4>
 <figure data-graph="hy-attn">
-<figcaption><b>图 04　图像 GQA · 前缀读入和动态投影</b><a href="../assets/graphs/hy-attn.mmd" download>Mermaid 源码 ↓</a></figcaption>
-<a class="zoom" href="../assets/graphs/hy-attn.svg" aria-label="放大图像 GQA · 前缀读入和动态投影"><img src="../assets/graphs/hy-attn.svg" alt="图像 GQA · 前缀读入和动态投影"></a>
+<figcaption><b>图 04　HunYuanAttention · 图像 GQA 与前缀 KV</b><a href="../assets/graphs/hy-attn.mmd" download>Mermaid 源码 ↓</a></figcaption>
+<a class="zoom" href="../assets/graphs/hy-attn.svg" aria-label="放大HunYuanAttention · 图像 GQA 与前缀 KV"><img src="../assets/graphs/hy-attn.svg" alt="HunYuanAttention · 图像 GQA 与前缀 KV"></a>
 <p class="legend">按未分片逻辑形状标注。K 表示可见键的总行数，K/V 标注为各自的形状。前缀缓存命中时 K = P + S，首步从零预填充时 K = S。掩码为逻辑广播形状。</p>
 </figure>
 <p>将宽度 4096 的输入一次投影为 6144 维，再拆成 Q、K、V。Q 为 32 × 128，K 和 V 各为 8 × 128。图像分支先对 Q/K 应用二维 RoPE，再按每头 128 维进行 RMSNorm。ImageKVCacheManager 处理前缀与当步图像的注意力，输出合并为 4096 维并经过输出投影。</p>
 <h4>专家路由 · 64 选 8，另有 1 个共享专家</h4>
 <figure data-graph="hy-moe">
-<figcaption><b>图 05　专家加权和共享分支</b><a href="../assets/graphs/hy-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
-<a class="zoom" href="../assets/graphs/hy-moe.svg" aria-label="放大专家加权和共享分支"><img src="../assets/graphs/hy-moe.svg" alt="专家加权和共享分支"></a>
+<figcaption><b>图 05　SparseMoE · 路由专家与共享分支</b><a href="../assets/graphs/hy-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
+<a class="zoom" href="../assets/graphs/hy-moe.svg" aria-label="放大SparseMoE · 路由专家与共享分支"><img src="../assets/graphs/hy-moe.svg" alt="SparseMoE · 路由专家与共享分支"></a>
 <p class="legend">路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有路由专家的 m 合计为 8×B×S。共享专家额外处理 B×S 行。</p>
 </figure>
 <p>该检查点从第 1 层起就使用 MoE。路由器对每个位置选出 8 个专家并归一化入选权重。每个专家使用 3072 维门控中间层，将 SiLU 门控与上投影逐元素相乘，再投影回 4096 维。独立的共享 MLP 也处理每个位置，其结果与路由专家的加权输出相加。</p>
@@ -281,4 +281,4 @@ function showStep(n) {
 }
 buttons.forEach((button, i) => button.addEventListener('click', () => showStep(i+1)));
 showStep(5);
-</script><script src="../assets/report.js"></script><script src="../assets/weights/hy.js"></script><script src="../assets/weights/explorer.js"></script></body></html>
+</script><script src="../assets/diagram-index.js"></script><script src="../assets/report.js"></script><script src="../assets/weights/hy.js"></script><script src="../assets/weights/explorer.js"></script></body></html>

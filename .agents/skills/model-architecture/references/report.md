@@ -51,6 +51,7 @@ flowchart TD
 
 ```sh
 python tools/render.py /path/to/node_modules/mermaid/dist/mermaid.min.js
+python tools/diagrams.py
 python tools/build.py
 python tools/reader.py
 ```
@@ -76,6 +77,13 @@ HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figca
 5. 每条数据边采用上例语法，实线和虚线均写 tensor: [dims]，需要时追加 (values)。维度不变、条件输入、缓存读写、残差和最终输出也必须标注。多个张量合写时明确首维含义。每图附 p.legend 解释动态符号和局部维度。
 6. 使用上例的 Mermaid 默认主题、纵向主干、分阶段子图和三组配色。浅红表示核心计算，浅蓝表示关键算子，灰色表示边界。不得在框内放尺寸、公式或多步描述。
 7. tools/build.py 会检查每个 SVG 节点和箭头，并与 .mmd 对照。另用浏览器检查真实边标签、节点和阶段标题有无重叠或裁剪。分别验算投影、拆头、拼接、残差、通信与补齐，语法校验不能证明数值正确。
+
+## 从总图逐层展开
+
+- 每篇报告以唯一的 `*-series` 为根。沿真实调用链从任务分支进入主干、单层、注意力和 FFN 等子层。条件构造、精修、编解码等路径遵循同一规则。定位每个细节图的上层节点，缺少中间层就补图。并行布局、缓存时间轴、条件来源用关系类型标明，避免读者误解为顺序执行。
+- 父图中保留被展开模块的名字和重复次数。子图注明适用层号、执行条件、输入来源和输出去向。两端箭头上的 shape、布局、分片和 dtype 要对应。只展开部分子层时注明起止位置，切换样例时解释维度变化。
+- 在 `tools/diagram-links.json` 按 figure 的 data-graph 填写 title、note、links。每条链接填写 Mermaid 节点 id、去掉重复次数的原名 op、目标图 to 和关系 kind。同名节点使用 scope 区分分支、层号或张量。共用图保留每处调用，节点第一条链接用于图内点击，其余入口显示在图题下。返回路径自动生成，勿手写反向边。
+- 在 assets/report.js 前加载 assets/diagram-index.js。重新渲染后依次生成坐标索引、构建并更新 Markdown。检查所有图从根可达，无循环、失效节点或跨报告误连。在手机、桌面和放大视图实际点击，核对面包屑和返回焦点，特别检查多个调用方共用同一张图的情形。
 
 ## 技术表述
 

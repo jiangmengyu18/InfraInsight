@@ -4,11 +4,25 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph VideoAttention
     direction TB
-    V["VideoQuery"] -->|"q_v: [1728,8,128]"| VA["Attention"]
+    X["Video"] -->|"x_local: [432,4096]"| AG["AllGather"]
+    AG -->|"x: [1728,4096]"| QKV["QKVLinear"]
+    QKV -->|"qkv: [1728,3072]"| RES["Reshape"]
+    RES -->|"qkv: [1728,8,3,128]"| SPL["Split"]
+    SPL -->|"q: [1728,8,128]"| QN["RMSNorm"]
+    QN -->|"q_norm: [1728,8,128]"| QR["RoPE3D"]
+    QR -->|"q_rot: [1728,8,128]"| V["Add"]
+    ID["Identity"] -.->|"id: [128]"| V
+    V -->|"q_v: [1728,8,128]"| VA["Attention"]
+    SPL -->|"k: [1728,8,128]"| KN["RMSNorm"]
+    KN -->|"k_norm: [1728,8,128]"| KR["RoPE3D"]
+    KR -->|"k_rot: [1728,8,128]"| KA["Add"]
+    ID -.->|"id: [128]"| KA
+    KA -->|"key: [1728,8,128]"| VK["Stack"]
+    SPL -->|"value: [1728,8,128]"| VK
     VH["VideoHistory"] -.->|"kv_vh: [2,Kh,8,128]"| VC["Concat"]
     AH["AudioHistory"] -.->|"kv_ah: [2,Ka0,8,128]"| VC
     RF["Reference"] -.->|"kv_r: [2,R,8,128]"| VC
-    VK["VideoKV"] -.->|"kv_v: [2,1728,8,128]"| VC
+    VK -->|"kv_v: [2,1728,8,128]"| VC
     AK["AudioKV"] -.->|"kv_a: [2,25,8,128]"| VC
     TK["TextKV"] -.->|"kv_t: [2,T,8,128]"| VC
     VC -->|"kv: [2,Kv,8,128]"| VA
@@ -36,5 +50,5 @@ flowchart TD
     TA -->|"out: [T,8,128]"| TY["TextContext"]
     end
     class VA,AA,TA core
-    class H,RS key
-    class V,VH,AH,RF,VK,AK,TK,VO,AQ,AH2,AK2,TK2,AY,TQ,TK3,TY aux
+    class H,RS,AG,QKV,QR,KR key
+    class X,ID,VH,AH,RF,AK,TK,VO,AQ,AH2,AK2,TK2,AY,TQ,TK3,TY aux

@@ -31,7 +31,13 @@
 
 ## 1. 整体架构与张量流
 
+<a name="hy-series"></a>
+
 **图 01　三种版本的图像生成路径 · 1024 × 1024**
+
+沿版本分支选择执行路径。两处 DecoderLayer 共享单层结构，CFG、条件数量和调度策略因版本而异。
+
+下层与关联图　[Instruct-Distil / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [Base / Instruct / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [Insert · 蒸馏流程 → Instruct-Distil · Pipeline](#hy-overview) · [Prompt · 可选前置 → AR → DiT](#hy-bridge) · [Concat · 可选条件 → ImageCondition](#hy-vision) · [CFG · 引导 → CFG · 两种路径](#hy-guidance) · [Guidance · 引导 → CFG · 两种路径](#hy-guidance) · [VAEDecoder · 解码 → VAEEncoder / VAEDecoder](#hy-vae)
 
 [![图 01　三种版本的图像生成路径 · 1024 × 1024](../assets/graphs/hy-series.svg)](../assets/graphs/hy-series.svg)
 
@@ -70,7 +76,15 @@ B 为每个逻辑分支的批量，L 是文本 token 数，P 含模板与可选�
 
 
 
+<a name="hy-overview"></a>
+
 **图 02　统一主干与生成回路**
+
+对应 Instruct-Distil 分支。沿单次去噪迭代查看条件拼接、32 层主干和输出头，最后一次迭代后才运行 VAE。
+
+上层　[HunyuanImage 3.0 / Insert](#hy-series)
+
+下层与关联图　[DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [GuidanceEmbedder · 引导 → CFG · 两种路径](#hy-guidance) · [Prompt · 可选前置 → AR → DiT](#hy-bridge) · [VAEDecoder · 解码 → VAEEncoder / VAEDecoder](#hy-vae) · [DecoderLayer · 并行 → SP4 · 序列切分](#hy-sp) · [DecoderLayer · 可选缓存 → Cache-DiT · 跨步复用](#hy-cache)
 
 [![图 02　统一主干与生成回路](../assets/graphs/hy-overview.svg)](../assets/graphs/hy-overview.svg)
 
@@ -145,7 +159,15 @@ L 为输入文本长度，La 为本轮 AR 查询行数，P 为生成段之前的
 
 
 
+<a name="hy-block"></a>
+
 **图 03　DecoderLayer · 两处预归一化与残差**
+
+展开 32 层主干中的一层。HunYuanAttention 与 SparseMoE 分别位于第一、第二条残差路径。
+
+上层　[HunyuanImage 3.0 / Instruct-Distil / DecoderLayer](#hy-series) · [HunyuanImage 3.0 / Base / Instruct / DecoderLayer](#hy-series) · [Instruct-Distil · Pipeline / DecoderLayer](#hy-overview) · [AR → DiT / DecoderLayer](#hy-bridge) · [CFG · 两种路径 / DistilledForward](#hy-guidance) · [SP4 · 序列切分 / DecoderLayer](#hy-sp) · [Cache-DiT · 跨步复用 / 完整步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 跨步复用 / 复用步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 跨步复用 / 完整步后 31 层 / DecoderLayer](#hy-cache)
+
+下层与关联图　[HunYuanAttention · 展开 → HunYuanAttention](#hy-attn) · [SparseMoE · 展开 → SparseMoE](#hy-moe)
 
 [![图 03　DecoderLayer · 两处预归一化与残差](../assets/graphs/hy-block.svg)](../assets/graphs/hy-block.svg)
 
@@ -158,9 +180,15 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <h4>图像注意力 · 4 个查询头共享一组 K/V</h4>
 
 
-**图 04　图像 GQA · 前缀读入和动态投影**
+<a name="hy-attn"></a>
 
-[![图 04　图像 GQA · 前缀读入和动态投影](../assets/graphs/hy-attn.svg)](../assets/graphs/hy-attn.svg)
+**图 04　HunYuanAttention · 图像 GQA 与前缀 KV**
+
+输入来自第一处 RMSNorm。图像分支先旋转 Q/K 再归一化，输出投影后回到 DecoderLayer 的第一次 Add。
+
+上层　[DecoderLayer · 单层 / HunYuanAttention](#hy-block)
+
+[![图 04　HunYuanAttention · 图像 GQA 与前缀 KV](../assets/graphs/hy-attn.svg)](../assets/graphs/hy-attn.svg)
 
 按未分片逻辑形状标注。K 表示可见键的总行数，K/V 标注为各自的形状。前缀缓存命中时 K = P + S，首步从零预填充时 K = S。掩码为逻辑广播形状。
 
@@ -173,9 +201,15 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <h4>专家路由 · 64 选 8，另有 1 个共享专家</h4>
 
 
-**图 05　专家加权和共享分支**
+<a name="hy-moe"></a>
 
-[![图 05　专家加权和共享分支](../assets/graphs/hy-moe.svg)](../assets/graphs/hy-moe.svg)
+**图 05　SparseMoE · 路由专家与共享分支**
+
+输入来自第二处 RMSNorm。共享分支与路由专家并行计算，合并结果返回 DecoderLayer 的第二次 Add。
+
+上层　[DecoderLayer · 单层 / SparseMoE](#hy-block)
+
+[![图 05　SparseMoE · 路由专家与共享分支](../assets/graphs/hy-moe.svg)](../assets/graphs/hy-moe.svg)
 
 路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有路由专家的 m 合计为 8×B×S。共享专家额外处理 B×S 行。
 
@@ -213,7 +247,15 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 
 
 
+<a name="hy-bridge"></a>
+
 **图 06　AR 过渡与直接文生图入口**
+
+展开可选的提示词生成与布局重建。直接文生图绕过 AR 解码，已有前缀 KV 仅在对齐时注入。
+
+上层　[HunyuanImage 3.0 / Prompt](#hy-series) · [Instruct-Distil · Pipeline / Prompt](#hy-overview)
+
+下层与关联图　[ImageCondition · 展开 → ImageCondition](#hy-vision) · [DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
 [![图 06　AR 过渡与直接文生图入口](../assets/graphs/hy-bridge.svg)](../assets/graphs/hy-bridge.svg)
 
@@ -225,7 +267,15 @@ L 是输入长度，Lp 为模板长度，La 是当前 AR 查询长度，Lc 是�
 
 
 
+<a name="hy-vision"></a>
+
 **图 07　参考图双路条件 · 可选分支**
+
+带参考图的 Instruct 系列在组装前缀时分别写入视觉语义和空间位置。直接文生图不经过此分支。
+
+上层　[HunyuanImage 3.0 / Concat](#hy-series) · [AR → DiT / ImageCondition](#hy-bridge)
+
+下层与关联图　[VAEEncoder · 编码 → VAEEncoder / VAEDecoder](#hy-vae)
 
 [![图 07　参考图双路条件 · 可选分支](../assets/graphs/hy-vision.svg)](../assets/graphs/hy-vision.svg)
 
@@ -237,7 +287,13 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义投影后的行数
 
 
 
+<a name="hy-vae"></a>
+
 **图 08　AutoencoderKLConv3D · 编码与并行解码**
+
+编码端服务于可选的参考图条件，解码端处理最后一次 Euler 更新后的 latent。两条路径在不同阶段调用。
+
+上层　[HunyuanImage 3.0 / VAEDecoder](#hy-series) · [Instruct-Distil · Pipeline / VAEDecoder](#hy-overview) · [ImageCondition / VAEEncoder](#hy-vision)
 
 [![图 08　AutoencoderKLConv3D · 编码与并行解码](../assets/graphs/hy-vae.svg)](../assets/graphs/hy-vae.svg)
 
@@ -251,7 +307,15 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义投影后的行数
 
 ## 3. 版本差异与权重布局
 
+<a name="hy-guidance"></a>
+
 **图 09　标准 CFG 与嵌入式引导 · 以 guidance 大于 1 为例**
+
+标准 CFG 在模型预测之后组合两路输出。蒸馏版将引导强度与目标时间嵌入主干输入，单分支预测。
+
+上层　[HunyuanImage 3.0 / CFG](#hy-series) · [HunyuanImage 3.0 / Guidance](#hy-series) · [Instruct-Distil · Pipeline / GuidanceEmbedder](#hy-overview)
+
+下层与关联图　[DistilledForward · 主干 → DecoderLayer · 单层](#hy-block)
 
 [![图 09　标准 CFG 与嵌入式引导 · 以 guidance 大于 1 为例](../assets/graphs/hy-guidance.svg)](../assets/graphs/hy-guidance.svg)
 
@@ -342,7 +406,15 @@ Pp 与 Pu 分别为条件和无条件前缀长度。标准 CFG 计算 u + g(c �
 </table></div>
 
 
+<a name="hy-sp"></a>
+
 **图 10　纯 SP4 · 首步保留前缀，动态段单独切分**
+
+这是 DecoderLayer 堆叠前后的并行布局。前缀保留在每个 rank，动态序列切分后进入主干，最后汇聚并裁剪。
+
+上层　[Instruct-Distil · Pipeline / DecoderLayer](#hy-overview)
+
+下层与关联图　[DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
 [![图 10　纯 SP4 · 首步保留前缀，动态段单独切分](../assets/graphs/hy-sp.svg)](../assets/graphs/hy-sp.svg)
 
@@ -379,7 +451,15 @@ Pp 与 Pu 分别为条件和无条件前缀长度。标准 CFG 计算 u + g(c �
 
 
 
+<a name="hy-cache"></a>
+
 **图 11　跨步残差 · 完整步和复用步**
+
+在去噪循环中复用主干残差。完整步计算 32 层，复用步只运行首层，两者都保留输出头和调度更新。
+
+上层　[Instruct-Distil · Pipeline / DecoderLayer](#hy-overview)
+
+下层与关联图　[完整步首层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [复用步首层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [完整步后 31 层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
 [![图 11　跨步残差 · 完整步和复用步](../assets/graphs/hy-cache.svg)](../assets/graphs/hy-cache.svg)
 

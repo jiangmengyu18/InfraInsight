@@ -1,0 +1,526 @@
+{
+  "vi-series": {
+    "title": "Vidu S3",
+    "note": "先选任务分支。Avatar 和 Editing 的同名主干使用不同条件，点击带标记的节点查看对应路径。",
+    "links": [
+      {
+        "id": "Q",
+        "op": "ProBlock",
+        "to": "vi-block",
+        "kind": "展开",
+        "scope": "Avatar"
+      },
+      {
+        "id": "EU",
+        "op": "EulerStep",
+        "to": "vi-overview",
+        "kind": "流程",
+        "scope": "Avatar"
+      },
+      {
+        "id": "M",
+        "op": "DenseBlock",
+        "to": "vi-mini",
+        "kind": "子层",
+        "scope": "Avatar"
+      },
+      {
+        "id": "B",
+        "op": "DenseBlock",
+        "to": "vi-mini",
+        "kind": "子层",
+        "scope": "Editing"
+      },
+      {
+        "id": "F",
+        "op": "ProBlock",
+        "to": "vi-editing",
+        "kind": "编辑路径",
+        "scope": "Editing"
+      },
+      {
+        "id": "PREF",
+        "op": "Prefill",
+        "to": "vi-editing",
+        "kind": "条件",
+        "scope": "Editing"
+      },
+      {
+        "id": "R",
+        "op": "Refiner",
+        "to": "vi-refine",
+        "kind": "展开"
+      },
+      {
+        "id": "A",
+        "op": "Audio",
+        "to": "vi-condition",
+        "kind": "来源"
+      },
+      {
+        "id": "P",
+        "op": "Prefill",
+        "to": "vi-history",
+        "kind": "缓存",
+        "scope": "Avatar"
+      },
+      {
+        "id": "V",
+        "op": "WanEncoder",
+        "to": "vi-codec",
+        "kind": "编码",
+        "scope": "Avatar"
+      },
+      {
+        "id": "E",
+        "op": "WanEncoder",
+        "to": "vi-codec",
+        "kind": "编码",
+        "scope": "Editing"
+      },
+      {
+        "id": "L",
+        "op": "LightVAE",
+        "to": "vi-codec",
+        "kind": "解码",
+        "scope": "Avatar"
+      },
+      {
+        "id": "O3",
+        "op": "LightVAE",
+        "to": "vi-codec",
+        "kind": "解码",
+        "scope": "Editing"
+      },
+      {
+        "id": "D",
+        "op": "DAC",
+        "to": "vi-condition",
+        "kind": "来源"
+      },
+      {
+        "id": "U",
+        "op": "LatentUpscaler",
+        "to": "vi-refine",
+        "kind": "上采样"
+      }
+    ]
+  },
+  "vi-overview": {
+    "title": "Avatar Pro · Pipeline",
+    "note": "Avatar 分支的完整离线路径。主干处理低分辨率 latent，输出暂存至 CPU，再按 Chunk 调用精修器和解码器。",
+    "links": [
+      {
+        "id": "B",
+        "op": "ProBlock",
+        "to": "vi-block",
+        "kind": "展开"
+      },
+      {
+        "id": "E",
+        "op": "T5GemmaEncoder",
+        "to": "vi-condition",
+        "kind": "条件"
+      },
+      {
+        "id": "A",
+        "op": "Audio",
+        "to": "vi-condition",
+        "kind": "来源"
+      },
+      {
+        "id": "P",
+        "op": "Prefill",
+        "to": "vi-history",
+        "kind": "缓存"
+      },
+      {
+        "id": "M",
+        "op": "Refiner",
+        "to": "vi-refine",
+        "kind": "展开"
+      },
+      {
+        "id": "V",
+        "op": "WanEncoder",
+        "to": "vi-codec",
+        "kind": "编码"
+      },
+      {
+        "id": "L",
+        "op": "LightVAE",
+        "to": "vi-codec",
+        "kind": "解码"
+      },
+      {
+        "id": "K",
+        "op": "DAC",
+        "to": "vi-condition",
+        "kind": "来源"
+      },
+      {
+        "id": "U",
+        "op": "LatentUpscaler",
+        "to": "vi-refine",
+        "kind": "上采样"
+      }
+    ]
+  },
+  "vi-condition": {
+    "title": "条件编码",
+    "note": "在主干 Prefill 前构造文本和音频条件。文本进入每层的条件 KV，音频按 Chunk 切片，DAC 另供精修器读取。",
+    "links": []
+  },
+  "vi-codec": {
+    "title": "WanEncoder / LightVAE",
+    "note": "左侧以 Avatar 单帧肖像为例，编码结果进入 Prefill。右侧以精修后的 48×48 latent 为例，解码时跨 Chunk 保留卷积状态。Editing 的帧数与空间尺寸见任务分支。",
+    "links": []
+  },
+  "vi-block": {
+    "title": "ProBlock · 单层",
+    "note": "展开 Avatar Pro 的 29 层视频主干。每层先执行 VideoAttention，第 0 层接 Dense FFN，第 1–28 层接 MoE。",
+    "links": [
+      {
+        "id": "A",
+        "op": "VideoAttention",
+        "to": "vi-attn",
+        "kind": "展开"
+      },
+      {
+        "id": "MO",
+        "op": "MoE",
+        "to": "vi-moe",
+        "kind": "展开"
+      }
+    ]
+  },
+  "vi-attn": {
+    "title": "VideoAttention",
+    "note": "从 ProBlock 第一次调制后的输入开始。TP4 每卡持有 432 行，AllGather 后投影 Q/K/V，输出投影后返回同一层的残差分支。",
+    "links": [
+      {
+        "id": "QR",
+        "op": "RoPE3D",
+        "to": "vi-rope",
+        "kind": "展开",
+        "scope": "Q"
+      },
+      {
+        "id": "KR",
+        "op": "RoPE3D",
+        "to": "vi-rope",
+        "kind": "展开",
+        "scope": "K"
+      },
+      {
+        "id": "AQ",
+        "op": "AudioQuery",
+        "to": "vi-rope",
+        "kind": "位置编码"
+      },
+      {
+        "id": "VH",
+        "op": "VideoHistory",
+        "to": "vi-history",
+        "kind": "来源"
+      },
+      {
+        "id": "TK",
+        "op": "TextKV",
+        "to": "vi-condition",
+        "kind": "条件"
+      }
+    ]
+  },
+  "vi-rope": {
+    "title": "位置编码",
+    "note": "展开注意力中 Q/K 的旋转与位置注入。视频、音频、编辑参考图使用不同坐标，V 不做旋转。",
+    "links": []
+  },
+  "vi-moe": {
+    "title": "MoE · 路由与专家",
+    "note": "仅在 ProBlock 第 1–28 层的第二条残差路径执行。每卡输入和输出均为 [432,4096]，第 0 层绕过该分支。",
+    "links": []
+  },
+  "vi-refine": {
+    "title": "Avatar Refiner",
+    "note": "主干交付低分辨率 latent 后进入精修。图从上采样前的前缀拼接开始，末端将保留的新帧交给 LightVAE。",
+    "links": [
+      {
+        "id": "D",
+        "op": "RefinerBlock",
+        "to": "vi-refblock",
+        "kind": "展开"
+      },
+      {
+        "id": "DAC",
+        "op": "DAC",
+        "to": "vi-condition",
+        "kind": "来源"
+      },
+      {
+        "id": "V",
+        "op": "LightVAE",
+        "to": "vi-codec",
+        "kind": "解码"
+      }
+    ]
+  },
+  "vi-refblock": {
+    "title": "RefinerBlock · 单层",
+    "note": "展开 Avatar 精修器 24 层中的一层。联合注意力后，视频和音频分别更新各自的残差与 FFN。",
+    "links": [
+      {
+        "id": "A",
+        "op": "RefinerAttention",
+        "to": "vi-joint",
+        "kind": "展开"
+      }
+    ]
+  },
+  "vi-joint": {
+    "title": "RefinerAttention",
+    "note": "位于 RefinerBlock 第一次调制与残差相加之间。这里拼接视频和音频 Q/K/V，与主干的分流注意力区别开来。",
+    "links": []
+  },
+  "vi-mini": {
+    "title": "DenseBlock · 视频 FFN",
+    "note": "Mini 主干 24 层共用这一结构。图从注意力残差输出开始，只展开 FFN 子层，两个任务均无专家路由。",
+    "links": []
+  },
+  "vi-editing": {
+    "title": "Editing · 源帧与目标帧",
+    "note": "Editing 分支以源帧为条件。第一步建立源 KV，第二步复用，图中省略了公共投影以突出依赖关系。",
+    "links": [
+      {
+        "id": "SE",
+        "op": "SegmentRoPE",
+        "to": "vi-rope",
+        "kind": "位置编码"
+      },
+      {
+        "id": "V",
+        "op": "LightVAE",
+        "to": "vi-codec",
+        "kind": "解码"
+      }
+    ]
+  },
+  "vi-history": {
+    "title": "Avatar · KV 生命周期",
+    "note": "跟踪 Prefill 与各 Chunk 的 KV 写入、保留和淘汰。VideoAttention 在拼接历史与当前 K/V 时读取这一状态。",
+    "links": []
+  },
+  "hy-series": {
+    "title": "HunyuanImage 3.0",
+    "note": "沿版本分支选择执行路径。两处 DecoderLayer 共享单层结构，CFG、条件数量和调度策略因版本而异。",
+    "links": [
+      {
+        "id": "D",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开",
+        "scope": "Instruct-Distil"
+      },
+      {
+        "id": "M",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开",
+        "scope": "Base / Instruct"
+      },
+      {
+        "id": "J",
+        "op": "Insert",
+        "to": "hy-overview",
+        "kind": "蒸馏流程"
+      },
+      {
+        "id": "I",
+        "op": "Prompt",
+        "to": "hy-bridge",
+        "kind": "可选前置"
+      },
+      {
+        "id": "C",
+        "op": "Concat",
+        "to": "hy-vision",
+        "kind": "可选条件"
+      },
+      {
+        "id": "G",
+        "op": "CFG",
+        "to": "hy-guidance",
+        "kind": "引导"
+      },
+      {
+        "id": "A",
+        "op": "Guidance",
+        "to": "hy-guidance",
+        "kind": "引导"
+      },
+      {
+        "id": "V",
+        "op": "VAEDecoder",
+        "to": "hy-vae",
+        "kind": "解码"
+      }
+    ]
+  },
+  "hy-overview": {
+    "title": "Instruct-Distil · Pipeline",
+    "note": "对应 Instruct-Distil 分支。沿单次去噪迭代查看条件拼接、32 层主干和输出头，最后一次迭代后才运行 VAE。",
+    "links": [
+      {
+        "id": "D",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开"
+      },
+      {
+        "id": "GE",
+        "op": "GuidanceEmbedder",
+        "to": "hy-guidance",
+        "kind": "引导"
+      },
+      {
+        "id": "P",
+        "op": "Prompt",
+        "to": "hy-bridge",
+        "kind": "可选前置"
+      },
+      {
+        "id": "V",
+        "op": "VAEDecoder",
+        "to": "hy-vae",
+        "kind": "解码"
+      },
+      {
+        "id": "D",
+        "op": "DecoderLayer",
+        "to": "hy-sp",
+        "kind": "并行"
+      },
+      {
+        "id": "D",
+        "op": "DecoderLayer",
+        "to": "hy-cache",
+        "kind": "可选缓存"
+      }
+    ]
+  },
+  "hy-block": {
+    "title": "DecoderLayer · 单层",
+    "note": "展开 32 层主干中的一层。HunYuanAttention 与 SparseMoE 分别位于第一、第二条残差路径。",
+    "links": [
+      {
+        "id": "A",
+        "op": "HunYuanAttention",
+        "to": "hy-attn",
+        "kind": "展开"
+      },
+      {
+        "id": "F",
+        "op": "SparseMoE",
+        "to": "hy-moe",
+        "kind": "展开"
+      }
+    ]
+  },
+  "hy-attn": {
+    "title": "HunYuanAttention",
+    "note": "输入来自第一处 RMSNorm。图像分支先旋转 Q/K 再归一化，输出投影后回到 DecoderLayer 的第一次 Add。",
+    "links": []
+  },
+  "hy-moe": {
+    "title": "SparseMoE",
+    "note": "输入来自第二处 RMSNorm。共享分支与路由专家并行计算，合并结果返回 DecoderLayer 的第二次 Add。",
+    "links": []
+  },
+  "hy-bridge": {
+    "title": "AR → DiT",
+    "note": "展开可选的提示词生成与布局重建。直接文生图绕过 AR 解码，已有前缀 KV 仅在对齐时注入。",
+    "links": [
+      {
+        "id": "I",
+        "op": "ImageCondition",
+        "to": "hy-vision",
+        "kind": "展开"
+      },
+      {
+        "id": "D",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开"
+      }
+    ]
+  },
+  "hy-vision": {
+    "title": "ImageCondition",
+    "note": "带参考图的 Instruct 系列在组装前缀时分别写入视觉语义和空间位置。直接文生图不经过此分支。",
+    "links": [
+      {
+        "id": "E",
+        "op": "VAEEncoder",
+        "to": "hy-vae",
+        "kind": "编码"
+      }
+    ]
+  },
+  "hy-vae": {
+    "title": "VAEEncoder / VAEDecoder",
+    "note": "编码端服务于可选的参考图条件，解码端处理最后一次 Euler 更新后的 latent。两条路径在不同阶段调用。",
+    "links": []
+  },
+  "hy-guidance": {
+    "title": "CFG · 两种路径",
+    "note": "标准 CFG 在模型预测之后组合两路输出。蒸馏版将引导强度与目标时间嵌入主干输入，单分支预测。",
+    "links": [
+      {
+        "id": "D",
+        "op": "DistilledForward",
+        "to": "hy-block",
+        "kind": "主干"
+      }
+    ]
+  },
+  "hy-sp": {
+    "title": "SP4 · 序列切分",
+    "note": "这是 DecoderLayer 堆叠前后的并行布局。前缀保留在每个 rank，动态序列切分后进入主干，最后汇聚并裁剪。",
+    "links": [
+      {
+        "id": "L",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开"
+      }
+    ]
+  },
+  "hy-cache": {
+    "title": "Cache-DiT · 跨步复用",
+    "note": "在去噪循环中复用主干残差。完整步计算 32 层，复用步只运行首层，两者都保留输出头和调度更新。",
+    "links": [
+      {
+        "id": "A",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开",
+        "scope": "完整步首层"
+      },
+      {
+        "id": "D",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开",
+        "scope": "复用步首层"
+      },
+      {
+        "id": "B",
+        "op": "DecoderLayer",
+        "to": "hy-block",
+        "kind": "展开",
+        "scope": "完整步后 31 层"
+      }
+    ]
+  }
+}

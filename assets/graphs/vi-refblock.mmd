@@ -1,0 +1,37 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    V["Video"] -->|"x: [1,2304,4096]"| N["RMSNorm"]
+    N -->|"norm: [1,2304,4096]"| S["Mul"]
+    S -->|"h: [1,2304,4096]"| A["RefinerAttention"]
+    T["Audio"] -->|"a: [1,Ad,4096]"| AN["RMSNorm"]
+    AN -->|"norm: [1,Ad,4096]"| AS["Mul"]
+    AS -.->|"audio: [1,Ad,4096]"| A
+    A -->|"vx: [1,2304,4096]"| R["RMSNorm"]
+    R -->|"norm: [1,2304,4096]"| G["Mul"]
+    G -->|"delta: [1,2304,4096]"| ADD["Add"]
+    V -.->|"x: [1,2304,4096]"| ADD
+    ADD -->|"u: [1,2304,4096]"| M["RMSNorm"]
+    M -->|"norm: [1,2304,4096]"| MS["Mul"]
+    MS -->|"h: [1,2304,4096]"| ML["GatedMLP"]
+    ML -->|"out: [1,2304,4096]"| MN["RMSNorm"]
+    MN -->|"norm: [1,2304,4096]"| W["Mul"]
+    W -->|"delta: [1,2304,4096]"| J["Add"]
+    J -->|"y: [1,2304,4096]"| OUT["VideoOutput"]
+    ADD -.->|"u: [1,2304,4096]"| J
+    A -->|"ax: [1,Ad,4096]"| AR["RMSNorm"]
+    AR -->|"norm: [1,Ad,4096]"| AG["Mul"]
+    AG -->|"delta: [1,Ad,4096]"| AA["Add"]
+    T -.->|"a: [1,Ad,4096]"| AA
+    AA -->|"u: [1,Ad,4096]"| AM["RMSNorm"]
+    AM -->|"norm: [1,Ad,4096]"| AMS["Mul"]
+    AMS -->|"h: [1,Ad,4096]"| AML["GatedMLP"]
+    AML -->|"out: [1,Ad,4096]"| AMN["RMSNorm"]
+    AMN -->|"norm: [1,Ad,4096]"| AW["Mul"]
+    AW -->|"delta: [1,Ad,4096]"| AJ["Add"]
+    AJ -->|"y: [1,Ad,4096]"| AOUT["AudioOutput"]
+    AA -.->|"u: [1,Ad,4096]"| AJ
+    class A core
+    class ML,AML key
+    class V,T,OUT,AOUT aux

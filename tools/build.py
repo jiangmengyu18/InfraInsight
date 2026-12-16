@@ -10,6 +10,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
 
+import diagrams
+
 class Meta(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -39,7 +41,9 @@ class Meta(HTMLParser):
         if self.inside:
             self.title += data
 
+
 root = Path(__file__).resolve().parents[1]
+assert (root / "assets/diagram-index.js").read_text(encoding="utf8") == diagrams.generate(), "Run python tools/diagrams.py"
 site = root / "_site"
 if site.exists():
     shutil.rmtree(site)
@@ -68,6 +72,8 @@ for p in sorted((root / "reports").glob("*.html")):
         assert (p.parent / asset).is_file(), asset
     graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)">', html)
     assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
+    diagrams.validate(graphs)
+    assert html.index("assets/diagram-index.js") < html.index("assets/report.js")
     roles = {key.split("-", 1)[-1] for key in graphs}
     assert {"series", "overview", "block", "attn"} <= roles, (p, roles)
     assert {"spec", "path", "modules", "variants", "optimization", "performance", "refs"} <= meta.ids, p

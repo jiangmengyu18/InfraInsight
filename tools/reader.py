@@ -1,6 +1,7 @@
 """Generate GitHub-readable reports from the repository HTML format."""
 import re
 from pathlib import Path
+from diagrams import MAP
 
 root = Path(__file__).resolve().parents[1]
 reader = root / "read"
@@ -8,10 +9,23 @@ reader.mkdir(exist_ok=True)
 index = ["# InfraInsight · 模型架构与推理", "选择模型进入报告。点击结构图可查看原图，图下附有 Mermaid 源码。"]
 
 
+def site(link):
+    return " / ".join(filter(None, (link.get("scope"), link["op"])))
+
+
 def graph(match):
     key, caption, legend = match.groups()
     base = f"../assets/graphs/{key}"
-    return (f"\n\n**{caption}**\n\n[![{caption}]({base}.svg)]({base}.svg)"
+    info = MAP[key]
+    sources = [f"[{parent['title']} / {site(link)}](#{source})"
+               for source, parent in MAP.items() for link in parent["links"] if link["to"] == key]
+    targets = [f"[{site(link)} · {link['kind']} → {MAP[link['to']]['title']}](#{link['to']})"
+               for link in info["links"]]
+    context = info["note"]
+    for label, links in (("上层", sources), ("下层与关联图", targets)):
+        if links:
+            context += f"\n\n{label}　" + " · ".join(dict.fromkeys(links))
+    return (f'\n\n<a name="{key}"></a>\n\n**{caption}**\n\n{context}\n\n[![{caption}]({base}.svg)]({base}.svg)'
             f"\n\n{legend}\n\n[Mermaid 源码]({base}.mmd)\n\n")
 
 
