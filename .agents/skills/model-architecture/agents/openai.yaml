@@ -1,0 +1,4 @@
+interface:
+  display_name: "模型架构分析"
+  short_description: "联合 MindIE Agent 追踪模型源码与张量形状"
+  default_prompt: "使用 $model-architecture 核实指定模型的推理路径并生成架构报告。"

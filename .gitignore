@@ -1,0 +1,10 @@
+_site/
+__pycache__/
+*.pyc
+.local/
+.env
+*.log
+*.safetensors
+*.pt
+*.har
+*.tgz
