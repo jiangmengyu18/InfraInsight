@@ -13,12 +13,12 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome") if len(sys.argv) < 3 else pw.chromium.launch(executable_path=sys.argv[2])
     page = browser.new_page()
     page.add_script_tag(path=str(bundle.resolve()))
-    page.evaluate("""mermaid.initialize({startOnLoad:false,theme:'base',securityLevel:'strict',
+    page.evaluate("""mermaid.initialize({startOnLoad:false,theme:'default',securityLevel:'strict',
         deterministicIds:true,deterministicIDSeed:'infra',htmlLabels:false,
-        themeVariables:{fontFamily:'Arial, sans-serif',fontSize:'16px',primaryColor:'#edf4ff',
-        primaryTextColor:'#14335a',primaryBorderColor:'#709cd2',lineColor:'#597494',
-        clusterBkg:'#f8fbff',clusterBorder:'#bfd5ee',edgeLabelBackground:'#fff'},
-        flowchart:{htmlLabels:false,useMaxWidth:false,curve:'basis',nodeSpacing:30,rankSpacing:40,padding:12}})""")
+        themeVariables:{fontFamily:'Arial, sans-serif',fontSize:'16px'},
+        themeCSS:'.edgeLabel rect.background { opacity:1 !important; fill:#f2f2f2 !important; }',
+        flowchart:{htmlLabels:false,useMaxWidth:false,curve:'basis',nodeSpacing:34,rankSpacing:46,padding:12,
+                   wrappingWidth:300,subGraphTitleMargin:{top:6,bottom:10}}})""")
     for src in sorted((root / 'assets/graphs').glob('*.mmd')):
         code = src.read_text(encoding='utf8')
         svg = page.evaluate("""async ([code,id]) => (await mermaid.render(id,code)).svg""",

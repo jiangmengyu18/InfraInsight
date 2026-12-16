@@ -1,10 +1,24 @@
 flowchart TD
-X["Step 4 / 6<br/>[1,4099,4096]"] --> A["Layer 1<br/>[1,4099,4096]"] --> B["Layers 2…32<br/>[1,4099,4096]"]:::core
-A -. subtract .-> R["Residual = h32 − h1<br/>[1,4099,4096]"]
-B --> R
-Y["Step 5 / 7<br/>[1,4099,4096]"] --> C["Layer 1<br/>[1,4099,4096]"] --> F["Add cached residual<br/>[1,4099,4096]"]:::out
-R -. reuse .-> F
-B --> H["Output head · full step<br/>[1,32,64,64]"]
-F --> I["Output head · reuse step<br/>[1,32,64,64]"]
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph FullStep
+    X["FullStep"] -->|"x: [1,4099,4096]"| A["DecoderLayer"]
+    A -->|"h1: [1,4099,4096]"| B["DecoderLayer ×31"]
+    B -->|"h32: [1,4099,4096]"| S["Sub"]
+    A -.->|"h1: [1,4099,4096]"| S
+    B -->|"h32: [1,4099,4096]"| H["Select"]
+    H -->|"img: [1,4096,4096]"| U["UNetUp"]
+    U -->|"pred: [1,32,64,64]"| Y["Prediction"]
+    end
+    subgraph ReuseStep
+    V["ReuseStep"] -->|"x: [1,4099,4096]"| D["DecoderLayer"]
+    D -->|"h1: [1,4099,4096]"| J["Add"]
+    S -.->|"residual: [1,4099,4096]"| J
+    J -->|"h_est: [1,4099,4096]"| K["Select"]
+    K -->|"img: [1,4096,4096]"| O["UNetUp"]
+    O -->|"pred: [1,32,64,64]"| OUT["Prediction"]
+    end
+    class B core
+    class J key
+    class X,Y,V,OUT aux

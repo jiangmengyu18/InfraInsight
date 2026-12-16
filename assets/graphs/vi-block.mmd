@@ -1,13 +1,29 @@
 flowchart TD
-V["Video · 1728 × 4096<br/>[1728,4096]"] --> N["Modulation + Norm<br/>[1728,4096]"] --> A["Video attention<br/>[1728,4096]"]:::core --> R["Add<br/>[1728,4096]"]
-V --> R
-C["Audio KV<br/>[Ka,32,128]"] -.-> A
-T["Text KV<br/>[T,32,128]"] -.-> A
-R --> M["Modulation + Norm<br/>[1728,4096]"]
-M -->|"Layer 0"| D["Dense · 24576<br/>[1728,4096]"]
-M -->|"Layers 1…28"| E["MoE · 256 choose 8<br/>[1728,4096]"]:::core
-D --> Y["Add · 4096<br/>[1728,4096]"]:::out
-E --> Y
-R --> Y
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph AttentionResidual
+    X["Video"] -->|"x: [1728,4096]"| N["RMSNorm"]
+    N -->|"h: [1728,4096]"| S["Mul"]
+    S -->|"h_scaled: [1728,4096]"| A["VideoAttention"]
+    A -->|"a: [1728,4096]"| N2["RMSNorm"]
+    N2 -->|"norm: [1728,4096]"| G["Mul"]
+    G -->|"delta: [1728,4096]"| R["Add"]
+    X -.->|"x: [1728,4096]"| R
+    end
+    subgraph FFNResidual
+    R -->|"u: [1728,4096]"| M["RMSNorm"]
+    M -->|"norm: [1728,4096]"| L["Mul"]
+    L -->|"h0: [1728,4096]"| D["Linear"]
+    D -->|"fc1: [1728,24576]"| GE["GELU"]
+    GE -->|"act: [1728,24576]"| E["Linear"]
+    E -->|"y0: [1728,4096]"| N3["RMSNorm"]
+    L -->|"h1_28: [1728,4096]"| MO["MoE"]
+    MO -->|"y1_28: [1728,4096]"| N3
+    N3 -->|"norm: [1728,4096]"| MG["Mul"]
+    MG -->|"delta: [1728,4096]"| J["Add"]
+    J -->|"y: [1728,4096]"| OUT["Output"]
+    R -.->|"u: [1728,4096]"| J
+    end
+    class A,MO core
+    class X,OUT aux

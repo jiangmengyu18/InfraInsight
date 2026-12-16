@@ -1,11 +1,23 @@
 flowchart TD
-P["Portrait · 1<br/>[1,48,1,24,24]"] --> F["First window · 3 Euler calls<br/>[1,48,3,24,24]"]
-F --> C["Clean write · 3 frames<br/>[1728,8,128]"]
-C --> H["Pinned video KV · 1 + 3<br/>[2304,8,128]"]
-H --> R["Rolling video KV · up to 5 × 3<br/>[Kr,8,128]"]:::core
-R --> Q["Read history + 3 current<br/>[Kv,8,128]"]
-Q --> L["Commit on final Euler call<br/>[1728,8,128]"]
-L -. evict oldest rolling window .-> R
-L --> Y["Refine + decode · 12 frames<br/>[1,3,12,768,768]"]:::out
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph SinkKV
+    P["Portrait"] -->|"cond: [1,48,1,24,24]"| A["Prefill"]
+    A -->|"kv0: [2,576,8,128]"| J["Concat"]
+    Z["CleanLatent"] -->|"z: [1,48,3,24,24]"| C["CleanForward"]
+    C -->|"kv1: [2,1728,8,128]"| J
+    J -->|"sink: [2,2304,8,128]"| H["Concat"]
+    end
+    subgraph RollingKV
+    R["History"] -.->|"rolling: [2,Kr,8,128]"| H
+    V["Current"] -.->|"kv_new: [2,1728,8,128]"| H
+    H -->|"kv_video: [2,Kv,8,128]"| Y["AttentionInput"]
+    R -->|"rolling: [2,Kr,8,128]"| T["Concat"]
+    V -.->|"kv_new: [2,1728,8,128]"| T
+    T -->|"pending: [2,Kr+1728,8,128]"| E["Slice"]
+    E -->|"kept: [2,KrNext,8,128]"| O["NextHistory"]
+    end
+    class E core
+    class C key
+    class P,Z,R,V,Y,O aux

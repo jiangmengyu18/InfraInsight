@@ -1,9 +1,15 @@
 flowchart TD
-X["x [B,S,4096]"] --> N["RMSNorm<br/>[B,S,4096]"]
-N --> A["HunYuanAttention<br/>[B,S,4096]"]:::core --> R["Add<br/>[B,S,4096]"]
-X --> R
-R --> M["RMSNorm<br/>[B,S,4096]"] --> F["SparseMoE<br/>[B,S,4096]"]:::core --> T["Add<br/>[B,S,4096]"]
-R --> T
-T --> Y["y [B,S,4096]"]:::out
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    X["Input"] -->|"x: [B,S,4096]"| N["RMSNorm"]
+    N -->|"x_norm: [B,S,4096]"| A["HunYuanAttention"]
+    A -->|"attn: [B,S,4096]"| R["Add"]
+    R -->|"u: [B,S,4096]"| M["RMSNorm"]
+    M -->|"u_norm: [B,S,4096]"| F["SparseMoE"]
+    F -->|"ffn: [B,S,4096]"| T["Add"]
+    T -->|"y: [B,S,4096]"| Y["Output"]
+    X -.->|"x: [B,S,4096]"| R
+    R -.->|"u: [B,S,4096]"| T
+    class A,F core
+    class X,Y aux

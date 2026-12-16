@@ -1,14 +1,19 @@
 flowchart TD
-X["Video rows · D = 4096<br/>[N,4096]"] --> A["Modulation + attention<br/>[N,4096]"] --> R["Add<br/>[N,4096]"]
-X --> R
-R --> N["Modulation + norm<br/>[N,4096]"]
-N --> M["INT8 FC1 · 21760<br/>[N,21760]"]:::core
-M --> G["Gate · 10880<br/>[N,10880]"]
-M --> V["Value · 10880<br/>[N,10880]"]
-G --> J["Elementwise product<br/>[N,10880]"]
-V --> J
-J --> O["INT8 FC2 · 4096<br/>[N,4096]"]
-O --> Y["Gated residual<br/>[N,4096]"]:::out
-R --> Y
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    X["Input"] -->|"x: [N,4096]"| R["RMSNorm"]
+    R -->|"norm: [N,4096]"| S["Mul"]
+    S -->|"x_scaled: [N,4096]"| L["Int8Linear"]
+    L -->|"gu: [N,21760]"| P["Split"]
+    P -->|"gate: [N,10880]"| G["SiLU"]
+    G -->|"act: [N,10880]"| M["Mul"]
+    P -->|"up: [N,10880]"| M
+    M -->|"hidden: [N,10880]"| O["Int8Linear"]
+    O -->|"out: [N,4096]"| N["RMSNorm"]
+    N -->|"norm: [N,4096]"| W["Mul"]
+    W -->|"delta: [N,4096]"| J["Add"]
+    J -->|"y: [N,4096]"| Y["Output"]
+    X -.->|"x: [N,4096]"| J
+    class L,O core
+    class X,Y aux

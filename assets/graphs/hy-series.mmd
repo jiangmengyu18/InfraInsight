@@ -1,22 +1,32 @@
 flowchart TD
-Text["Prompt / instruction<br/>[B,L]"] --> P["Template + prefix<br/>[B,P,4096]"]
-I["Optional references<br/>[B,3,H,W]"] -. Instruct family .-> V["SigLIP2 + VAE<br/>[B,R,4096]"] --> P
-P --> B["Base<br/>[B,P,4096]"]
-P --> A["Instruct<br/>[B,P,4096]"]
-P --> D["Instruct-Distil<br/>[B,P,4096]"]
-Z["Noisy latent [B,32,64,64]"] --> U["UNetDown [B,4096,4096]"]
-U --> S
-U --> T
-B --> S["t + image tokens · 4097<br/>[B,4097,4096]"]
-A --> S
-D --> T["t + guidance + r + image · 4099<br/>[B,4099,4096]"]
-S -->|"x: [B,S,D] · S = 4097 after prefill"| M["32-layer MoE · 4096 hidden<br/>[B,S,4096]"]:::core
-T -->|"x: [B,S,D] · S = 4099 after prefill"| N["32-layer MoE · 4096 hidden<br/>[B,S,4096]"]:::core
-M -->|"image: [B,4096,4096]"| OUT["UNetUp per branch<br/>[B,32,64,64]"]
-OUT --> F["Optional CFG combine<br/>[B,32,64,64]"]
-N -->|"image: [B,4096,4096]"| G["UNetUp · single branch<br/>[B,32,64,64]"]
-F --> E["Latent update × steps<br/>[B,32,64,64]"]
-G --> E
-E -->|"z: [B,C,h,w] (1,32,64,64)"| O["VAE · RGB 1024 × 1024<br/>[B,3,1024,1024]"]:::out
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph Conditioning
+    I["Prompt"] -->|"ids: [B,L]"| E["Embedding"]
+    E -->|"ctx: [B,P,4096]"| C["Concat"]
+    Z["Noise"] -->|"z: [B,32,64,64]"| U["UNetDown"]
+    U -->|"x_img: [B,4096,4096]"| C
+    T["Timestep"] -.->|"t: [B,1,4096]"| C
+    end
+    subgraph Base_or_Instruct
+    C -->|"x: [B,P+4097,4096]"| M["DecoderLayer ×32"]
+    M -->|"h: [B,P+4097,4096]"| S["Select"]
+    S -->|"img: [B,4096,4096]"| O["UNetUp"]
+    O -->|"pred: [B,32,64,64]"| G["CFG"]
+    end
+    subgraph Instruct_Distil
+    C -->|"x: [B,P+4097,4096]"| J["Insert"]
+    A["Guidance"] -.->|"g: [B,1,4096]"| J
+    B["MeanFlow"] -.->|"r: [B,1,4096]"| J
+    J -->|"x: [B,P+4099,4096]"| D["DecoderLayer ×32"]
+    D -->|"h: [B,P+4099,4096]"| Q["Select"]
+    Q -->|"img: [B,4096,4096]"| Y["UNetUp"]
+    end
+    Y -->|"pred: [B,32,64,64]"| R["EulerStep"]
+    G -->|"pred: [B,32,64,64]"| R
+    R -->|"z_next: [B,32,64,64]"| V["VAEDecoder"]
+    V -->|"rgb: [B,3,1024,1024]"| OUT["Image"]
+    class M,D core
+    class E,U,O,Y,V key
+    class I,Z,T,A,B,OUT aux

@@ -1,16 +1,30 @@
 flowchart TD
-P["Positive prefix<br/>[B,P+,4096]"] --> C["Conditional prediction<br/>[B,32,64,64]"]
-U["Negative / empty prefix<br/>[B,P−,4096]"] --> B["Unconditional prediction<br/>[B,32,64,64]"]
-C --> M["u + scale × (c − u)<br/>[B,32,64,64]"]:::core
-B --> M
-S["Guidance scale<br/>[B]"] -.-> M
-Z["z_t [B,32,64,64]"] --> C
-Z --> B
-Z --> D
-P -. prompt .-> D
-S -. embedded .-> D["Distilled prediction<br/>[B,32,64,64]"]:::core
-T["Current t / next r<br/>[B]"] -.-> D
-M --> X["Update z_t<br/>[B,32,64,64]"]
-D --> Y["Update z_t<br/>[B,32,64,64]"]
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph StandardCFG
+    direction TB
+    P["Positive"] -.->|"ctx: [B,Pp,4096]"| C["ConditionalForward"]
+    C -->|"c: [B,32,64,64]"| M["Sub"]
+    U["Negative"] -.->|"ctx: [B,Pu,4096]"| B["UnconditionalForward"]
+    B -->|"u: [B,32,64,64]"| M
+    M -->|"delta: [B,32,64,64]"| W["Mul"]
+    W -->|"scaled: [B,32,64,64]"| A["Add"]
+    B -.->|"u: [B,32,64,64]"| A
+    A -->|"pred: [B,32,64,64]"| Y["Prediction"]
+    end
+    Z["Latent"] -->|"z_t: [B,32,64,64]"| C
+    Z -->|"z_t: [B,32,64,64]"| B
+    S["Scale"] -.->|"g: [B]"| W
+    subgraph EmbeddedCFG
+    direction TB
+    S -.->|"g: [B]"| E["GuidanceEmbedder"]
+    E -->|"g_emb: [B,1,4096]"| D["DistilledForward"]
+    T["NextTime"] -.->|"r: [B]"| R["TimestepEmbedder"]
+    R -->|"r_emb: [B,1,4096]"| D
+    Z -->|"z_t: [B,32,64,64]"| D
+    P -.->|"ctx: [B,Pp,4096]"| D
+    D -->|"pred: [B,32,64,64]"| O["Prediction"]
+    end
+    class C,B,D core
+    class P,U,Y,Z,S,T,O aux

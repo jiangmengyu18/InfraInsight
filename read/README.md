@@ -8,4 +8,4 @@
 
 ## [Vidu S3 →](Vidu-S3.md)
 
-按任务对比 Avatar 与 Editing，按主干对比 Mini 与 Pro。追踪源视频、肖像、语音和参考图如何进入模型，以及各窗口怎样复用历史。
+Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异，以及跨 Chunk KV 缓存、专家权重分片和精修计算。

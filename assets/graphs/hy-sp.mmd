@@ -1,13 +1,19 @@
 flowchart TD
-D["Dynamic rows · 4099<br/>[1,4099,4096]"] --> P["Pad to 4100<br/>[1,4100,4096]"]
-P --> C["Split · 4 × 1025 rows<br/>[1,1025,4096]"]
-T["Prefix · P rows on first step<br/>[1,P,4096]"] -.-> J["Local sequence assembly<br/>[1,P+1025,4096]"]
-C --> J
-J --> M["Attention + local MoE<br/>[1,P+1025,4096]"]:::core
-M --> X["Local dynamic slice<br/>[1,1025,4096]"]
-X --> A["Gather 4 dynamic shards<br/>[1,4100,4096]"]
-M -. first step .-> Y["Keep one prefix<br/>[1,P,4096]"]
-A --> B["Rejoin + remove padding<br/>[1,P+4099,4096]"]
-Y --> B
-B --> H["Select 4096 image rows<br/>[1,4096,4096]"]
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    X["DynamicInput"] -->|"x: [1,4099,4096]"| P["Pad"]
+    P -->|"padded: [1,4100,4096]"| C["Split"]
+    C -->|"local: [1,1025,4096]"| J["Concat"]
+    T["Prefix"] -.->|"ctx: [1,P,4096]"| J
+    J -->|"x: [1,P+1025,4096]"| L["DecoderLayer ×32"]
+    L -->|"h: [1,P+1025,4096]"| S["Split"]
+    S -->|"local: [1,1025,4096]"| G["AllGather"]
+    G -->|"all: [1,4100,4096]"| R["Concat"]
+    S -.->|"ctx: [1,P,4096]"| R
+    R -->|"padded: [1,P+4100,4096]"| U["Slice"]
+    U -->|"h: [1,P+4099,4096]"| K["Select"]
+    K -->|"img: [1,4096,4096]"| O["ImageTokens"]
+    class L core
+    class C,G key
+    class X,T,O aux

@@ -1,13 +1,40 @@
 flowchart TD
-V["Video Q · 1728<br/>[1728,8,128]"] --> VA["Video attention<br/>[1728,8,128]"]:::core
-A["Audio Q · 25<br/>[25,8,128]"] --> AA["Audio attention<br/>[25,8,128]"]:::core
-T["Text Q · cold<br/>[T,8,128]"] --> TA["Text self attention<br/>[T,8,128]"]
-VK["Past + current video KV<br/>[Kv,8,128]"] -.-> VA
-AK["Past + current audio KV<br/>[Ka,8,128]"] -.-> VA
-AK -.-> AA
-TK["Text KV<br/>[T,8,128]"] -.-> TA
-TK -.-> AA
-TK -.-> VA
-REF["Optional reference KV<br/>[R,8,128]"] -.-> VA
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph VideoAttention
+    direction TB
+    V["VideoQuery"] -->|"q_v: [1728,8,128]"| VA["Attention"]
+    VH["VideoHistory"] -.->|"kv_vh: [2,Kh,8,128]"| VC["Concat"]
+    AH["AudioHistory"] -.->|"kv_ah: [2,Ka0,8,128]"| VC
+    RF["Reference"] -.->|"kv_r: [2,R,8,128]"| VC
+    VK["VideoKV"] -.->|"kv_v: [2,1728,8,128]"| VC
+    AK["AudioKV"] -.->|"kv_a: [2,25,8,128]"| VC
+    TK["TextKV"] -.->|"kv_t: [2,T,8,128]"| VC
+    VC -->|"kv: [2,Kv,8,128]"| VA
+    VA -->|"out: [1728,8,128]"| H["AllToAll"]
+    H -->|"local: [432,32,128]"| F["Flatten"]
+    F -->|"x: [432,4096]"| O["Linear"]
+    O -->|"y: [432,4096]"| VO["VideoOutput"]
+    end
+    subgraph AudioAttention
+    direction TB
+    AQ["AudioQuery"] -->|"q_a: [25,8,128]"| AA["Attention"]
+    AH2["AudioHistory"] -.->|"kv_ah: [2,Ka0,8,128]"| AC["Concat"]
+    AK2["AudioKV"] -.->|"kv_a: [2,25,8,128]"| AC
+    TK2["TextKV"] -.->|"kv_t: [2,T,8,128]"| AC
+    AC -->|"kv: [2,Ka,8,128]"| AA
+    AA -->|"out: [25,8,128]"| AF["Flatten"]
+    AF -->|"a: [25,1024]"| AO["Linear"]
+    AO -->|"partial: [25,4096]"| RS["ReduceScatter"]
+    RS -->|"y: [Na,4096]"| AY["AudioOutput"]
+    end
+    subgraph TextPrefill
+    direction TB
+    TQ["TextQuery"] -->|"q_t: [T,8,128]"| TA["Attention"]
+    TK3["TextKV"] -.->|"kv_t: [2,T,8,128]"| TA
+    TA -->|"out: [T,8,128]"| TY["TextContext"]
+    end
+    class VA,AA,TA core
+    class H,RS key
+    class V,VH,AH,RF,VK,AK,TK,VO,AQ,AH2,AK2,TK2,AY,TQ,TK3,TY aux

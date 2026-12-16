@@ -1,12 +1,21 @@
 flowchart TD
-P["Prompt IDs<br/>[B,L]"] --> T["Chat template<br/>[B,Lp]"]
-I["Optional image<br/>[B,3,H,W]"] -.-> T
-T --> A["AR prefill → causal decode<br/>[B,La,4096]"]:::core
-A --> C["Generated text / CoT<br/>[B,Lc]"]
-C --> R["Rebuild request layout<br/>[B,P+N,4096]"]
-T -. direct path .-> R
-R --> F["First DiT step<br/>[B,P+N,4096]"]
-A -. aligned KV only .-> F
-F --> D["Dynamic rows + cached prefix<br/>[B,N,4096]"]:::out
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    P["Prompt"] -->|"ids: [B,L]"| T["ApplyChatTemplate"]
+    T -->|"ids: [B,Lp]"| A["Embedding"]
+    A -->|"h: [B,Lp,4096]"| F["CausalLayer ×32"]
+    F -->|"h: [B,La,4096]"| O["LMHead"]
+    O -->|"logits: [B,La,133120]"| S["Sample"]
+    S -->|"token: [B,1]"| C["Append"]
+    C -->|"cot: [B,Lc]"| R["BuildLayout"]
+    T -.->|"ids: [B,Lp]"| R
+    R -->|"ids: [B,P+N]"| E["Embedding"]
+    E -->|"h: [B,P+N,4096]"| M["Scatter"]
+    M -->|"x: [B,P+N,4096]"| D["DecoderLayer ×32"]
+    D -->|"h: [B,P+N,4096]"| Y["Output"]
+    Z["DynamicEmbeddings"] -.->|"x_dyn: [B,N,4096]"| M
+    F -.->|"kv: [2,B,Pkv,8,128]"| D
+    class F,D core
+    class A key
+    class P,Y,Z aux

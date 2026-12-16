@@ -19,7 +19,7 @@ nav span{font:13px Consolas,monospace;margin-right:12px;color:#496a98}
 figure{margin:22px 0;border:1px solid #ceddf0;border-radius:9px;overflow:hidden}
 figcaption{padding:12px 18px;background:#f0f6ff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;font-size:15px}
 figcaption a{font-size:14px}
-.zoom{display:block;cursor:zoom-in;padding:18px 10px;text-align:center;background:radial-gradient(#dce6f2 .8px,transparent .9px) 0 0/18px 18px}
+.zoom{display:block;cursor:zoom-in;padding:18px 10px;text-align:center;background:#fff}
 .zoom img{max-width:100%;vertical-align:middle}
 dialog{width:97vw;max-width:none;height:96vh;max-height:none;border:0;border-radius:10px;padding:0}
 dialog::backdrop{background:#0d2242bb}

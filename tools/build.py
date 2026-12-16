@@ -86,8 +86,17 @@ for p in sorted((root / "reports").glob("*.html")):
         nodes = [n for n in tree.iter() if "node" in n.get("class", "").split()]
         assert len(nodes) >= 2, key
         for node in nodes:
-            label = "".join(node.itertext())
-            assert re.search(r"\[[^\[\]]+\]", label), (key, "missing tensor shape", label)
+            label = "".join(node.itertext()).strip()
+            assert re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]*(?:\s*×\s*\d+)?", label), (
+                key, "use a single operator or boundary name without dimensions", label)
+        arrows = re.findall(r"-->|-\.->", code)
+        labels = re.findall(r'(?:-->|-\.->)\|"([^"]+)"\|', code)
+        assert len(arrows) == len(labels), (key, "missing edge annotation")
+        for label in labels:
+            assert re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*: \[[^\[\]]+\](?: \([^)]+\))?", label), (key, label)
+        rendered = ["".join(n.itertext()) for n in tree.iter() if "edgeLabel" in n.get("class", "").split()]
+        compact = lambda rows: sorted("".join(s.split()) for s in rows)
+        assert compact(rendered) == compact(labels), (key, "rendered edges differ from Mermaid")
         assert f'src="../assets/graphs/{key}.svg"' in html and f'href="../assets/graphs/{key}.mmd"' in html, key
     assert set(re.findall(r'<section id="([^"]+)"', html)) <= meta.links, p
     assert "<table>" in html and "FLOP" in html and 'id="refs"' in html, p

@@ -1,21 +1,33 @@
 flowchart TD
-subgraph A["Optional · AR / instruction"]
-Prompt["Prompt IDs<br/>[1,L]"] --> AR["Causal decoder<br/>[1,La,4096]"] --> COT["Prompt + CoT<br/>[1,P]"]
-end
-subgraph B["DiT · 8 steps"]
-Noise["Initial noise / z_prev<br/>[1,32,64,64]"] --> Z["z_t [1,32,64,64]"] --> U["UNetDown<br/>[1,4096,4096]"]:::core
-U -->|"x_img: [B,N,D] (1,4096,4096)"| J["Sequence assembly<br/>[1,S,4096]"]
-Cond["t · guidance · r<br/>[1,3,4096]"] -.-> J
-Time["Timestep embedding<br/>[1,4096]"] -.-> U
-Time -.-> O
-J -->|"x: [B,S,D] (1,4099,4096) after prefill"| D["DecoderLayer ×32<br/>[1,S,4096]"]:::core
-D -->|"x_img: [1,4096,4096]"| O["Select image rows → UNetUp<br/>[1,32,64,64]"]
-O -->|"prediction [1,32,64,64]"| E["Euler update<br/>[1,32,64,64]"]
-E -. repeat .-> Next["z_next → next iteration<br/>[1,32,64,64]"]
-end
-Prompt -. direct T2I .-> J
-COT -. prefix .-> J
-AR -. KV [1,P,8,128] .-> D
-E -->|"z: [B,C,h,w] (1,32,64,64)"| V["VAE · spatial ×16<br/>[1,3,1,1024,1024]"]:::out --> RGB["RGB [1,3,1024,1024]"]
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph InputStage
+    P["Prompt"] -->|"ids: [1,L]"| A["Embedding"]
+    A -->|"ctx: [1,P,4096]"| J["Concat"]
+    Z["Noise"] -->|"z_t: [1,32,64,64]"| U["UNetDown"]
+    U -->|"x_img: [B,N,D] (1,4096,4096)"| J
+    T["Time"] -.->|"t: [1]"| TE["TimestepEmbedder"]
+    TE -.->|"t_emb: [1,1,4096]"| J
+    G["Scale"] -.->|"g: [1]"| GE["GuidanceEmbedder"]
+    GE -.->|"g_emb: [1,1,4096]"| J
+    R["NextTime"] -.->|"r: [1]"| RE["TimestepEmbedder"]
+    RE -.->|"r_emb: [1,1,4096]"| J
+    end
+    subgraph DenoisingStage
+    J -->|"x: [B,S,D] (1,S,4096)"| D["DecoderLayer ×32"]
+    D -->|"h: [1,S,4096]"| SEL["Select"]
+    SEL -->|"img: [1,4096,4096]"| O["UNetUp"]
+    O -->|"pred: [1,32,64,64]"| E["EulerStep"]
+    Z -.->|"z_t: [1,32,64,64]"| E
+    end
+    subgraph DecodeStage
+    E -->|"z_final: [1,32,64,64]"| K["Rescale"]
+    K -->|"z: [1,32,64,64]"| X["Unsqueeze"]
+    X -->|"z: [1,32,1,64,64]"| V["VAEDecoder"]
+    V -->|"rgb: [1,3,1,1024,1024]"| SQ["Squeeze"]
+    SQ -->|"rgb: [1,3,1024,1024]"| OUT["Image"]
+    end
+    class D core
+    class U,O,V key
+    class P,Z,T,G,R,OUT aux

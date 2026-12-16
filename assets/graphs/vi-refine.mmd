@@ -1,12 +1,33 @@
 flowchart TD
-Z["Low latent · 24 × 24<br/>[1,48,n,24,24]"] --> U["LatentUpscaler ×2<br/>[1,48,4,48,48]"] --> N["Mix noise · new frames<br/>[1,48,4,48,48]"]
-H["High resolution anchor<br/>[1,48,1,48,48]"] -.-> N
-N --> D["Dense Refiner · 24 layers<br/>[1,48,4,48,48]"]:::core
-A["DAC · 25 / 27<br/>[1,64,Ad]"] -.-> D
-D --> C["Velocity update · t = 0.5<br/>[1,48,4,48,48]"]
-C -->|"z_HR: [1,48,n,48,48]"| O["Keep 4 / 3 latent frames<br/>[1,48,n,48,48]"]:::out
-O --> V["LightVAE temporal decode<br/>[1,3,f,768,768]"]
-V -. reencode last image .-> H
-Previous["Previous low latent<br/>[1,48,1,24,24]"] -. later windows .-> U
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    Z["LowLatent"] -->|"z_LR: [1,48,n,24,24]"| J["Concat"]
+    P["PreviousLR"] -.->|"prev: [1,48,1,24,24]"| J
+    J -->|"x: [1,48,4,24,24]"| U["LatentUpscaler"]
+    U -->|"up: [1,48,4,48,48]"| S["Scatter"]
+    H["Anchor"] -.->|"ref: [1,48,1,48,48]"| S
+    S -->|"state: [1,48,4,48,48]"| N["Slice"]
+    N -->|"new: [1,48,3,48,48]"| M["Mul"]
+    M -->|"half: [1,48,3,48,48]"| A["Add"]
+    R["Noise"] -->|"eps: [1,48,3,48,48]"| E["Mul"]
+    E -->|"half: [1,48,3,48,48]"| A
+    A -->|"noisy: [1,48,3,48,48]"| C["Concat"]
+    H -.->|"ref: [1,48,1,48,48]"| C
+    C -->|"z_t: [1,48,4,48,48]"| FL["Reshape"]
+    FL -->|"rows: [1,9216,48]"| PE["Linear"]
+    PE -->|"x: [1,9216,4096]"| D["RefinerBlock ×24"]
+    DAC["DAC"] -.->|"dac: [1,64,Ad]"| D
+    D -->|"h: [1,9216,4096]"| PROJ["Linear"]
+    PROJ -->|"v: [1,9216,48]"| RES["Reshape"]
+    RES -->|"v: [1,48,4,48,48]"| B["Slice"]
+    B -->|"v_new: [1,48,3,48,48]"| K["Mul"]
+    K -->|"delta: [1,48,3,48,48]"| F["Sub"]
+    A -.->|"noisy: [1,48,3,48,48]"| F
+    F -->|"clean: [1,48,3,48,48]"| Q["Concat"]
+    H -.->|"first: [1,48,1,48,48]"| Q
+    Q -->|"z_HR: [1,48,n,48,48]"| V["LightVAE"]
+    V -->|"frames: [1,3,f,768,768]"| O["Output"]
+    class D core
+    class U,V key
+    class Z,P,H,R,DAC,O aux

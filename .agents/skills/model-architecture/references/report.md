@@ -23,18 +23,26 @@
 
 ```mermaid
 flowchart TD
-X["x [B,S,D]"] --> N["RMSNorm<br/>[B,S,D]"]
-N --> A["Attention<br/>[B,S,D]"]:::core --> R["Add<br/>[B,S,D]"]
-KV["Prefix KV<br/>[B,P,Hkv,d]"] -. read .-> A
-X --> R
-R --> Y["y [B,S,D]"]
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph AttentionResidual
+    X["Input"] -->|"x: [B,S,D] (1,4099,4096)"| N["RMSNorm"]
+    N -->|"x_norm: [B,S,D]"| A["Attention"]
+    KV["PrefixKV"] -.->|"kv: [2,B,P,Hkv,d]"| A
+    A -->|"attn: [B,S,D]"| R["Add"]
+    X -.->|"x: [B,S,D]"| R
+    R -->|"y: [B,S,D]"| O["Output"]
+    end
+    class A core
+    class N key
+    class X,KV,O aux
 ```
 
 - 总图按阶段使用 subgraph，主干自上而下，实线表示张量流，虚线标注条件、可选路径、控制或跨步读取。使用英文算子名、简短 ID、中文图注。主计算高亮，长公式放表格，避免把整章文字塞进节点。
 - 同一个张量在总图、子图、表格中同名同轴序。标注重复次数、分支条件、合并操作与形状变化。多流注意力逐路列 Q 和 K/V 来源、共同归一化范围、因果和双向区间。检查 Q/K Norm 与 RoPE 的顺序、缓存旋转前后状态。
 - MoE 画出打分、选择偏置、TopK、归一化、共享专家和分派回收。区分 TP 切专家内部与 EP 放置不同专家。并行图注明进程组、操作前后每卡形状和补齐裁剪。
-- 时间轴至少走通首窗和后续窗，另查末窗或淘汰边界。区分调度次数、完整前向、部分前向、条件分支倍率和额外写缓存调用。验证重复次数、首尾帧、音频对齐和各 rank 合计。
+- 时间轴至少走通首个 Chunk 和后续 Chunk，另查最后一个 Chunk或淘汰边界。区分调度次数、完整前向、部分前向、条件分支倍率和额外写缓存调用。验证重复次数、首尾帧、音频对齐和各 rank 合计。
 - 人工逐边审图，检查漏连、方向、虚实线、重叠、长标签、循环回路。用源码条件反证错误画法，例如缓存命中时文本投影是否还会运行。图数量与语法通过不能替代这项检查。
 
 ## 构建交付
@@ -47,7 +55,7 @@ python tools/build.py
 python tools/reader.py
 ```
 
-HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figcaption、a.zoom 和相对 SVG 路径。引用 assets/site.css 与 assets/report.js。每张图附 .mmd 下载链接。窗口交互必须给出无脚本等价数据，更新 tools/reader.py 并核对 read 目录内容。检查 390 和 1440 像素下目录、全页横向溢出、表格、每张图放大、源链接、交互与控制台。变更同时交付 .mmd、.svg、HTML、阅读版及必要脚本。README 只放简介、在线入口和最新更新。
+HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figcaption、a.zoom 和相对 SVG 路径。引用 assets/site.css 与 assets/report.js。每张图附 .mmd 下载链接。Chunk 切换交互必须给出无脚本等价数据，更新 tools/reader.py 并核对 read 目录内容。检查 390 和 1440 像素下目录、全页横向溢出、表格、每张图放大、源链接、交互与控制台。变更同时交付 .mmd、.svg、HTML、阅读版及必要脚本。README 只放简介、在线入口和最新更新。
 
 ## 可复核的参数表
 
@@ -64,13 +72,12 @@ HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figca
 1. 先按发布清单枚举任务、规模、训练版本等维度。每个变体列出输入、输出、独有分支、层数、参数量、实际文件大小、推理循环与证据。共享模块只讲一次。远端索引、文件头、配置推导、实机观测分别标注。保留没有测量的版本，性能数据只挂在对应版本下。
 2. reports 使用系列名，更新入口并为曾发布的文件名保留带锚点跳转。七个 section 的 id 依次为 spec、path、modules、variants、optimization、performance、refs。系列总图后缀为 series，具体示例总图为 overview。变体路径有实质差异时另画分支图。
 3. 以张量为单位整理「张量与阶段｜符号 shape｜代入和计算｜具体 shape」。包含轴序、B、条件长度、时间和空间、头数、头维、通道、dtype。先给全局值，再给分卡值。对齐前后、缓存读写前后和裁剪前后分列。首帧和稳态分别核算，分清整个请求的累计量与单次真实分配。固定样例必需的假设写在表头附近。
-4. 节点首行写算子或张量名，第二行用方括号写输出 shape。所有叶输入、条件、旁路、分片和汇聚节点同样标注。关键边使用下例的变量、符号和代入值。每个 figure 在图后放 p.legend 解释本图动态符号、范围和轴序。K 与 V 分开计数，注意联合投影和拆头的轴序。不同并行方案不可串接成同一次运行。
+4. 框内仅保留英文算子名，输入输出端点用张量名。算子链逐级拆开，包括 Linear 与 Split、RoPE 与 RMSNorm、激活与乘法、通信与重排。只有同构重复层允许名称后加 ×N。总图用 subgraph 表示阶段，重复模块另画单层展开图。逻辑计算图与实际融合内核在正文中区分。
+5. 每条数据边采用上例语法，实线和虚线均写 tensor: [dims]，需要时追加 (values)。维度不变、条件输入、缓存读写、残差和最终输出也必须标注。多个张量合写时明确首维含义。每图附 p.legend 解释动态符号和局部维度。
+6. 使用上例的 Mermaid 默认主题、纵向主干、分阶段子图和三组配色。浅红表示核心计算，浅蓝表示关键算子，灰色表示边界。不得在框内放尺寸、公式或多步描述。
+7. tools/build.py 会检查每个 SVG 节点和箭头，并与 .mmd 对照。另用浏览器检查真实边标签、节点和阶段标题有无重叠或裁剪。分别验算投影、拆头、拼接、残差、通信与补齐，语法校验不能证明数值正确。
 
-```mermaid
-flowchart TD
-Z["z_t<br/>[1,32,64,64]"] --> U["UNetDown<br/>[1,4096,4096]"]
-U -->|"x_img: [B,N,D] (1,4096,4096)"| J["Concat<br/>[1,4099,4096]"]
-T["Conditions<br/>[1,3,4096]"] -.-> J
-```
+## 技术表述
 
-5. 执行 tools/render.py、tools/build.py 和 tools/reader.py。构建会逐个检查 SVG 数据节点的形状标记，不能判定数学正确性。人工反算元素守恒、拼接和残差维度、每卡切分与去补齐，确认数值有依据。检查浏览器中节点未截断、缩放可读、手机不溢出，图外图例和 GitHub 阅读版要保留动态维度说明。
+- 使用与实现一致的术语。Chunk 表示生成分块，Window 指滑动注意力或缓存保留范围，Step 表示调度迭代，Forward 表示一次模型前向。分别统计 Prefill、Denoising 和 Clean KV Update。
+- 标题聚焦模块和操作。保留参数、公式、适用条件、异常与证据，避免逐句复述图表。直接给出影响复现的配置，未经测量的收益只给出前提与验证方式。

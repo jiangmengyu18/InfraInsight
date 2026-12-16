@@ -1,12 +1,38 @@
 flowchart TD
-V["Video · CP local rows<br/>[1,2304,4096]"] --> VX["Each Q/K/V after exchange<br/>[1,8,9216,128]"]
-VX --> VN["Q/K norm + video RoPE<br/>[1,8,9216,128]"]
-A["Embedded audio<br/>[1,Ad,4096]"] --> AX["Each audio Q/K/V<br/>[1,8,Ad,128]"]
-AX --> AN["Q/K norm + audio RoPE<br/>[1,8,Ad,128]"]
-VN --> J["Concat Q, K, V along token axis<br/>[1,8,9216+Ad,128]"]
-AN --> J
-J --> F["Joint attention<br/>[9216+Ad,8,1,128]"]:::core
-F --> S["Split video / audio rows<br/>[9216+Ad,8,1,128]"]
-S -->|"x: [9216,8,1,128]"| O["Video · heads to sequence → projection<br/>[1,2304,4096]"]
-S -->|"a: [Ad,8,1,128]"| P["Audio · gather heads → projection<br/>[1,Ad,4096]"]
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    V["Video"] -->|"x: [1,2304,4096]"| L["QKVLinear"]
+    L -->|"qkv: [1,2304,12288]"| S["Reshape"]
+    S -->|"qkv: [2304,32,1,3,128]"| X["AllToAll"]
+    X -->|"qkv: [9216,8,1,3,128]"| P["Permute"]
+    P -->|"qkv: [1,8,3,9216,128]"| D["Split"]
+    A["Audio"] -->|"a: [1,Ad,4096]"| B["QKVLinear"]
+    B -->|"qkv: [1,Ad,12288]"| H["Reshape"]
+    H -->|"qkv: [1,Ad,32,3,128]"| T["Slice"]
+    T -->|"qkv: [1,Ad,8,3,128]"| PR["Permute"]
+    PR -->|"qkv: [1,8,3,Ad,128]"| AD["Split"]
+    D -->|"qk_v: [2,1,8,9216,128]"| N["RMSNorm"]
+    N -->|"norm: [2,1,8,9216,128]"| R["RoPE3D"]
+    R -->|"rot: [2,1,8,9216,128]"| J["Concat"]
+    AD -->|"qk_a: [2,1,8,Ad,128]"| AN["RMSNorm"]
+    AN -->|"norm: [2,1,8,Ad,128]"| AR["RoPE1D"]
+    AR -->|"rot: [2,1,8,Ad,128]"| J
+    AD -->|"v: [1,8,Ad,128]"| VC["Concat"]
+    D -->|"v: [1,8,9216,128]"| VC
+    J -->|"qk: [2,1,8,9216+Ad,128]"| F["Attention"]
+    VC -->|"v: [1,8,9216+Ad,128]"| F
+    F -->|"out: [9216+Ad,8,1,128]"| C["Split"]
+    C -->|"video: [9216,8,1,128]"| Y["AllToAll"]
+    Y -->|"local: [2304,32,1,128]"| Z["Permute"]
+    Z -->|"heads: [1,2304,32,128]"| VF["Flatten"]
+    VF -->|"x: [1,2304,4096]"| O["Linear"]
+    O -->|"y: [1,2304,4096]"| VO["VideoOutput"]
+    C -->|"audio: [Ad,8,1,128]"| G["AllGather"]
+    G -->|"full: [Ad,32,1,128]"| AP["Permute"]
+    AP -->|"heads: [1,Ad,32,128]"| AF["Flatten"]
+    AF -->|"a: [1,Ad,4096]"| AO["Linear"]
+    AO -->|"y: [1,Ad,4096]"| AY["AudioOutput"]
+    class F core
+    class X,Y,G key
+    class V,A,VO,AY aux

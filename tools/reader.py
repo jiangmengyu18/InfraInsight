@@ -19,7 +19,6 @@ for report in sorted((root / "reports").glob("*.html")):
     html = report.read_text(encoding="utf8")
     title = re.search(r"<title>(.*?)</title>", html)[1]
     desc = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
-    desc = desc.replace('可切换窗口查看每次前向的输入。', '对照首窗、后续窗口与历史上限。')
     index.extend([f"## [{title} →]({report.stem}.md)", desc])
     sections = re.findall(r'<section id="([^"]+)"><h2>(.*?)</h2>(.*?)</section>', html, re.S)
     toc = "\n".join(f"- [{heading}](#{key})" for key, heading, _ in sections)
@@ -31,8 +30,8 @@ for report in sorted((root / "reports").glob("*.html")):
                       '<p>第 1 至 8 步依次执行 32、32、32、32、1、32、1、32 层。第 5 步读第 4 步残差，第 7 步读第 6 步残差。</p>',
                       body, flags=re.S)
         body = re.sub(r'<div class="panel"><div class="line">.*?</p></div>',
-                      '<p>第 1、2、8 窗的视频 K/V 长度分别为 2337 + T、4090 + T、12855 + T。'
-                      '第 8 窗是推演。首窗另有预填充和干净写回。</p>', body, flags=re.S)
+                      '<p>Chunk 1、2、8 的视频 K/V 长度分别为 2337 + T、4090 + T、12855 + T。'
+                      'Chunk 8 为推演值。首个 Chunk 另含 Portrait Prefill 与 Clean KV Update。</p>', body, flags=re.S)
         if 'class="mask"' in body:
             matrix = "\n".join(" ".join("🟩" if i >= 3 and j >= 3 else "🟦" if j <= i else "⬜"
                                          for j in range(6)) for i in range(6))

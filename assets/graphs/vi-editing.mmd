@@ -1,18 +1,41 @@
 flowchart TD
-S["Source [1,48,F,h,w]"] --> X["Select one frame · h × w<br/>[h×w,48]"]
-X --> K["Source self-attention + KV<br/>[h×w,32,128]"]
-R["1 or 2 references<br/>[1,48,1,hr,wr]"] --> C["Condition prefill<br/>[R+T,32,128]"]
-P["Text embeddings<br/>[T,3584]"] --> C
-Z["Noise [1,48,1,h,w]"] --> A["Target evaluation · t = 1<br/>[1,48,1,h,w]"]:::core
-K -. source KV .-> A
-C -. static KV .-> A
-A --> B["Target evaluation · t = 0.75<br/>[1,48,1,h,w]"]:::core
-K -. reuse .-> B
-C -. reuse .-> B
-H["History KV<br/>[Kh,32,128]"] -.-> A
-H -.-> B
-B --> U["Commit target KV + Euler update<br/>[1,48,1,h,w]"]
-U --> L["One latent frame → refiner<br/>[1,48,1,2h,2w]"]
-L --> O["Causal decode · 1 then 4 frames<br/>[1,3,f,32h,32w]"]:::out
-classDef core fill:#1656ae,color:#fff,stroke:#10478c
-classDef out fill:#d8f5ee,color:#005b51,stroke:#38a08d
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    subgraph StaticConditions
+    direction TB
+    REF["References"] -->|"ref: [1,48,1,hr,wr]"| RC["Prefill"]
+    P["Text"] -.->|"ctx: [T,3584]"| RC
+    RC -->|"kv_ref: [2,R+T,32,128]"| WS["Concat"]
+    end
+    subgraph SourceBranch
+    direction TB
+    S["Source"] -->|"src: [1,48,F,h,w]"| X["Slice"]
+    X -->|"frame: [1,48,1,h,w]"| F["Flatten"]
+    F -->|"x: [hw,48]"| L["Linear"]
+    L -->|"h: [hw,4096]"| Q["QKVLinear"]
+    Q -->|"qkv: [hw,12288]"| UNF["Reshape"]
+    UNF -->|"qkv: [hw,32,3,128]"| K["Split"]
+    K -->|"k: [hw,32,128]"| KN["RMSNorm"]
+    KN -->|"k: [hw,32,128]"| RO["RoPE3D"]
+    RO -->|"k: [hw,32,128]"| SE["SegmentRoPE"]
+    SE -->|"k: [hw,32,128]"| PA["Stack"]
+    K -.->|"v: [hw,32,128]"| PA
+    PA -.->|"kv_src: [2,hw,32,128]"| WS
+    H["History"] -.->|"kv_hist: [2,Kh,32,128]"| WS
+    end
+    subgraph TargetBranch
+    direction TB
+    Z["Noise"] -->|"z_t: [1,48,1,h,w]"| A["BackboneForward"]
+    WS -.->|"context: [2,Kc,32,128]"| A
+    A -->|"v1: [1,48,1,h,w]"| E["EulerStep"]
+    E -->|"z_mid: [1,48,1,h,w]"| B["BackboneForward"]
+    WS -.->|"context: [2,Kc,32,128]"| B
+    B -->|"v2: [1,48,1,h,w]"| U["EulerStep"]
+    U -->|"z_LR: [1,48,1,h,w]"| R["Refiner"]
+    R -->|"z_HR: [1,48,1,2h,2w]"| V["LightVAE"]
+    V -->|"rgb: [1,3,f,32h,32w]"| O["Output"]
+    end
+    class A,B core
+    class R key
+    class REF,P,S,H,Z,O aux
