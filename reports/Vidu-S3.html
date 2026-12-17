@@ -125,12 +125,12 @@
 <tr><td id="vi-condition">Conditioning</td><td>Waveform [1,2,S] → 64 维 DAC 与 768 维 Wav2Vec2</td><td>仅 Avatar，主干读取两路，精修仅读 DAC</td></tr>
 <tr><td id="vi-codec">LightVAE</td><td>RefinedLatent [1,48,n,2h,2w] → ChunkRGB [1,3,f,32h,32w]</td><td>每个 Chunk 精修后立即解码。保留因果卷积缓存，末 Chunk 按请求帧数裁剪</td></tr></table></div>
 <h4 id="text-projection"><span>2.1.1　</span>T5Gemma 与文本投影</h4><p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
+<h4 id="audio-encoding"><span>2.1.2　</span>DAC 与 Wav2Vec2</h4><p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。预填充条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
 <div class="scroll"><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
 <tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>DAC + Wav2Vec2 起始 8 行</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
 <tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
 <tr><td>RefinerDAC</td><td>[1,64,25]</td><td>当前 Chunk DAC，后续 Chunk 在精修器内拼入上一 Chunk 的末尾 2 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
 </table></div>
-<h4 id="audio-encoding"><span>2.1.2　</span>DAC 与 Wav2Vec2</h4><p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。预填充条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
 <h4 id="video-codecs"><span>2.1.3　</span>Wan2.2 与 LightVAE</h4><p>编码器使用 Wan2.2 权重。解码器使用裁剪后的 LightVAE，基础通道 64。两者装入同一视频编解码对象。逐 Chunk 解码保留因果卷积状态。Chunk 间重编码末帧时，保存并恢复解码特征缓存，避免下一 Chunk 重新起算。</p>
 
 

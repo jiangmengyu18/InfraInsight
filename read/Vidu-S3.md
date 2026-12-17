@@ -301,11 +301,6 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
 
 
-<div><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
-<tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>DAC + Wav2Vec2 起始 8 行</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
-<tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
-<tr><td>RefinerDAC</td><td>[1,64,25]</td><td>当前 Chunk DAC，后续 Chunk 在精修器内拼入上一 Chunk 的末尾 2 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
-</table></div>
 
 
 <a name="audio-encoding"></a>
@@ -315,6 +310,11 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。预填充条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
 
 
+<div><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
+<tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>DAC + Wav2Vec2 起始 8 行</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
+<tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
+<tr><td>RefinerDAC</td><td>[1,64,25]</td><td>当前 Chunk DAC，后续 Chunk 在精修器内拼入上一 Chunk 的末尾 2 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
+</table></div>
 
 
 <a name="video-codecs"></a>
