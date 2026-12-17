@@ -131,7 +131,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 **图 02　Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理**
 
-首 Chunk 执行肖像预填充、三步去噪与 CleanForward。后续 Chunk 仅执行三步去噪。每个 Chunk 完成精修和解码后立即返回当前帧。
+首 Chunk 使用双尺度肖像，后续 Chunk 复用文本 KV，以上一 Chunk 的末帧编码为精修锚点。每个 Chunk 从已编码的音频中取 25 个位置。
 
 上层　[Vidu S3 · 任务入口与主干选择 / AvatarPro](#vi-series)
 
@@ -139,12 +139,18 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 [![图 02　Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理](../assets/graphs/vi-overview.svg)](../assets/graphs/vi-overview.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>以 TP4、h = w = 24、固定提示词为例。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。
+<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>以 TP4、h = w = 24、固定提示词为例。A = 8 + 25N，N 为 Chunk 总数。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。
 
 [Mermaid 源码](../assets/graphs/vi-overview.mmd)
 
 
-<p>首 Chunk 的三次预测不提交中间 KV，<a href="#vi-clean">CleanForward</a> 仅重算缓存。最终视频拼回肖像并暂存到 <code>pending_window</code>。后续 Chunk 直接交接 3 帧 BodyLatent。<a href="#vi-finish">RefineWindow</a> 处理完成后按帧打包 uint8 RGB，音频随对应的视频区间返回。仅在非末 Chunk 将最后一帧重新编码为下一 Chunk 的 AnchorLatent。</p>
+<p><b>首 Chunk（i = 0）</b>　请求初始化时一次性编码双尺度肖像、固定提示词和整段音频。低分辨率 PortraitLatent 用于预填充并拼回首帧，高分辨率 AnchorLatent 用于首次精修。预填充读取音频 [0, 8)，首 Chunk 去噪和精修读取 [8, 33)。</p>
+
+
+<p><b>后续 Chunk（i ≥ 1）</b>　跳过原始肖像和提示词编码，主干复用 CaptionCache，精修读取<a href="#vi-finish">上一 Chunk 末帧编码得到的 AnchorLatent</a>。从全程音频特征切取 [8 + 25i, 8 + 25(i + 1))，主干拼接 DAC 与 Wav2Vec2，精修只读取同区间的 DAC。</p>
+
+
+<p>首 Chunk 的三次预测不提交中间 KV，<a href="#vi-clean">CleanForward</a> 仅重算缓存。最终视频拼回肖像并暂存到 <code>pending_window</code>。后续 Chunk 直接交接 3 帧 BodyLatent。<a href="#vi-finish">RefineWindow</a> 处理完成后按帧打包 uint8 RGB，音频随对应的视频区间返回。末 Chunk 跳过锚帧回写。</p>
 
 
 

@@ -51,9 +51,11 @@
 <h3 id="avatar-stream"><span>1.3　</span>Avatar Pro · 首 Chunk 与后续 Chunk</h3><figure data-graph="vi-overview" id="vi-overview">
 <figcaption><b>图 02　Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理</b><a href="../assets/graphs/vi-overview.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-overview.svg" aria-label="放大Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理"><img src="../assets/graphs/vi-overview.svg" alt="Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理"></a>
-<p class="legend"><span class="flow-key">黑色实线为常规路径　<b style="color:#1d55bf">蓝色虚线为首 Chunk</b>　<b style="color:#b94b09">橙色虚线为后续 Chunk</b>　<b style="color:#087951">绿色虚线为状态传递</b></span><br>以 TP4、h = w = 24、固定提示词为例。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。</p>
+<p class="legend"><span class="flow-key">黑色实线为常规路径　<b style="color:#1d55bf">蓝色虚线为首 Chunk</b>　<b style="color:#b94b09">橙色虚线为后续 Chunk</b>　<b style="color:#087951">绿色虚线为状态传递</b></span><br>以 TP4、h = w = 24、固定提示词为例。A = 8 + 25N，N 为 Chunk 总数。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。</p>
 </figure>
-<p>首 Chunk 的三次预测不提交中间 KV，<a href="#vi-clean">CleanForward</a> 仅重算缓存。最终视频拼回肖像并暂存到 <code>pending_window</code>。后续 Chunk 直接交接 3 帧 BodyLatent。<a href="#vi-finish">RefineWindow</a> 处理完成后按帧打包 uint8 RGB，音频随对应的视频区间返回。仅在非末 Chunk 将最后一帧重新编码为下一 Chunk 的 AnchorLatent。</p>
+<p><b>首 Chunk（i = 0）</b>　请求初始化时一次性编码双尺度肖像、固定提示词和整段音频。低分辨率 PortraitLatent 用于预填充并拼回首帧，高分辨率 AnchorLatent 用于首次精修。预填充读取音频 [0, 8)，首 Chunk 去噪和精修读取 [8, 33)。</p>
+<p><b>后续 Chunk（i ≥ 1）</b>　跳过原始肖像和提示词编码，主干复用 CaptionCache，精修读取<a href="#vi-finish">上一 Chunk 末帧编码得到的 AnchorLatent</a>。从全程音频特征切取 [8 + 25i, 8 + 25(i + 1))，主干拼接 DAC 与 Wav2Vec2，精修只读取同区间的 DAC。</p>
+<p>首 Chunk 的三次预测不提交中间 KV，<a href="#vi-clean">CleanForward</a> 仅重算缓存。最终视频拼回肖像并暂存到 <code>pending_window</code>。后续 Chunk 直接交接 3 帧 BodyLatent。<a href="#vi-finish">RefineWindow</a> 处理完成后按帧打包 uint8 RGB，音频随对应的视频区间返回。末 Chunk 跳过锚帧回写。</p>
 <h4 id="projections"><span>1.3.1　</span>条件张量与投影</h4>
 <div class="scroll"><table><tr><th>输入</th><th>本例形状与投影</th><th>下游</th></tr><tr><td>肖像</td><td>低分辨率 [1,48,1,24,24]，高分辨率 [1,48,1,48,48]</td><td>低分辨率送主干 prefill，高分辨率锚定首 Chunk 精修</td></tr><tr><td>语音</td><td>DAC [1,64,A]，Wav2Vec2 [1,768,A]</td><td>主干按通道拼接 832 → 4096，精修仅接收 DAC</td></tr><tr><td>提示词</td><td>去掉 mask 后 [T,3584] → [T,4096]</td><td>按层缓存文本 K/V。4096 是配置容量，T 取实际有效长度</td></tr></table></div>
 <p class="source">视频 latent 轴序为 B、C、F、H、W。输入及输出形状来自运行日志，投影与调用次数由固定版本源码推导。</p>

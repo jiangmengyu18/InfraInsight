@@ -25,7 +25,7 @@ def bounds(tree, node, parents):
 
 
 def edges(source):
-    row = r'^\s*(\w+)(?:\["[^"]+"\])?\s+(?:-->|-\.->)\|"(\w+): \[([^]]+)\][^"]*"\|\s*(\w+)'
+    row = r'^\s*(\w+)(?:\["[^"]+"\])?\s+(?:-->|-\.+->)\|"(\w+): \[([^]]+)\][^"]*"\|\s*(\w+)'
     return re.findall(row, source, re.M)
 
 
