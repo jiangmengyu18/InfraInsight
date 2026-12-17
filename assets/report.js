@@ -204,3 +204,56 @@ restoreFigure();
 if (figures.has(currentKey())) {
   window.addEventListener('load',()=>figures.get(currentKey())?.scrollIntoView(),{once:true});
 }
+
+// The same source trace remains readable in Markdown and without JavaScript.
+function setupEditingTrace(panel) {
+  const rows = Array.from(panel.querySelectorAll('tbody tr'), row =>
+    Array.from(row.cells, cell => cell.textContent));
+  const choices = make('div', 'edit-choices');
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-label', '选择 Editing Chunk');
+  const view = make('div', 'edit-view');
+  view.setAttribute('aria-live', 'polite');
+  const summary = make('details', 'edit-summary');
+  summary.append(make('summary', '', '查看全部 Chunk 对照表'), panel.querySelector('.scroll'));
+  panel.append(choices, view, summary);
+
+  function historyStrip(title, history, current, evicted) {
+    const strip = make('div', 'edit-history');
+    strip.append(make('b', '', title));
+    for (const token of history.split(' ')) {
+      const fixed = token === 'C1';
+      const label = token + (fixed ? ' 固定' : token === current ? ' 新增' : token === evicted ? ' 待淘汰' : '');
+      const style = fixed ? 'fixed' : token === current ? 'new' : token === evicted ? 'drop' : '';
+      strip.append(make('span', style, label));
+    }
+    return strip;
+  }
+  function showChunk(index) {
+    const [chunk, before, length, evicted, after, frames] = rows[index];
+    const kh = Number(length) - 2 * 576 - 576 - 128;
+    Array.from(choices.children).forEach((btn,i) => btn.setAttribute('aria-pressed', i === index));
+    const steps = make('div','steps');
+    if (!index) steps.append(make('span','aux','静态预填充'));
+    steps.append(make('span','','1 → 0.75'), make('span','','0.75 → 0'), make('span','aux','精修 0.5 → 0'));
+    const phase = ['首 Chunk', '首次读取历史'][index] ||
+      (index === 6 ? '写满历史' : index === 7 ? '首次淘汰' : index === rows.length-1 ? '末 Chunk' : '后续 Chunk');
+    view.replaceChildren(
+      make('strong','',chunk+' · '+phase+'　输出第 '+frames+' 帧'),
+      steps,
+      historyStrip('读入', before, '', evicted),
+      historyStrip('写回后', after, chunk, ''),
+      make('div','math','目标 Q = 576　·　K（历史 + 目标 + 源 + 参考 + 文本）= '+kh+' + 576 + 576 + 576 + 128 = '+length),
+      make('p','','第一次前向构建 workspace [2,'+length+',8,128]。第二次只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源帧、参考图、文本和已有历史。')
+    );
+  }
+  rows.forEach(([chunk], index) => {
+    const btn = make('button','',chunk);
+    btn.type = 'button';
+    btn.onclick = () => showChunk(index);
+    choices.append(btn);
+  });
+  showChunk(0);
+}
+const editTrace = document.getElementById('edit-trace');
+if (editTrace) setupEditingTrace(editTrace);

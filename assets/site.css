@@ -91,3 +91,15 @@ h3[id],h4[id]{scroll-margin-top:14px}
 .detail-return{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:14px;color:#36567d}
 .detail-return .return-node{margin-left:0}
 @media(max-width:760px){.toc-list{columns:1}}
+
+.edit-choices,.edit-history{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center}
+.edit-choices button{padding:5px 12px}
+.edit-view .steps span{min-width:0;align-content:center}
+.edit-history{font-size:14px}
+.edit-history b{width:50px}
+.edit-history span{padding:2px 9px;border-radius:5px;background:#eaf0fb}
+.edit-history .fixed{background:#dceaff;color:#16498a}
+.edit-history .new{background:#d8f4ec;color:#006354}
+.edit-history .drop{background:#ffefd3;color:#884006}
+.edit-summary{margin:0}
+@media(max-width:600px){.edit-choices button{flex:1 0 17%;padding:6px 1px}.edit-history b{width:100%}}

@@ -31,6 +31,7 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
 - [3. 版本差异与权重布局](#variants)
   - [3.1　Mini · 24 个 Dense 块](#mini)
   - [3.2　Editing · 两步预测与 KV 复用](#editing)
+    - [3.2.1　Editing Pro · Chunk 索引 · 源码推演](#edit-chunks)
   - [3.3　权重查询与 Avatar Pro 逐层明细](#weights)
     - [3.3.1　主干投影、专家和精修权重](#backbone-weights)
     - [3.3.2　视频 VAE · 通道、卷积与压缩率](#video-vae)
@@ -740,7 +741,7 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 [![图 15　EditChunk · 两次前向与目标 KV 写回](../assets/graphs/vi-editstep.svg)](../assets/graphs/vi-editstep.svg)
 
-<span>黑色实线为常规路径　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>SecondForward 提交目标帧 KV，追加到历史并裁剪成 NextEditHistory，供下一 Chunk 读取。两次前向各执行 29 层。第二次前向替换目标槽位，保留当前源帧和静态条件。每卡 8 头，工作区长度 K = Kh + 2hw + R + T，顺序为历史、目标、源、参考、文本。首 Chunk Kh = 0，之后保留首帧和最近 6 帧，Kn = min(Kh + hw, 7hw)。
+<span>黑色实线为常规路径　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>SecondForward 提交目标帧 KV，追加到历史并裁剪成 NextEditHistory，供下一 Chunk 读取。两次前向各执行 29 层。第二次前向替换目标槽位，保留当前源帧和静态条件。每卡 8 头，工作区长度 K = Kh + 2hw + R + T，顺序为历史、目标、源、参考、文本。首 Chunk Kh = 0，之后保留首帧和最近 6 帧，Kn = min(Kh + hw, 7hw)。<a href="#edit-chunks">逐 Chunk 查看工作区与历史变化 ↓</a>
 
 [Mermaid 源码](../assets/graphs/vi-editstep.mmd)
 
@@ -777,10 +778,37 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <tr><td>目标 K/V 排序</td><td>历史、参考、文本、目标、源</td><td>历史、目标、源、参考、文本</td></tr>
 <tr><td>第二次前向</td><td>复用源 K/V，更新目标</td><td>复用工作区，只替换当前目标 K/V</td></tr>
 <tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层路由专家</td></tr></table></div>
-<p>两种主干的目标 Query 长度为 M，K/V 长度为 Kh + 2M + R + T。以 24 × 24 的源网格、一张同尺寸参考图、T = 128 为推演，首 Chunk 长度为 0 + 1152 + 576 + 128 = 1856。默认历史固定 1 帧、上限 7 帧，满历史为 5888。第二次前向保留源 K/V，不能从可见长度中扣掉源帧。</p>
 
 
-<p>Editing 的首个精修 Chunk 直接接收 1 帧。后续 Chunk 拼接上一 Chunk 末帧，再裁掉前缀。无 DAC 输入。对 25 帧且无额外裁剪的例子，1 + (25 − 1) / 4 = 7 个 Chunk，需 14 次目标速度预测，另计条件预填充。这个算例没有做性能实测。</p>
+<a name="edit-chunks"></a>
+
+<h4>3.2.1　Editing Pro · Chunk 索引 · 源码推演</h4>
+
+
+
+
+<p>以 31 帧源视频为例，补齐至 33 帧后编码为 9 帧 latent，每个 Chunk 读取一帧。设源网格与一张参考图均为 24 × 24，M = hw = R = 576，T = 128。以下为 TP4 每层、每卡的逻辑形状，未实测。</p>
+
+
+<div>
+<p>仅 C1 执行静态条件预填充。每个 Chunk 都有两次主干预测（1 → 0.75 → 0），随后精修一次（0.5 → 0）。全程共 18 次主干预测，无 CleanForward。</p>
+
+
+<div><table><thead><tr><th>Chunk</th><th>读入目标历史</th><th>工作区 K</th><th>淘汰</th><th>写回后目标历史</th><th>输出帧号</th></tr></thead><tbody>
+<tr><td>C1</td><td>空</td><td>1856</td><td>无</td><td>C1</td><td>1</td></tr>
+<tr><td>C2</td><td>C1</td><td>2432</td><td>无</td><td>C1 C2</td><td>2–5</td></tr>
+<tr><td>C3</td><td>C1 C2</td><td>3008</td><td>无</td><td>C1 C2 C3</td><td>6–9</td></tr>
+<tr><td>C4</td><td>C1 C2 C3</td><td>3584</td><td>无</td><td>C1 C2 C3 C4</td><td>10–13</td></tr>
+<tr><td>C5</td><td>C1 C2 C3 C4</td><td>4160</td><td>无</td><td>C1 C2 C3 C4 C5</td><td>14–17</td></tr>
+<tr><td>C6</td><td>C1 C2 C3 C4 C5</td><td>4736</td><td>无</td><td>C1 C2 C3 C4 C5 C6</td><td>18–21</td></tr>
+<tr><td>C7</td><td>C1 C2 C3 C4 C5 C6</td><td>5312</td><td>无</td><td>C1 C2 C3 C4 C5 C6 C7</td><td>22–25</td></tr>
+<tr><td>C8</td><td>C1 C2 C3 C4 C5 C6 C7</td><td>5888</td><td>C2</td><td>C1 C3 C4 C5 C6 C7 C8</td><td>26–29</td></tr>
+<tr><td>C9</td><td>C1 C3 C4 C5 C6 C7 C8</td><td>5888</td><td>C3</td><td>C1 C4 C5 C6 C7 C8 C9</td><td>30–31</td></tr>
+</tbody></table></div></div>
+<p>目标 Q 长度为 M，工作区 K = Kh + 2M + R + T。Kh 只统计进入当前 Chunk 前的目标历史。第二次前向原地更新目标 KV，源帧仍参与注意力。提交后仅保留 C1 与最近 6 个非固定目标帧的 KV，参考图和指令单独缓存。</p>
+
+
+<p>首 Chunk 输出 1 帧，后续每次最多输出 4 帧。C9 解码的最后 2 帧属于补齐部分，裁剪后交付第 30–31 帧。</p>
 
 
 
