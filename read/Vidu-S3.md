@@ -7,6 +7,7 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
 ## 目录
 
 - [0. 模型介绍与系列规格](#spec)
+  - [0.1　视频与音频输出规格](#output-spec)
 - [1. 整体架构与张量流](#path)
   - [1.1　符号与数值对照 · 5 秒 Avatar Pro](#shape-example)
   - [1.2　流式与离线调度](#schedule)
@@ -55,13 +56,41 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
 
 ## 0. 模型介绍与系列规格
 
-<p>Vidu S3 按 Chunk 自回归生成视频，每个 Chunk 内执行扩散去噪。滑动窗口限定注意力可读取的历史范围。实测覆盖 Avatar Pro 的 25 帧离线请求。</p>
+<p>Vidu S3 按 Chunk 自回归生成视频，每个 Chunk 内执行扩散去噪。<b>Avatar</b> 根据肖像、驱动音频和提示词生成有声人物视频。<b>Editing</b> 按编辑指令和参考图修改源视频，输出编辑后的视频画面。两种任务的输出帧率均为 24 fps。</p>
 
-<div><table><tr><th>任务 / 版本</th><th>主干和量化</th><th>每个 Chunk</th><th>输入</th></tr>
-<tr><td>Avatar Mini</td><td>Dense INT8</td><td>3 步</td><td>肖像、音频、文本</td></tr>
-<tr><td>Avatar Pro</td><td>MoE W4A8</td><td>3 步</td><td>同上，本次 TP4</td></tr>
-<tr><td>Editing Mini</td><td>Dense INT8</td><td>2 步</td><td>源视频、编辑指令、参考条件</td></tr>
-<tr><td>Editing Pro</td><td>MoE W4A8</td><td>2 步</td><td>编辑分支有独立的源视频与参考位置编码</td></tr></table></div><p>四个变体共用 48 通道视频 latent 接口与 4096 隐藏宽度。Avatar 和 Editing 分别加载独立的精修权重。</p>
+
+<div><table><thead><tr><th>任务 / 版本</th><th>主干与量化</th><th>每个 Chunk 去噪</th><th>输入</th><th>输出</th></tr></thead><tbody>
+<tr><td>Avatar Mini</td><td>Dense INT8</td><td>3 步</td><td>肖像、驱动音频、提示词</td><td>人物视频与同步音频</td></tr>
+<tr><td>Avatar Pro</td><td>MoE W4A8</td><td>3 步</td><td>肖像、驱动音频、提示词</td><td>人物视频与同步音频</td></tr>
+<tr><td>Editing Mini</td><td>Dense INT8</td><td>2 步</td><td>源视频、编辑指令、1–2 张参考图</td><td>编辑后的视频，无音轨</td></tr>
+<tr><td>Editing Pro</td><td>MoE W4A8</td><td>2 步</td><td>源视频、编辑指令、1–2 张参考图</td><td>编辑后的视频，无音轨</td></tr>
+</tbody></table></div>
+<p>四个变体共用 48 通道视频 latent 接口与 4096 隐藏宽度。Avatar 和 Editing 分别加载独立的精修权重。</p>
+
+
+
+
+<a name="output-spec"></a>
+
+<h3>0.1　视频与音频输出规格</h3>
+
+
+
+
+<p><b>流式输出</b>　每个 Chunk 返回 <code>payload.video</code>，形状为 <code>[f,H,W,3]</code>，依次为本次交付帧数、输出高度、输出宽度和 RGB 通道。像素类型为 uint8，范围 0–255。H、W 由分辨率预设和画幅比例决定。<code>frame_start</code> 从 0 起计，<code>num_frames</code> 为本次有效帧数 f。</p>
+
+
+<div><table><thead><tr><th>任务</th><th>首 Chunk</th><th>后续 Chunk</th><th>整段视频帧数</th><th>音频输出</th></tr></thead><tbody>
+<tr><td><a href="#avatar-chunks">Avatar</a></td><td>13 帧，含肖像首帧</td><td>每次 12 帧</td><td>1 + 12N，N 为 Chunk 数</td><td>同步返回驱动音频切片，48 kHz</td></tr>
+<tr><td><a href="#edit-chunks">Editing</a></td><td>1 帧</td><td>每次最多 4 帧</td><td>默认覆盖源视频全长，也可只编辑前若干帧。末尾补齐帧不交付</td><td>不返回音频</td></tr>
+</tbody></table></div>
+<p>Avatar 的 <code>payload.audio</code> 为 <code>[2000f,C]</code>，C 为输入声道数（1 或 2）。每帧对应 48000 ÷ 24 = 2000 个采样点，输入波形开头补一帧静音，与肖像首帧对齐。<a href="#frame-output">查看视频解码、裁剪与轴序转换</a>。</p>
+
+
+<p><b>离线输出</b>　请求完成后，<code>video[0]</code> 返回整段 MP4 字节。Avatar 的音频已封装在 MP4 中，Editing 只封装视频。<a href="#evidence">Avatar Pro 实测样例</a>为 25 帧、768 × 768、24 fps，视频编码 H.264，音轨为 48 kHz AAC。其他三个变体的输出规格依据源码整理。</p>
+
+
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1102-L1140">流式帧与音频切片</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L182-L190">离线返回值</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L883-L908">MP4 封装</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1295-L1379">任务与帧数约束</a></div>
 
 <a name="path"></a>
 
