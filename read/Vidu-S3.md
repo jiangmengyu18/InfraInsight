@@ -131,7 +131,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 **图 02　Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理**
 
-首 Chunk 使用双尺度肖像，后续 Chunk 复用文本 KV，以上一 Chunk 的末帧编码为精修锚点。每个 Chunk 从已编码的音频中取 25 个位置。
+首 Chunk 执行肖像预填充、三步去噪与 CleanForward。后续 Chunk 仅执行三步去噪。每个 Chunk 完成精修和解码后立即返回当前帧。
 
 上层　[Vidu S3 · 任务入口与主干选择 / AvatarPro](#vi-series)
 

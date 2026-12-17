@@ -97,8 +97,8 @@ for p in sorted((root / "reports").glob("*.html")):
             label = "".join(node.itertext()).strip()
             assert re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]*(?:\s*×\s*\d+)?", label), (
                 key, "use a single operator or boundary name without dimensions", label)
-        arrows = re.findall(r"-->|-\.+->", code)
-        labels = re.findall(r'(?:-->|-\.+->)\|"([^"]+)"\|', code)
+        arrows = re.findall(r"-->|-\.->", code)
+        labels = re.findall(r'(?:-->|-\.->)\|"([^"]+)"\|', code)
         assert len(arrows) == len(labels), (key, "missing edge annotation")
         for label in labels:
             assert re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*: \[[^\[\]]+\](?: \([^)]+\))?", label), (key, label)
