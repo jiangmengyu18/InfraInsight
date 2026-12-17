@@ -139,7 +139,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 [![图 02　Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理](../assets/graphs/vi-overview.svg)](../assets/graphs/vi-overview.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>以 TP4、h = w = 24、固定提示词为例。A = 8 + 25N，N 为 Chunk 总数。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。
+<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示跨 Chunk 的 KV Cache 复用</b></span><br>以 TP4、h = w = 24、固定提示词为例。A = 8 + 25N，N 为 Chunk 总数。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。
 
 [Mermaid 源码](../assets/graphs/vi-overview.mmd)
 
