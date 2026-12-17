@@ -20,14 +20,6 @@ flowchart TD
     F -->|"PrefillAudioFeatures: [1,832,8]"| HD["PrefillAudioFeatures"]
     F -->|"ChunkAudioFeatures: [1,832,25]"| O["ChunkAudioFeatures"]
     J -.->|"FullDAC: [1,64,58]"| T["Slice"]
-    T -->|"ChunkDAC: [1,64,25]"| H["Concat"]
-    PRE["DACTail"] -.->|"DACTail: [1,64,2]"| H
-    H -->|"RefinerDAC: [1,64,Ad]"| R["RefinerDAC"]
+    T -->|"RefinerDAC: [1,64,25]"| R["RefinerDAC"]
     end
-    subgraph TextCondition
-    direction TB
-    TX["PromptIDs"] -->|"PromptIDs: [1,L]"| E["T5GemmaLayer ×42"]
-    E -->|"ctx: [1,L,3584]"| X["MaskSelect"]
-    X -->|"TextFeatures: [T,3584]"| Y["TextFeatures"]
-    end
-    class D,B,A,E core
+    class D,B,A core

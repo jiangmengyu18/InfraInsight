@@ -92,6 +92,17 @@ def validate(keys):
         for link in MAP[key]["links"]:
             visit(link["to"], trail + [key])
     visit(start, [])
+    for key in keys:
+        for ancestor in MAP[key].get("context", {}):
+            assert ancestor in keys, (key, "unknown task", ancestor)
+            pending = [ancestor]
+            seen = set()
+            while pending:
+                parent = pending.pop()
+                if parent not in seen:
+                    seen.add(parent)
+                    pending.extend(link["to"] for link in MAP[parent]["links"])
+            assert key in seen, (key, "unreachable from task", ancestor)
     validate_interfaces(keys)
     assert visited == set(keys), ("unreachable diagrams", set(keys) - visited)
 
@@ -107,7 +118,7 @@ def generate():
             name = "".join(node.itertext()).split("×")[0].strip()
             assert name == link["op"], (key, link["id"], name, link["op"])
             link["box"] = bounds(tree, node, parents)
-    public = {key: {field: info[field] for field in ("title", "note", "links")}
+    public = {key: {field: info[field] for field in ("title", "note", "links", "context") if field in info}
               for key, info in MAP.items()}
     return "const diagramIndex = " + json.dumps(public, ensure_ascii=False, indent=2) + ";\n"
 

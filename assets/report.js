@@ -89,6 +89,16 @@ function refreshPath(key) {
   const path = figures.get(key).querySelector('.diagram-path');
   const route = routeFor(key);
   path.replaceChildren();
+  const info = diagramIndex[key];
+  const active = history.state?.diagramTrail?.at(-1)?.to === key;
+  const context = active && route.map(step => info.context?.[step.from]).find(Boolean);
+  const lastCall = route.at(-1);
+  const binding = active && lastCall && diagramIndex[lastCall.from].links.find(
+    link => link.id === lastCall.id && link.to === key
+  )?.ports;
+  const hint = figures.get(key).querySelector('.diagram-binding');
+  hint.hidden = !context && !binding;
+  hint.textContent = [context, binding && binding.join(' → ')].filter(Boolean).join('　');
   for (const [index, step] of route.entries()) {
     const label = numberOf(step.from)+' '+step.op;
     const up = jump(step.from,label,()=>navigate(step.from,route.slice(0,index),step.id));
@@ -126,7 +136,7 @@ for (const [key,figure] of figures) {
   figure.id=key;
   figure.tabIndex=-1;
   const head=make('div','diagram-context');
-  head.append(make('div','diagram-path'),make('p','diagram-note',info.note));
+  head.append(make('div','diagram-path'),make('p','diagram-binding'),make('p','diagram-note',info.note));
   if (!parents.has(key)) head.append(make('p','diagram-note','点击带 ↗ 的框查看关联图，点击图中空白处放大。'));
   const routes=make('div','diagram-routes');
   const seen=new Set();

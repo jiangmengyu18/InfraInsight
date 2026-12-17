@@ -4,7 +4,7 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     REF["ReferenceLatent"] -->|"ReferenceLatent: [1,48,1,hr,wr]"| F["Flatten"]
     F -->|"x: [R,48]"| PE["patch_embed"]
-    P["EditText"] -->|"EditText: [T,3584]"| C["c_embed"]
+    P["TextFeatures"] -->|"TextFeatures: [T,3584]"| C["c_embed"]
     PE -->|"ref: [R,4096]"| B["MoEBlock.prefill_editing ×29"]
     C -->|"c: [T,4096]"| B
     B -->|"EditRefKV: [2,R,8,128]"| Y["EditRefKV"]

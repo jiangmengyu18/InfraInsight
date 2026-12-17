@@ -2,27 +2,52 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    I["PortraitRGB"] -->|"PortraitRGB: [1,3,1,384,384]"| V["WanEncoder"]
-    V -->|"PortraitLatent: [1,48,1,24,24]"| P["PortraitPrefill"]
+    subgraph Prepare["双尺度肖像与条件"]
+    I["PortraitRGB"] -->|"PortraitRGB: [1,3,1,H0,W0]"| R["Resize"]
+    R -->|"LowRGB: [1,3,1,384,384]"| V["WanEncoder"]
+    I -->|"PortraitRGB: [1,3,1,H0,W0]"| HR["Resize"]
+    HR -->|"HighRGB: [1,3,1,768,768]"| HV["WanEncoder"]
     A["Waveform"] -->|"Waveform: [1,2,48000]"| C["Conditioning"]
-    T["PromptIDs"] -->|"PromptIDs: [1,L]"| C
+    T["PromptIDs"] -->|"PromptIDs: [1,L]"| E["TextEncoder"]
+    end
+    subgraph Backbone["①主干×2"]
+    V -.->|"PortraitLatent: [1,48,1,24,24] (t=0)"| P["PortraitPrefill"]
     C -.->|"PrefillAudioFeatures: [1,832,8]"| P
-    C -.->|"TextFeatures: [T,3584]"| P
+    E -.->|"TextFeatures: [T,3584]"| P
     P -.->|"VideoHistory: [2,576,8,128]"| D["DecodeChunk"]
-    P -.->|"AudioHistory: [2,8,8,128]"| AH["AudioHistory"]
-    AH -.->|"AudioHistory: [2,8,8,128]"| D
+    P -.->|"AudioHistory: [2,8,8,128]"| D
     P -.->|"CaptionCache: [2,T,8,128]"| D
-    C -.->|"ChunkAudioFeatures: [1,832,25]"| D
-    Z["NoisyLatent"] -->|"NoisyLatent: [1,48,3,24,24]"| D
-    D -->|"BodyLatent: [1,48,3,24,24]"| Q["Concat"]
+    C -->|"ChunkAudioFeatures: [1,832,25]"| D
+    Z["NoisyLatent"] -->|"NoisyLatent: [1,48,3,24,24] (1→0.953125→0.75→0)"| D
+    D -.->|"BodyLatent: [1,48,3,24,24] (t=0)"| CL["CleanForward"]
+    CL -.->|"VideoHistory: [2,2304,8,128] (Chunk 2)"| D
+    CL -.->|"AudioHistory: [2,33,8,128] (Chunk 2)"| D
+    D -.->|"BodyLatent: [1,48,3,24,24]"| Q["Concat"]
     V -.->|"PortraitLatent: [1,48,1,24,24]"| Q
-    Q -->|"LowLatent: [1,48,n,24,24]"| CPU["CopyToCPU"]
+    Q -.->|"LowLatent: [1,48,4,24,24]"| CPU["CopyToCPU"]
+    D -.->|"BodyLatent: [1,48,3,24,24]"| CPU
+    end
+    subgraph Finish["②逐段精修解码"]
     CPU -->|"LowLatent: [1,48,n,24,24]"| G["CopyToNPU"]
-    G -->|"LowLatent: [1,48,n,24,24]"| M["Refiner"]
-    C -.->|"RefinerDAC: [1,64,Ad]"| M
-    W["AnchorLatent"] -.->|"AnchorLatent: [1,48,1,48,48]"| M
-    M -->|"RefinedLatent: [1,48,n,48,48]"| L["LightVAE"]
-    L -->|"ChunkRGB: [1,3,f,768,768]"| Y["Concat"]
+    G -->|"LowLatent: [1,48,n,24,24] (0.5→0)"| M["RefineWindow"]
+    HV -.->|"AnchorLatent: [1,48,1,48,48]"| M
+    C -->|"RefinerDAC: [1,64,25]"| M
+    M -->|"ChunkRGB: [1,3,f,768,768]"| Y["Concat"]
     Y -->|"AvatarRGB: [1,3,25,768,768]"| OUT["AvatarRGB"]
+    end
     class P,D,M core
-    class V,C,L key
+    class V,HV,E,C key
+    linkStyle 6 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 7 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 8 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 9 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 10 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 11 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 14 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 15 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 16 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 17 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 18 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 19 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 20 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 23 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4

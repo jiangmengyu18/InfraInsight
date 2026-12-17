@@ -72,3 +72,6 @@ figure[data-graph]:focus{outline:none}
 .diagram-node::after{content:'↗';position:absolute;top:-8px;right:-8px;font:bold 12px/17px Arial;color:white;background:#1557b0;width:17px;border-radius:50%;text-align:center}
 .diagram-node:hover,.diagram-node:focus{outline:3px solid #0c58d4;background:#2185ed17;box-shadow:0 0 0 6px #1586ff22}
 @media(max-width:700px){.diagram-context{padding:12px}.diagram-node::after{width:11px;font-size:9px;line-height:11px;right:-5px;top:-5px}.diagram-node{outline-width:1px;outline-offset:0}.return-node{margin-left:0}}
+
+.diagram-binding{font-size:14px;margin:8px 0;color:#16498a;font-weight:600}
+.flow-key{display:inline-block;margin-bottom:5px;color:#25324a}

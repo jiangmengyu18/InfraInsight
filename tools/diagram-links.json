@@ -1,7 +1,7 @@
 {
   "vi-series": {
     "title": "Vidu S3 · 任务入口与主干选择",
-    "note": "Avatar Pro 展示双 Chunk 生成，Editing Pro 展示单个编辑 Chunk。Mini 栏只标出替换专家层的稠密 FFN 所在位置。",
+    "note": "Avatar 用肖像与语音驱动生成，Editing 用源视频、参考图和静态编辑指令。选择任务进入离线流程，Mini 栏单独展开稠密 FFN。",
     "links": [
       {
         "id": "A",
@@ -24,19 +24,41 @@
     ]
   },
   "vi-overview": {
-    "title": "Avatar Pro · 两个 Chunk 的离线调用顺序",
-    "note": "先预填充一次肖像，再生成两个主体 Chunk。主干输出暂存到 CPU，随后按 Chunk 精修和解码。",
+    "title": "Avatar Pro · 1 秒音频，1 次肖像预填充与 2 个主体 Chunk",
+    "note": "同一张肖像分别编码为低分辨率首帧和高分辨率锚帧。主干先生成两段，全部暂存 CPU 后，逐段调用 RefineWindow。",
     "links": [
       {
         "id": "V",
         "op": "WanEncoder",
         "to": "vi-encoder",
-        "kind": "展开"
+        "kind": "展开",
+        "scope": "低分辨率肖像",
+        "ports": [
+          "LowRGB",
+          "PortraitLatent"
+        ]
+      },
+      {
+        "id": "HV",
+        "op": "WanEncoder",
+        "to": "vi-encoder",
+        "kind": "展开",
+        "scope": "高分辨率肖像",
+        "ports": [
+          "HighRGB",
+          "AnchorLatent"
+        ]
       },
       {
         "id": "C",
         "op": "Conditioning",
         "to": "vi-condition",
+        "kind": "展开"
+      },
+      {
+        "id": "E",
+        "op": "TextEncoder",
+        "to": "vi-text",
         "kind": "展开"
       },
       {
@@ -53,14 +75,8 @@
       },
       {
         "id": "M",
-        "op": "Refiner",
-        "to": "vi-refine",
-        "kind": "展开"
-      },
-      {
-        "id": "L",
-        "op": "LightVAE",
-        "to": "vi-codec",
+        "op": "RefineWindow",
+        "to": "vi-finish",
         "kind": "展开"
       }
     ],
@@ -68,13 +84,15 @@
     "requires": [
       "PortraitPrefill",
       "DecodeChunk",
-      "Refiner",
-      "LightVAE"
+      "CleanForward",
+      "RefineWindow",
+      "Resize"
     ],
     "excludes": [
+      "AudioHistory",
       "LatentUpscaler",
       "EulerStep",
-      "T5GemmaLayer"
+      "LightVAE"
     ]
   },
   "vi-prefill": {
@@ -114,7 +132,9 @@
     "caller": "DecodeChunk",
     "shapes": {
       "2,576,8,128": "2,Kh,8,128",
-      "2,8,8,128": "2,Ka0,8,128"
+      "2,8,8,128": "2,Ka0,8,128",
+      "2,2304,8,128": "2,Kh,8,128",
+      "2,33,8,128": "2,Ka0,8,128"
     },
     "requires": [
       "EulerStep",
@@ -127,26 +147,29 @@
     ]
   },
   "vi-condition": {
-    "title": "Conditioning · 音频切片与有效文本",
-    "note": "Waveform 编码后分三路。PrefillAudioFeatures 送入 PortraitPrefill，ChunkAudioFeatures 送入 DecodeChunk，RefinerDAC 仅送入 Refiner。",
+    "title": "Conditioning · Avatar 音频切片",
+    "note": "PrefillAudioFeatures 供肖像预填充，ChunkAudioFeatures 供主体去噪。RefinerDAC 只包含本段 DAC。",
     "links": [],
     "caller": "Conditioning"
   },
   "vi-encoder": {
-    "title": "WanEncoder · 肖像编码",
-    "note": "肖像 RGB 转为首帧 latent，送入 PortraitPrefill 并保留到第一次主体拼接。",
+    "title": "WanEncoder · 肖像、源视频、参考图与末帧",
+    "note": "每次调用只选择一对输入输出。单帧走图像编码，源视频走因果视频编码。五个调用位置复用同一编码器。",
     "links": [],
     "caller": "WanEncoder",
     "shapes": {
-      "1,3,1,384,384": "1,3,1,H,W",
-      "1,48,1,24,24": "1,48,1,h,w"
+      "1,48,1,48,48": "1,48,1,2h,2w"
     }
   },
   "vi-codec": {
-    "title": "LightVAE · Avatar 视频解码",
-    "note": "在精修器交付高分辨率 latent 后解码。卷积状态跨 Chunk 传递。",
+    "title": "LightVAE · 逐段视频解码",
+    "note": "两种任务均在精修后调用解码器。卷积缓存跨段传递，解码帧数由任务和段序号决定。",
     "links": [],
-    "caller": "LightVAE"
+    "caller": "LightVAE",
+    "context": {
+      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+    }
   },
   "vi-block": {
     "title": "MoEBlock.avatar · 主体 Chunk 的单层残差",
@@ -256,8 +279,8 @@
     "caller": "MoE"
   },
   "vi-refine": {
-    "title": "Refiner · 单步速度修正与跨 Chunk 锚点",
-    "note": "精修器接收 LowLatent、AnchorLatent 和 RefinerDAC。RefinerDAC 投影成 RefAudioTokens，视频分支输出 RefinedLatent 后交给 LightVAE。",
+    "title": "Refiner · 单步精修与前缀处理",
+    "note": "两种任务共享计算结构，各自加载独立权重。只有 Avatar 拼接 DAC 尾部。Editing 首段没有前缀，后续段复用上一段末帧。",
     "links": [
       {
         "id": "D",
@@ -275,11 +298,15 @@
     ],
     "excludes": [
       "LightVAE"
-    ]
+    ],
+    "context": {
+      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+    }
   },
   "vi-refblock": {
-    "title": "RefinerBlock · 单层",
-    "note": "单层接收 RefVideoTokens 和 RefAudioTokens。RefVideoStates 与 RefAudioStates 传给下一层，末层仅 RefVideoStates 进入输出头。",
+    "title": "RefinerBlock · 共享视频分支与可选音频分支",
+    "note": "两种任务都执行视频残差和 FFN。只有 Avatar 计算 RefAudioTokens 支路，Editing 跳过音频计算。",
     "links": [
       {
         "id": "A",
@@ -294,11 +321,15 @@
     ],
     "excludes": [
       "AllToAll"
-    ]
+    ],
+    "context": {
+      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+    }
   },
   "vi-joint": {
-    "title": "RefinerAttention",
-    "note": "位于 RefinerBlock 第一次调制与残差相加之间。这里拼接视频和音频 Q/K/V，与主干的分流注意力区别开来。",
+    "title": "RefinerAttention · 视频自注意力与音视频联合注意力",
+    "note": "Avatar 在序列维合并音视频。Editing 跳过音频投影、拼接和拆分，只对视频进行注意力计算。",
     "links": [],
     "caller": "RefinerAttention",
     "requires": [
@@ -308,7 +339,11 @@
     ],
     "excludes": [
       "GatedMLP"
-    ]
+    ],
+    "context": {
+      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+    }
   },
   "vi-mini": {
     "title": "DenseBlock · 视频 FFN",
@@ -317,17 +352,70 @@
     "caller": "DenseFFN"
   },
   "vi-editing": {
-    "title": "Editing Pro · 两步预测与源 KV 复用",
-    "note": "首次构造文本和参考图静态条件。每个 Chunk 第一次预测建立工作区，第二次仅覆盖目标 K/V。该路径不使用 Avatar 音频。",
+    "title": "Editing Pro · 源视频驱动的离线流程",
+    "note": "每个源 latent 帧驱动一个 Chunk。只在首次前向构造参考与文本 KV。全部主干输出暂存 CPU 后进入公共精修与解码循环。",
     "links": [
+      {
+        "id": "V",
+        "op": "WanEncoder",
+        "to": "vi-encoder",
+        "kind": "展开",
+        "scope": "源视频",
+        "ports": [
+          "PaddedRGB",
+          "SourceLatent"
+        ]
+      },
+      {
+        "id": "RV",
+        "op": "WanEncoder",
+        "to": "vi-encoder",
+        "kind": "展开",
+        "scope": "参考图",
+        "ports": [
+          "RefRGB",
+          "ReferenceLatent"
+        ]
+      },
+      {
+        "id": "E",
+        "op": "TextEncoder",
+        "to": "vi-text",
+        "kind": "展开"
+      },
       {
         "id": "RC",
         "op": "prefill_editing",
         "to": "vi-static",
         "kind": "展开"
+      },
+      {
+        "id": "A",
+        "op": "EditChunk",
+        "to": "vi-editstep",
+        "kind": "展开"
+      },
+      {
+        "id": "M",
+        "op": "RefineWindow",
+        "to": "vi-finish",
+        "kind": "展开"
       }
     ],
-    "caller": "EditingPro"
+    "caller": "EditingPro",
+    "requires": [
+      "Slice",
+      "RefineWindow",
+      "prefill_editing",
+      "EditChunk",
+      "RepeatLastFrame"
+    ],
+    "excludes": [
+      "PortraitPrefill",
+      "CleanForward",
+      "Conditioning",
+      "LightVAE"
+    ]
   },
   "vi-static": {
     "title": "prefill_editing · 静态条件预计算",
@@ -613,5 +701,75 @@
     "excludes": [
       "GuidanceEmbedder"
     ]
+  },
+  "vi-editstep": {
+    "title": "EditChunk · 两次前向与目标 KV 写回",
+    "note": "第一步计算源帧与目标，第二步只重新计算目标并覆盖工作区中的目标 KV。仅第二步提交目标历史。",
+    "links": [],
+    "caller": "EditChunk",
+    "requires": [
+      "FirstForward",
+      "SecondForward",
+      "EulerStep",
+      "Append"
+    ],
+    "excludes": [
+      "PortraitPrefill",
+      "CleanForward"
+    ]
+  },
+  "vi-finish": {
+    "title": "RefineWindow · 两种任务共用的逐段精修与锚帧更新",
+    "note": "每个 Chunk 精修一次，立刻解码。非末段选取最后一帧并重新编码，交给下一段。Editing 首段跳过两个锚帧入口，全程跳过音频。",
+    "links": [
+      {
+        "id": "M",
+        "op": "Refiner",
+        "to": "vi-refine",
+        "kind": "展开"
+      },
+      {
+        "id": "L",
+        "op": "LightVAE",
+        "to": "vi-codec",
+        "kind": "展开"
+      },
+      {
+        "id": "V",
+        "op": "WanEncoder",
+        "to": "vi-encoder",
+        "kind": "展开",
+        "scope": "非末段末帧",
+        "ports": [
+          "LastRGB",
+          "AnchorLatent"
+        ]
+      }
+    ],
+    "caller": "RefineWindow",
+    "shapes": {
+      "1,48,n,24,24": "1,48,n,h,w",
+      "1,48,1,48,48": "1,48,1,2h,2w",
+      "1,3,f,768,768": "1,3,f,32h,32w",
+      "1,48,1,h,w": "1,48,n,h,w",
+      "1,3,1,32h,32w": "1,3,f,32h,32w",
+      "1,3,4,32h,32w": "1,3,f,32h,32w"
+    },
+    "requires": [
+      "SelectLastFrame",
+      "WanEncoder",
+      "Refiner",
+      "LightVAE"
+    ],
+    "context": {
+      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+    }
+  },
+  "vi-text": {
+    "title": "TextEncoder · 两种任务共用的文本编码",
+    "note": "Avatar 的文本特征送入 PortraitPrefill，Editing 的单条静态指令送入 prefill_editing。",
+    "links": [],
+    "caller": "TextEncoder"
   }
 }

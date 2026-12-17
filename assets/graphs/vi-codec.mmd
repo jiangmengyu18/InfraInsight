@@ -4,16 +4,16 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph LightVAE
     direction TB
-    L["RefinedLatent"] -->|"RefinedLatent: [1,48,n,48,48]"| D["Div"]
-    D -->|"scaled: [1,48,n,48,48]"| J["Add"]
-    J -->|"latent: [1,48,n,48,48]"| Z["Conv3d"]
-    Z -->|"x: [1,48,n,48,48]"| F["Conv3d"]
-    F -->|"h: [1,256,n,48,48]"| R["DecoderStage ×4"]
-    R -->|"h: [1,64,f,384,384]"| RN["RMSNorm"]
-    RN -->|"norm: [1,64,f,384,384]"| SI["SiLU"]
-    SI -->|"h: [1,64,f,384,384]"| O["Conv3d"]
-    O -->|"px: [1,12,f,384,384]"| Y["PixelShuffle"]
-    Y -->|"ChunkRGB: [1,3,f,768,768]"| END["ChunkRGB"]
+    L["RefinedLatent"] -->|"RefinedLatent: [1,48,n,2h,2w]"| D["Div"]
+    D -->|"scaled: [1,48,n,2h,2w]"| J["Add"]
+    J -->|"latent: [1,48,n,2h,2w]"| Z["Conv3d"]
+    Z -->|"x: [1,48,n,2h,2w]"| F["Conv3d"]
+    F -->|"h: [1,256,n,2h,2w]"| R["DecoderStage ×4"]
+    R -->|"h: [1,64,f,16h,16w]"| RN["RMSNorm"]
+    RN -->|"norm: [1,64,f,16h,16w]"| SI["SiLU"]
+    SI -->|"h: [1,64,f,16h,16w]"| O["Conv3d"]
+    O -->|"px: [1,12,f,16h,16w]"| Y["PixelShuffle"]
+    Y -->|"ChunkRGB: [1,3,f,32h,32w]"| END["ChunkRGB"]
     H["ConvCache"] -.->|"ConvCache: [1,C,t,hc,wc]"| R
     end
     class R core

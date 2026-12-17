@@ -2,24 +2,24 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    V["RefVideoTokens"] -->|"RefVideoTokens: [1,2304,4096]"| N["RMSNorm"]
-    N -->|"norm: [1,2304,4096]"| S["Mul"]
-    S -->|"RefVideoAttnIn: [1,2304,4096]"| A["RefinerAttention"]
+    V["RefVideoTokens"] -->|"RefVideoTokens: [1,Sl,4096]"| N["RMSNorm"]
+    N -->|"norm: [1,Sl,4096]"| S["Mul"]
+    S -->|"RefVideoAttnIn: [1,Sl,4096]"| A["RefinerAttention"]
     T["RefAudioTokens"] -->|"RefAudioTokens: [1,Ad,4096]"| AN["RMSNorm"]
     AN -->|"norm: [1,Ad,4096]"| AS["Mul"]
     AS -.->|"RefAudioAttnIn: [1,Ad,4096]"| A
-    A -->|"RefVideoAttnOut: [1,2304,4096]"| R["RMSNorm"]
-    R -->|"norm: [1,2304,4096]"| G["Mul"]
-    G -->|"delta: [1,2304,4096]"| ADD["Add"]
-    V -.->|"RefVideoTokens: [1,2304,4096]"| ADD
-    ADD -->|"u: [1,2304,4096]"| M["RMSNorm"]
-    M -->|"norm: [1,2304,4096]"| MS["Mul"]
-    MS -->|"h: [1,2304,4096]"| ML["GatedMLP"]
-    ML -->|"out: [1,2304,4096]"| MN["RMSNorm"]
-    MN -->|"norm: [1,2304,4096]"| W["Mul"]
-    W -->|"delta: [1,2304,4096]"| J["Add"]
-    J -->|"RefVideoStates: [1,2304,4096]"| OUT["RefVideoStates"]
-    ADD -.->|"u: [1,2304,4096]"| J
+    A -->|"RefVideoAttnOut: [1,Sl,4096]"| R["RMSNorm"]
+    R -->|"norm: [1,Sl,4096]"| G["Mul"]
+    G -->|"delta: [1,Sl,4096]"| ADD["Add"]
+    V -.->|"RefVideoTokens: [1,Sl,4096]"| ADD
+    ADD -->|"u: [1,Sl,4096]"| M["RMSNorm"]
+    M -->|"norm: [1,Sl,4096]"| MS["Mul"]
+    MS -->|"h: [1,Sl,4096]"| ML["GatedMLP"]
+    ML -->|"out: [1,Sl,4096]"| MN["RMSNorm"]
+    MN -->|"norm: [1,Sl,4096]"| W["Mul"]
+    W -->|"delta: [1,Sl,4096]"| J["Add"]
+    J -->|"RefVideoStates: [1,Sl,4096]"| OUT["RefVideoStates"]
+    ADD -.->|"u: [1,Sl,4096]"| J
     A -->|"RefAudioAttnOut: [1,Ad,4096]"| AR["RMSNorm"]
     AR -->|"norm: [1,Ad,4096]"| AG["Mul"]
     AG -->|"delta: [1,Ad,4096]"| AA["Add"]
