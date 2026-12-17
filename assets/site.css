@@ -14,8 +14,8 @@ section{border:0;padding:26px 0 6px}
 p{color:#34475e}
 nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#f4f8ff;padding:22px 26px;border-top:2px solid #2663ba;gap:7px 28px}
 nav strong{grid-column:1/-1;color:#142e56;font-size:19px}
-nav a{display:flex;align-items:baseline;color:#194f95;font-size:15px}
-nav span{font:13px Consolas,monospace;margin-right:12px;color:#496a98}
+nav a{color:#194f95;font-size:15px}
+nav .chapter span{font:13px Consolas,monospace;margin-right:12px;color:#496a98}
 figure{margin:22px 0;border:1px solid #ceddf0;border-radius:9px;overflow:hidden}
 figcaption{padding:12px 18px;background:#f0f6ff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;font-size:15px}
 figcaption a{font-size:14px}
@@ -48,7 +48,7 @@ tr:nth-child(odd) td{background:#f9fbfe}
 .legend{padding:12px 18px;margin:0;border-top:1px solid #dce6f2;background:#f8fbff;font-size:14px}
 h3[id]{scroll-margin-top:20px;margin-top:36px}h4{font-size:17px;margin:20px 0 10px}
 .zoom img{background:#fff}
-#weights{display:block}
+
 
 figure[data-graph]{scroll-margin-top:12px}
 figure[data-graph]:focus{outline:none}
@@ -77,9 +77,16 @@ figure[data-graph]:focus{outline:none}
 
 .toc-list{grid-column:1/-1;columns:2;column-gap:34px}
 .toc-group{break-inside:avoid;padding:9px 0;border-top:1px solid #dce6f4}
-nav a.chapter{font-weight:650}
-nav a.subsection{margin:3px 0 0 28px;font-size:14px;line-height:1.6;color:#36567d}
-nav a.subsection:hover{color:#0756b7;text-decoration:underline}
-nav a.detail{margin:2px 0 0 48px;font-size:13px;line-height:1.6;color:#465e79}
+nav{--chapter-width:28px;--sub-width:36px;--detail-width:46px}
+section{--sub-width:44px;--detail-width:60px}
+nav a,h3[id],h4[id]{display:grid;grid-template-columns:var(--number-width) minmax(0,1fr);align-items:baseline;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+nav a span,h3[id]>span,h4[id]>span{white-space:nowrap}
+nav a.chapter{--number-width:var(--chapter-width);font-weight:650}
+nav a.subsection,h3[id]{--number-width:var(--sub-width)}
+nav a.detail,h4[id]{--number-width:var(--detail-width)}
+nav a.subsection{margin:3px 0 0 var(--chapter-width);font-size:14px;line-height:1.6;color:#36567d}
+nav a.detail{margin:2px 0 0 calc(var(--chapter-width) + var(--sub-width));font-size:13px;line-height:1.6;color:#465e79}
+nav a.subsection:hover,nav a.detail:hover{color:#0756b7;text-decoration:underline}
 h3[id],h4[id]{scroll-margin-top:14px}
+h4[id]{margin-left:var(--sub-width)}
 @media(max-width:760px){.toc-list{columns:1}}

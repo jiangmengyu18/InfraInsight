@@ -25,8 +25,8 @@ def number_headings(html):
                     raise ValueError(f"{key}: h4 before h3")
                 detail += 1
             prefix = f"{chapter}.{subsection}" + (f".{detail}" if detail else "")
-            title = re.sub(r"^\d+(?:\.\d+)+[ 　\t]+", "", title)
-            return f'<h{level} id="{anchor}">{prefix}　{title}</h{level}>'
+            title = re.sub(r"^(?:<span>)?\d+(?:\.\d+)+[ 　\t]+(?:</span>)?", "", title)
+            return f'<h{level} id="{anchor}"><span>{prefix}　</span>{title}</h{level}>'
 
         return HEADING.sub(number, section.group())
 

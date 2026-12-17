@@ -36,6 +36,7 @@ for report in sorted((root / "reports").glob("*.html")):
     desc = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
     index.extend([f"## [{title} →]({report.stem}.md)", desc])
     assert number_headings(html) == html, "Run python tools/contents.py"
+    html = HEADING.sub(lambda m: m.group().replace("<span>", "").replace("</span>", ""), html)
     sections = re.findall(r'<section id="([^"]+)"><h2>(.*?)</h2>(.*?)</section>', html, re.S)
     entries = []
     for key, heading, body in sections:
