@@ -1,6 +1,6 @@
 [← 全部报告](README.md)
 
-# 5.2　五场景缓存对照
+# HunyuanImage 3.0
 
 从 Base 到 Instruct 和 Instruct-Distil，比较同一套 32 层 MoE 主干如何处理文本、参考图与不同的引导条件。
 
@@ -8,28 +8,34 @@
 
 - [0. 模型介绍与系列规格](#spec)
 - [1. 整体架构与张量流](#path)
-  - [符号与数值对照 · 1024² 单图](#shape-example)
-  - [1.1　蒸馏版实例 · 8 步文生图](#distilled-sampling)
-  - [1.2　首步、后续步与末步输出](#step-flow)
-  - [1.3　实例规格与符号](#symbols)
-  - [端到端张量布局](#tensor-layout)
-  - [MoE 参数与逻辑容量](#expert-size)
+  - [1.1　符号与数值对照 · 1024² 单图](#shape-example)
+  - [1.2　蒸馏版实例 · 8 步文生图](#distilled-sampling)
+  - [1.3　首步、后续步与末步输出](#step-flow)
+  - [1.4　实例规格与符号](#symbols)
+    - [1.4.1　端到端张量布局](#tensor-layout)
+    - [1.4.2　MoE 参数与逻辑容量](#expert-size)
 - [2. 关键模块](#modules)
   - [2.1　共享 Transformer 与稀疏专家](#block)
+    - [2.1.1　图像注意力 · 4 个查询头共享一组 K/V](#image-gqa)
+    - [2.1.2　专家路由 · 64 选 8，另有 1 个共享专家](#expert-routing)
   - [2.2　因果掩码与图像双向区间](#mask)
   - [2.3　AR 生成与前缀重建](#stages)
   - [2.4　参考图条件与 VAE](#hy-vision)
 - [3. 版本差异与权重布局](#variants)
   - [3.1　标准 CFG 与蒸馏引导](#hy-guidance)
   - [3.2　权重查询与蒸馏版逐层明细](#weights)
+    - [3.2.1　投影、MoE 和量化 scale](#projection-weights)
+    - [3.2.2　AutoencoderKLConv3D · 配置与卷积](#vae-config)
 - [4. 推理优化](#optimization)
   - [4.1　蒸馏版计算量与算术强度](#cost)
   - [4.2　四卡并行和解码](#parallel)
+    - [4.2.1　SP4 下的 VAE 峰值显存](#vae-peak)
   - [4.3　低精度、融合和分页缓存](#opts)
   - [4.4　Cache-DiT · 8 次更新与 6 次完整前向](#cache)
 - [5. 性能数据 · Instruct-Distil](#performance)
   - [5.1　优化梯度 · 端到端节省 647.18 ms](#perf)
   - [5.2　五场景缓存对照](#cases)
+    - [5.2.1　复核口径](#cache-method)
 - [6. 参考资料](#refs)
 
 <a name="spec"></a>
@@ -75,7 +81,7 @@
 
 <a name="shape-example"></a>
 
-<h3>符号与数值对照 · 1024² 单图</h3>
+<h3>1.1　符号与数值对照 · 1024² 单图</h3>
 
 <p>取前缀 P = 128 做推演，非实测提示长度。TP4 与纯 SP4 是两种独立配置。以下以每个 K/V 张量分别计数。</p>
 
@@ -98,7 +104,7 @@
 
 <a name="distilled-sampling"></a>
 
-<h3>1.1　蒸馏版实例 · 8 步文生图</h3>
+<h3>1.2　蒸馏版实例 · 8 步文生图</h3>
 
 
 
@@ -141,7 +147,7 @@
 
 <a name="step-flow"></a>
 
-<h3>1.2　首步、后续步与末步输出</h3>
+<h3>1.3　首步、后续步与末步输出</h3>
 
 
 <div><table><tr><th>时机</th><th>蒸馏版查询与缓存</th><th>本步结果</th></tr>
@@ -156,7 +162,7 @@
 
 <a name="symbols"></a>
 
-<h3>1.3　实例规格与符号</h3>
+<h3>1.4　实例规格与符号</h3>
 
 <div><table><tr><th>符号 / 组件</th><th>规格</th><th>核算依据</th></tr>
 <tr><td>B · P · S</td><td>批量 1，前缀长 P，本次查询长 S</td><td>冷启动首步 P + 4099，前缀完全命中时 4099</td></tr>
@@ -169,7 +175,7 @@
 
 <a name="tensor-layout"></a>
 
-<h3>端到端张量布局</h3>
+<h4>1.4.1　端到端张量布局</h4>
 
 
 <p>线性层按 [输出维,输入维] 标注。P 是首步前缀长度，S 是本轮查询位置数，T 在视频卷积中表示时间轴。表中使用全局逻辑形状，SP4 的补齐和局部分片另列。</p>
@@ -191,7 +197,7 @@
 
 <a name="expert-size"></a>
 
-<h3>MoE 参数与逻辑容量</h3>
+<h4>1.4.2　MoE 参数与逻辑容量</h4>
 
 
 <div><table>
@@ -232,7 +238,13 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 
 
 <div>u = x + Attention(RMSNorm(x))<br>y = u + MoE(RMSNorm(u))</div>
-<h4>图像注意力 · 4 个查询头共享一组 K/V</h4>
+
+
+<a name="image-gqa"></a>
+
+<h4>2.1.1　图像注意力 · 4 个查询头共享一组 K/V</h4>
+
+
 
 
 <a name="hy-attn"></a>
@@ -253,7 +265,13 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <p>将宽度 4096 的输入一次投影为 6144 维，再拆成 Q、K、V。Q 为 32 × 128，K 和 V 各为 8 × 128。图像分支先对 Q/K 应用二维 RoPE，再按每头 128 维进行 RMSNorm。ImageKVCacheManager 处理前缀与当步图像的注意力，输出合并为 4096 维并经过输出投影。</p>
 
 
-<h4>专家路由 · 64 选 8，另有 1 个共享专家</h4>
+
+
+<a name="expert-routing"></a>
+
+<h4>2.1.2　专家路由 · 64 选 8，另有 1 个共享专家</h4>
+
+
 
 
 <a name="hy-moe"></a>
@@ -378,7 +396,13 @@ Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为
 <tr><td>Instruct-Distil · 原始</td><td>32</td><td>5169</td><td>157.032</td><td>168,611,738,812</td></tr>
 <tr><td>Instruct-Distil · MXFP8</td><td>21</td><td>9425</td><td>82.626</td><td>88,718,895,230</td></tr>
 </table></div>
-<h4>投影、MoE 和量化 scale</h4>
+
+
+<a name="projection-weights"></a>
+
+<h4>3.2.1　投影、MoE 和量化 scale</h4>
+
+
 <div><table>
 <tr><th>张量</th><th>权重 shape</th><th>原始 → MXFP8 文件中的单张量大小</th><th>重复次数</th></tr>
 <tr><td>词嵌入和 lm_head</td><td>各 [133120,4096]</td><td>各 1040 MiB → 1040 MiB，均为 BF16</td><td>各 1</td></tr>
@@ -395,7 +419,13 @@ Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为
 <p>量化矩阵数据区为 F8_E4M3，沿输入维每 32 个元素对应一个 U8 scale。以单个专家为例，原始矩阵共 72 MiB，量化数据 36 MiB，另有 1.125 MiB 的 scale。原始 VAE 卷积以 F32 保存，量化目录的对应卷积以 BF16 保存。</p>
 
 
-<h4>AutoencoderKLConv3D · 配置与卷积</h4>
+
+
+<a name="vae-config"></a>
+
+<h4>3.2.2　AutoencoderKLConv3D · 配置与卷积</h4>
+
+
 <div><table>
 <tr><th>参数</th><th>编码端</th><th>解码端</th></tr>
 <tr><td>空间及时间比例</td><td>空间 16 × 16、时间 4</td><td>单图时间维固定为 1</td></tr>
@@ -466,7 +496,13 @@ Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为
 <p>SP4 首步按生成时间标记分离前缀。动态段补齐至 4100 个位置，每卡 1025 个，汇聚后去掉 1 个填充位。位置索引和旋转编码同步分片。后续步没有新的文本输入。</p>
 
 
-<h4>SP4 下的 VAE 峰值显存</h4>
+
+
+<a name="vae-peak"></a>
+
+<h4>4.2.1　SP4 下的 VAE 峰值显存</h4>
+
+
 <p>纯 SP4 复制专家权重，实测整图解码时显存不足。把最终 latent 按空间切片分发给四卡解码，再汇聚拼接成图，纯 SP4 才完成本轮测试。若需要留出显存，TP4 加四卡切片只慢 22.33 ms，峰值保留显存低 63.28 GiB。</p>
 
 
@@ -572,7 +608,13 @@ Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为
 <p>人物肖像的端到端降幅最大。山谷风光的 PSNR 最低，适合优先复核细节。PSNR 比较每组首个正式请求与同 seed 无缓存图的像素差异，无法单独判断语义或文字准确性。</p>
 
 
-<h4>复核口径</h4>
+
+
+<a name="cache-method"></a>
+
+<h4>5.2.1　复核口径</h4>
+
+
 <p>两轮均为 1024 × 1024、8 步、batch 1、seed 42、guidance 2.5。每种配置每个提示词预热 2 次，计时 10 次。DiT 与 VAE 分段同步设备，取各段四卡最大耗时。E2E 从 generate 调用至返回图像，包含框架开销。多场景共 100 个正式请求，逐卡核对了各步执行层数。</p>
 
 

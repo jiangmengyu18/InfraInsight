@@ -1,6 +1,6 @@
 [← 全部报告](README.md)
 
-# 5.1　25 帧输出与运行条件
+# Vidu S3
 
 Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异，以及跨 Chunk KV 缓存、专家权重分片和精修计算。
 
@@ -8,18 +8,22 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
 
 - [0. 模型介绍与系列规格](#spec)
 - [1. 整体架构与张量流](#path)
-  - [符号与数值对照 · 5 秒 Avatar Pro](#shape-example)
-  - [1.1　流式与离线调度](#schedule)
-  - [1.2　Avatar Pro · 首 Chunk 与后续 Chunk](#avatar-stream)
-  - [条件张量与投影](#projections)
-  - [首 Chunk 与后续 Chunk 的张量布局](#tensor-layout)
-  - [层数与专家规格](#layer-spec)
-  - [1.3　Editing Pro · 首 Chunk 与后续 Chunk](#editing-stream)
-  - [1.4　公共流式调度 · 精修、解码与锚帧更新](#refine-stream)
+  - [1.1　符号与数值对照 · 5 秒 Avatar Pro](#shape-example)
+  - [1.2　流式与离线调度](#schedule)
+  - [1.3　Avatar Pro · 首 Chunk 与后续 Chunk](#avatar-stream)
+    - [1.3.1　条件张量与投影](#projections)
+    - [1.3.2　首 Chunk 与后续 Chunk 的张量布局](#tensor-layout)
+    - [1.3.3　层数与专家规格](#layer-spec)
+  - [1.4　Editing Pro · 首 Chunk 与后续 Chunk](#editing-stream)
+  - [1.5　公共流式调度 · 精修、解码与锚帧更新](#refine-stream)
 - [2. 关键模块](#modules)
   - [2.1　条件编码与视频编解码](#condition)
+    - [2.1.1　T5Gemma 与文本投影](#text-projection)
+    - [2.1.2　DAC 与 Wav2Vec2](#audio-encoding)
+    - [2.1.3　Wan2.2 与 LightVAE](#video-codecs)
   - [2.2　Avatar Pro 主干与视频残差块](#block)
   - [2.3　Avatar Pro · 按 Query 划分的可见范围](#attention)
+    - [2.3.1　主干 Q/K 的位置编码](#qk-position)
   - [2.4　位置编码](#positions)
   - [2.5　Pro · 专家路由与 TP4](#moe)
   - [2.6　Avatar 与 Editing · 精修与跨 Chunk 重用](#refine)
@@ -27,12 +31,15 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
   - [3.1　Mini · 24 个 Dense 块](#mini)
   - [3.2　Editing · 两步预测与 KV 复用](#editing)
   - [3.3　权重查询与 Avatar Pro 逐层明细](#weights)
+    - [3.3.1　主干投影、专家和精修权重](#backbone-weights)
+    - [3.3.2　视频 VAE · 通道、卷积与压缩率](#video-vae)
 - [4. 推理优化](#optimization)
   - [4.1　CleanForward · 首 Chunk 的 KV 写回](#steps)
   - [4.2　后续 Chunk · 音视频历史与滑动窗口](#kv-window)
   - [4.3　Avatar Pro · 计算量、显存与并行通信](#cost)
 - [5. 性能数据与验证 · Avatar Pro](#performance)
   - [5.1　25 帧输出与运行条件](#evidence)
+    - [5.1.1　通信与音频编码复现条件](#reproduction)
 - [6. 参考资料](#refs)
 
 <a name="spec"></a>
@@ -75,7 +82,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="shape-example"></a>
 
-<h3>符号与数值对照 · 5 秒 Avatar Pro</h3>
+<h3>1.1　符号与数值对照 · 5 秒 Avatar Pro</h3>
 
 <p>以下为 544 × 960 低分辨率画布的推演，方便对照 24 × 24 的实测网格。取文本有效长度 T = 512，无额外参考图。5 秒主体另带起始帧，1088 是裁剪前画布高度。全程累计形状用于核算帧数，实际逐 Chunk 解码。</p>
 
@@ -99,7 +106,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="schedule"></a>
 
-<h3>1.1　流式与离线调度</h3>
+<h3>1.2　流式与离线调度</h3>
 
 
 <p>主图按 Step Execution 展示。框架的一次 <code>denoise_step</code> 完成当前 Chunk 的全部主干采样，<code>post_decode</code> 随后精修、解码并返回当前 Chunk。框架设置 <code>chunk_num_steps = 1</code>，Avatar 内部仍执行三次速度预测，Editing 执行两次。</p>
@@ -116,7 +123,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="avatar-stream"></a>
 
-<h3>1.2　Avatar Pro · 首 Chunk 与后续 Chunk</h3>
+<h3>1.3　Avatar Pro · 首 Chunk 与后续 Chunk</h3>
 
 
 
@@ -144,7 +151,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="projections"></a>
 
-<h3>条件张量与投影</h3>
+<h4>1.3.1　条件张量与投影</h4>
 
 
 <div><table><tr><th>输入</th><th>本例形状与投影</th><th>下游</th></tr><tr><td>肖像</td><td>低分辨率 [1,48,1,24,24]，高分辨率 [1,48,1,48,48]</td><td>低分辨率送主干 prefill，高分辨率锚定首 Chunk 精修</td></tr><tr><td>语音</td><td>DAC [1,64,A]，Wav2Vec2 [1,768,A]</td><td>主干按通道拼接 832 → 4096，精修仅接收 DAC</td></tr><tr><td>提示词</td><td>去掉 mask 后 [T,3584] → [T,4096]</td><td>按层缓存文本 K/V。4096 是配置容量，T 取实际有效长度</td></tr></table></div>
@@ -161,7 +168,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="tensor-layout"></a>
 
-<h3>首 Chunk 与后续 Chunk 的张量布局</h3>
+<h4>1.3.2　首 Chunk 与后续 Chunk 的张量布局</h4>
 
 
 <p>模型内部视频轴序为 [B,C,F,H,W]。线性层按 [输出维,输入维] 写逻辑权重。T 代表本次实际保留的文本长度。以下为 384 预设、方图下的逻辑形状，另标出发生分片的位置。</p>
@@ -182,7 +189,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="layer-spec"></a>
 
-<h3>层数与专家规格</h3>
+<h4>1.3.3　层数与专家规格</h4>
 
 
 <div><table>
@@ -197,7 +204,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="editing-stream"></a>
 
-<h3>1.3　Editing Pro · 首 Chunk 与后续 Chunk</h3>
+<h3>1.4　Editing Pro · 首 Chunk 与后续 Chunk</h3>
 
 
 <p>首 Chunk 构造静态条件并生成第一帧。后续 Chunk 各生成最多 4 帧，末 Chunk 裁掉多余帧。每次调度只处理一个源 latent 帧，完成精修和解码后再处理下一个。下图依据源码推演，未实测 Editing。</p>
@@ -233,7 +240,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="refine-stream"></a>
 
-<h3>1.4　公共流式调度 · 精修、解码与锚帧更新</h3>
+<h3>1.5　公共流式调度 · 精修、解码与锚帧更新</h3>
 
 
 
@@ -279,7 +286,13 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <tr><td>TextEncoder</td><td>PromptIDs [1,L] → TextFeatures [T,3584]</td><td>Avatar 肖像预填充或提示词更新，Editing 使用静态指令</td></tr>
 <tr><td>Conditioning</td><td>Waveform [1,2,S] → 64 维 DAC 与 768 维 Wav2Vec2</td><td>仅 Avatar，主干读取两路，精修仅读 DAC</td></tr>
 <tr><td>LightVAE</td><td>RefinedLatent [1,48,n,2h,2w] → ChunkRGB [1,3,f,32h,32w]</td><td>每个 Chunk 精修后立即解码。保留因果卷积缓存，末 Chunk 按请求帧数裁剪</td></tr></table></div>
-<h4>T5Gemma 与文本投影</h4><p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
+
+
+<a name="text-projection"></a>
+
+<h4>2.1.1　T5Gemma 与文本投影</h4>
+
+<p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
 
 
 <div><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
@@ -287,10 +300,22 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
 <tr><td>RefinerDAC</td><td>[1,64,25]</td><td>当前 Chunk DAC，后续 Chunk 在精修器内拼入上一 Chunk 的末尾 2 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
 </table></div>
-<h4>DAC 与 Wav2Vec2</h4><p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。预填充条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
 
 
-<h4>Wan2.2 与 LightVAE</h4><p>编码器使用 Wan2.2 权重。解码器使用裁剪后的 LightVAE，基础通道 64。两者装入同一视频编解码对象。逐 Chunk 解码保留因果卷积状态。Chunk 间重编码末帧时，保存并恢复解码特征缓存，避免下一 Chunk 重新起算。</p>
+<a name="audio-encoding"></a>
+
+<h4>2.1.2　DAC 与 Wav2Vec2</h4>
+
+<p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。预填充条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
+
+
+
+
+<a name="video-codecs"></a>
+
+<h4>2.1.3　Wan2.2 与 LightVAE</h4>
+
+<p>编码器使用 Wan2.2 权重。解码器使用裁剪后的 LightVAE，基础通道 64。两者装入同一视频编解码对象。逐 Chunk 解码保留因果卷积状态。Chunk 间重编码末帧时，保存并恢复解码特征缓存，避免下一 Chunk 重新起算。</p>
 
 
 
@@ -397,7 +422,13 @@ TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视
 <p>文本 KV 缺失时才投影文本，且仅非末层计算文本 Query 的自注意力。提示词变化也会重建文本缓存。肖像 Prefill 时，视频 Query 可访问当前肖像、8 个音频 token 与文本。</p>
 
 
-<h4>主干 Q/K 的位置编码</h4>
+
+
+<a name="qk-position"></a>
+
+<h4>2.3.1　主干 Q/K 的位置编码</h4>
+
+
 
 <p>视频 Q/K 按头归一化后做三轴 RoPE，再加身份向量。128 维按时间、高度、宽度分为 32、48、48。音频走独立的时间旋转。文本通过掩码裁剪，不能把文本容量直接加到序列长度上。</p>
 
@@ -672,7 +703,13 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <p>另有 Wan2.2 教师文件 2,818,839,170 字节，包含原解码器。实际选取教师编码端和 LightVAE 学生解码端。T5Gemma 文件同时含文本解码端，语音 DAC 文件也含解码参数。以上为磁盘体积，不代表常驻参数量。</p>
 
 
-<h4>主干投影、专家和精修权重</h4>
+
+
+<a name="backbone-weights"></a>
+
+<h4>3.3.1　主干投影、专家和精修权重</h4>
+
+
 <div><table>
 <tr><th>张量</th><th>逻辑 shape</th><th>文件物理 shape</th><th>单个张量大小</th></tr>
 <tr><td>视频 / 音频 / 文本入口</td><td>[4096,48] / [4096,832] / [4096,3584]</td><td>BF16，同逻辑形状</td><td>0.375 / 6.5 / 28 MiB</td></tr>
@@ -689,7 +726,13 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <p>权重头中的首维 4 表示已切片的布局。原始专家矩阵与量化矩阵的末两轴次序不同。按每层每组矩阵计算，BF16 为 4 × 256 × 4096 × 480 × 2 字节，W4A8 为 4 × 256 × 512 × 2048 字节。另有 group_scale、channel_scale 和 inv_smooth。FC1 的 U8 group_scale 为 [4,256,512,256]，占 128 MiB。</p>
 
 
-<h4>视频 VAE · 通道、卷积与压缩率</h4>
+
+
+<a name="video-vae"></a>
+
+<h4>3.3.2　视频 VAE · 通道、卷积与压缩率</h4>
+
+
 <div><table>
 <tr><th>参数</th><th>Wan2.2 编码端</th><th>LightVAE 解码端</th></tr>
 <tr><td>基础通道与倍数</td><td>160 × [1,2,4,4]</td><td>64 × [1,2,4,4]，逆序恢复</td></tr>
@@ -815,7 +858,13 @@ SinkVideoKV、SinkAudioKV 是 CleanForward 提交后的固定前缀。滚动区�
 
 
 <div><table><tr><th>证据</th><th>核验结果</th></tr><tr><td>模型与输入</td><td>GensPI/Vidu-S3 · avatar-pro · 384 预设 · seed 42 · 单请求</td></tr><tr><td>日志观察</td><td>离线样例的主干、精修和解码张量均为有限值，主干时间维为 4 和 3</td></tr><tr><td>文件检查</td><td>25 帧 H.264，768 × 768，24 FPS，AAC 48 kHz。逐帧亮度方差非零</td></tr><tr><td>边界</td><td>单次冷请求，未据此推断稳态速度、口型精度或实时能力</td></tr></table></div>
-<h4>通信与音频编码复现条件</h4>
+
+
+<a name="reproduction"></a>
+
+<h4>5.1.1　通信与音频编码复现条件</h4>
+
+
 <p>首次四卡通信停在 ReduceScatter 建链。本次成功运行采用 <code>HCCL_ALGO="allgather:mesh;reducescatter:mesh;allreduce:mesh"</code>。另一次试验的 DAC 特征存在非有限值。在本机 ARM CPU 音频编码卷积作用域关闭 MKLDNN 后，同一输入的 DAC 特征恢复正常。该处理限定在本次环境。</p>
 
 

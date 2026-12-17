@@ -1,8 +1,7 @@
 const slot = document.querySelector('#weights');
 const explorer = document.createElement('div');
 explorer.className = 'panel inventory';
-explorer.innerHTML = `<h3>权重张量查询</h3>
-<label>检查点 <select></select></label>
+explorer.innerHTML = `<label>检查点 <select></select></label>
 <label>张量名称 <input type="search" placeholder="例如 qkv、experts、conv"></label>
 <p aria-live="polite"></p>
 <div class="scroll" style="max-height:420px"><table>

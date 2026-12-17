@@ -44,7 +44,6 @@ tr:nth-child(odd) td{background:#f9fbfe}
 .inventory select,.inventory input{padding:9px 10px;max-width:100%;border:1px solid #aabdd7;border-radius:6px;font:inherit;color:#183d73;background:#fff}
 .inventory td{font:14px/1.5 Consolas,monospace;white-space:nowrap}
 .inventory th{position:sticky;top:0}
-.inventory h3{margin-top:0}
 .inventory{min-width:0}
 .legend{padding:12px 18px;margin:0;border-top:1px solid #dce6f2;background:#f8fbff;font-size:14px}
 h3[id]{scroll-margin-top:20px;margin-top:36px}h4{font-size:17px;margin:20px 0 10px}
@@ -81,5 +80,6 @@ figure[data-graph]:focus{outline:none}
 nav a.chapter{font-weight:650}
 nav a.subsection{margin:3px 0 0 28px;font-size:14px;line-height:1.6;color:#36567d}
 nav a.subsection:hover{color:#0756b7;text-decoration:underline}
-h3[id]{scroll-margin-top:14px}
+nav a.detail{margin:2px 0 0 48px;font-size:13px;line-height:1.6;color:#465e79}
+h3[id],h4[id]{scroll-margin-top:14px}
 @media(max-width:760px){.toc-list{columns:1}}

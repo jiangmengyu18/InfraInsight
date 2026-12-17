@@ -2,6 +2,7 @@
 import re
 from pathlib import Path
 from diagrams import MAP
+from contents import HEADING, number_headings
 
 root = Path(__file__).resolve().parents[1]
 reader = root / "read"
@@ -34,12 +35,14 @@ for report in sorted((root / "reports").glob("*.html")):
     title = re.search(r"<title>(.*?)</title>", html)[1]
     desc = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
     index.extend([f"## [{title} →]({report.stem}.md)", desc])
+    assert number_headings(html) == html, "Run python tools/contents.py"
     sections = re.findall(r'<section id="([^"]+)"><h2>(.*?)</h2>(.*?)</section>', html, re.S)
     entries = []
     for key, heading, body in sections:
         entries.append(f"- [{heading}](#{key})")
-        for anchor, title in re.findall(r'<h3 id="([^"]+)">(.*?)</h3>', body):
-            entries.append(f"  - [{title}](#{anchor})")
+        for level, anchor, label in HEADING.findall(body):
+            indent = "  " * (int(level) - 2)
+            entries.append(f"{indent}- [{label}](#{anchor})")
     toc = "\n".join(entries)
     out = [f"[← 全部报告](README.md)\n\n# {title}", desc, "## 目录", toc]
     for key, heading, body in sections:
@@ -55,9 +58,9 @@ for report in sorted((root / "reports").glob("*.html")):
             matrix = "\n".join(" ".join("🟩" if i >= 3 and j >= 3 else "🟦" if j <= i else "⬜"
                                          for j in range(6)) for i in range(6))
             body = re.sub(r'<div class="mask">.*?</div>', '\n\n<pre>'+matrix+'</pre>\n\n', body, flags=re.S)
-        body = re.sub(r'<h3 id="([^"]+)">', r'\n\n<a name="\1"></a>\n\n<h3>', body)
+        body = HEADING.sub(r'\n\n<a name="\2"></a>\n\n<h\1>\3</h\1>', body)
         body = re.sub(r' (class|style|id)="[^"]*"', '', body)
-        body = re.sub(r'</(p|h3|details)>', r'</\1>\n\n', body)
+        body = re.sub(r'</(p|h[34]|details)>', r'</\1>\n\n', body)
         assert '<button' not in body and '<figure' not in body and '<script' not in body
         out.append(f'<a name="{key}"></a>\n\n## {heading}\n\n{body.strip()}')
     (reader / (report.stem + ".md")).write_text("\n\n".join(out)+"\n", encoding="utf8")
