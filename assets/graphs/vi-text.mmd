@@ -1,8 +1,0 @@
-flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
-    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    TX["PromptIDs"] -->|"PromptIDs: [1,L]"| E["T5GemmaLayer ×42"]
-    E -->|"ctx: [1,L,3584]"| X["MaskSelect"]
-    X -->|"TextFeatures: [T,3584]"| Y["TextFeatures"]
-    class E core

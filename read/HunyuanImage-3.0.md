@@ -1,6 +1,6 @@
 [← 全部报告](README.md)
 
-# HunyuanImage 3.0
+# 5.2　五场景缓存对照
 
 从 Base 到 Instruct 和 Instruct-Distil，比较同一套 32 层 MoE 主干如何处理文本、参考图与不同的引导条件。
 
@@ -8,10 +8,28 @@
 
 - [0. 模型介绍与系列规格](#spec)
 - [1. 整体架构与张量流](#path)
+  - [符号与数值对照 · 1024² 单图](#shape-example)
+  - [1.1　蒸馏版实例 · 8 步文生图](#distilled-sampling)
+  - [1.2　首步、后续步与末步输出](#step-flow)
+  - [1.3　实例规格与符号](#symbols)
+  - [端到端张量布局](#tensor-layout)
+  - [MoE 参数与逻辑容量](#expert-size)
 - [2. 关键模块](#modules)
+  - [2.1　共享 Transformer 与稀疏专家](#block)
+  - [2.2　因果掩码与图像双向区间](#mask)
+  - [2.3　AR 生成与前缀重建](#stages)
+  - [2.4　参考图条件与 VAE](#hy-vision)
 - [3. 版本差异与权重布局](#variants)
+  - [3.1　标准 CFG 与蒸馏引导](#hy-guidance)
+  - [3.2　权重查询与蒸馏版逐层明细](#weights)
 - [4. 推理优化](#optimization)
+  - [4.1　蒸馏版计算量与算术强度](#cost)
+  - [4.2　四卡并行和解码](#parallel)
+  - [4.3　低精度、融合和分页缓存](#opts)
+  - [4.4　Cache-DiT · 8 次更新与 6 次完整前向](#cache)
 - [5. 性能数据 · Instruct-Distil](#performance)
+  - [5.1　优化梯度 · 端到端节省 647.18 ms](#perf)
+  - [5.2　五场景缓存对照](#cases)
 - [6. 参考资料](#refs)
 
 <a name="spec"></a>
@@ -35,9 +53,9 @@
 
 **图 01　HunyuanImage 3.0 · 版本选择和最终解码**
 
-Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮只选择一条路径，最后一次更新后才进入 VAE。
+每步选择一种预测路径。标准 CFG 合并条件与无条件预测，蒸馏版执行单路预测。调度器更新 latent，只有末步完成后才解码图像。
 
-下层与关联图　[PreparePrefix · 展开 → PreparePrefix · 模板、可选 AR 与前缀重建](#hy-bridge) · [DistilledForward · 展开 → DistilledForward · 单次蒸馏预测](#hy-overview) · [StandardCFG · 展开 → StandardCFG · 双路预测合并](#hy-guidance) · [VAEDecoder · 展开 → VAEDecoder · 分片解码与拼接](#hy-vae)
+下层与关联图　[PreparePrefix · 展开 → PreparePrefix · 模板、可选 AR 与前缀重建](#hy-bridge) · [DistilledForward · 展开 → DistilledForward · 单次蒸馏预测](#hy-overview)
 
 [![图 01　HunyuanImage 3.0 · 版本选择和最终解码](../assets/graphs/hy-series.svg)](../assets/graphs/hy-series.svg)
 
@@ -53,6 +71,10 @@ Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮
 <tr><td>Instruct</td><td>[B,P+4097,4096]</td><td>[B,4097,4096]</td><td>参考图和生成的指令文本计入 P</td></tr>
 <tr><td>Instruct-Distil</td><td>[B,P+4099,4096]</td><td>[B,4099,4096]</td><td>去掉 t、guidance 和 r 三行</td></tr>
 <tr><td>共同输出头</td><td>[B,4096,4096]</td><td>预测 [B,32,64,64]</td><td>VAE 解码得 [B,3,1024,1024]</td></tr></table></div>
+
+
+<a name="shape-example"></a>
+
 <h3>符号与数值对照 · 1024² 单图</h3>
 
 <p>取前缀 P = 128 做推演，非实测提示长度。TP4 与纯 SP4 是两种独立配置。以下以每个 K/V 张量分别计数。</p>
@@ -72,6 +94,10 @@ Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮
 <tr><td>scores · 路由</td><td>[BS,E] → [BS,k]</td><td>每个位置从 64 个专家里选 8 个</td><td>[4099,64] → [4099,8]</td></tr>
 <tr><td>prediction · 输出头</td><td>[B,C,h,w]</td><td>选择 4096 行，再恢复空间布局</td><td>[1,32,64,64]</td></tr>
 <tr><td>image · 解码</td><td>[B,3,1,16h,16w]</td><td>去掉长度为 1 的时间轴</td><td>[1,3,1024,1024]</td></tr></table></div>
+
+
+<a name="distilled-sampling"></a>
+
 <h3>1.1　蒸馏版实例 · 8 步文生图</h3>
 
 
@@ -80,7 +106,7 @@ Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮
 
 **图 02　DistilledForward · 单次蒸馏预测**
 
-从前缀与当前 latent 开始，把引导强度和下一时间步嵌入序列。预测值返回上层 EulerStep。
+首步按实际未缓存的前缀构造查询。后续步复用前缀 KV，重新计算图像和时间、引导条件。Cache-DiT 另行决定本步执行的层数。
 
 上层　[HunyuanImage 3.0 · 版本选择和最终解码 / DistilledForward](#hy-series)
 
@@ -88,7 +114,7 @@ Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮
 
 [![图 02　DistilledForward · 单次蒸馏预测](../assets/graphs/hy-overview.svg)](../assets/graphs/hy-overview.svg)
 
-N = 4096，D = 4096。Pq 为本次实际参与计算的前缀行数。首步 Pq = P，前缀 KV 命中后 Pq = 0。S = Pq + 4099。SP4 和 Cache-DiT 是该层栈的可选执行策略。
+蓝色虚线表示尚未缓存的前缀。N = 4096，D = 4096。冷启动首步 Pq = P，部分命中时 Pq = P − Pkv，完全命中后 Pq = 0。查询长度 S = Pq + 4099。t 为当前时间，r 为调度器给出的目标时间。
 
 [Mermaid 源码](../assets/graphs/hy-overview.mmd)
 
@@ -111,15 +137,38 @@ N = 4096，D = 4096。Pq 为本次实际参与计算的前缀行数。首步 Pq 
 </table></div>
 <p>源码定位　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L207-L218">条件计数</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L283-L289">请求布局</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1877-L1899">输入拼接</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1123-L1131">输出选择</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L3533-L3664">图像投影</a></p>
 
-<h3>1.2　实例规格与符号</h3>
+
+
+<a name="step-flow"></a>
+
+<h3>1.2　首步、后续步与末步输出</h3>
+
+
+<div><table><tr><th>时机</th><th>蒸馏版查询与缓存</th><th>本步结果</th></tr>
+<tr><td>冷启动首步</td><td>完整前缀与 4099 行动态输入，保存逐层前缀 KV</td><td>得到速度预测，更新 latent</td></tr>
+<tr><td>后续步</td><td>前缀完全命中时仅查询 4099 行，Attention 仍读取前缀 K/V</td><td>使用新的 t、r 和当前 latent 继续采样</td></tr>
+<tr><td>末步</td><td>完成最后一次调度更新</td><td>图像请求将 latent 逆缩放、升维、解码，返回 RGB。请求 latent 时直接返回</td></tr></table></div>
+<p>单图生成按扩散时间步推进。前缀 KV 复用减少重复查询，<a href="#hy-cache">Cache-DiT</a> 在选定步骤复用主干残差。实测 8 步示例仍执行 8 次调度更新，其中 6 次运行完整主干，另 2 次只运行首层。VAE 解码只在最后输出图像时执行。</p>
+
+
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1915-L1973">分页前缀切片</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L2412-L2510">采样更新与最终解码</a></div>
+
+
+<a name="symbols"></a>
+
+<h3>1.3　实例规格与符号</h3>
 
 <div><table><tr><th>符号 / 组件</th><th>规格</th><th>核算依据</th></tr>
-<tr><td>B · P · S</td><td>批量 1，前缀长 P，本次查询长 S</td><td>首步 P + 4099，后续 4099</td></tr>
+<tr><td>B · P · S</td><td>批量 1，前缀长 P，本次查询长 S</td><td>冷启动首步 P + 4099，前缀完全命中时 4099</td></tr>
 <tr><td>D · L</td><td>4096 × 32 层</td><td>所有层均含路由专家</td></tr>
 <tr><td>Hq · Hkv · d</td><td>32 · 8 · 128</td><td>Hq × d = D，Hkv × d = 1024</td></tr>
 <tr><td>E · k · I</td><td>64 · 8 · 3072</td><td>额外共享专家 1 个，门控与上投影等宽</td></tr>
 <tr><td>VAE · patch</td><td>32 通道，16 × 16，patch 1</td><td>潜空间面积为输出的 1/256</td></tr>
 <tr><td>精度</td><td>BF16 对照，MXFP8 量化</td><td>权重格式、旋转运算和 KV 存储分别核算</td></tr></table></div>
+
+
+<a name="tensor-layout"></a>
+
 <h3>端到端张量布局</h3>
 
 
@@ -138,6 +187,10 @@ N = 4096，D = 4096。Pq 为本次实际参与计算的前缀行数。首步 Pq 
 <tr><td>3D VAE 解码</td><td>[1,32,1,64,64]</td><td>[1,3,1,1024,1024]</td><td>进入前插入 T = 1，解码后去掉时间轴</td></tr>
 <tr><td>输出</td><td>[1,3,1024,1024]</td><td>单图 [3,1024,1024]</td><td>后处理为 1024 × 1024 RGB</td></tr>
 </table></div>
+
+
+<a name="expert-size"></a>
+
 <h3>MoE 参数与逻辑容量</h3>
 
 
@@ -153,6 +206,8 @@ N = 4096，D = 4096。Pq 为本次实际参与计算的前缀行数。首步 Pq 
 <a name="modules"></a>
 
 ## 2. 关键模块
+
+<a name="block"></a>
 
 <h3>2.1　共享 Transformer 与稀疏专家</h3>
 
@@ -223,6 +278,10 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <p><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1639-L1779">MLP 与 MoE</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1780-L1942">QKV 和图像注意力</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1943-L2060">DecoderLayer</a></p>
 
 
+
+
+<a name="mask"></a>
+
 <h3>2.2　因果掩码与图像双向区间</h3>
 
 
@@ -242,7 +301,11 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <p>生成分支将 Q、K 拆为多头，使用图像二维位置对应的 cos/sin 表。核对版本的原生实现先转 FP32 旋转，再转 BF16 做按头归一化。V 保持内容向量。逻辑上的可见区域不代表物理内核一定跳过所有被掩码的位置。</p>
 
 
-<h3>2.3　AR 过渡、视觉条件与 VAE</h3>
+
+
+<a name="stages"></a>
+
+<h3>2.3　AR 生成与前缀重建</h3>
 
 
 
@@ -254,8 +317,6 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 直接文生图从模板进入 BuildLayout。需要改写时先生成文本，重建布局后仅保留对齐的前缀缓存。
 
 上层　[HunyuanImage 3.0 · 版本选择和最终解码 / PreparePrefix](#hy-series)
-
-下层与关联图　[ImageCondition · 展开 → ImageCondition · 双路参考图条件](#hy-vision)
 
 [![图 06　PreparePrefix · 模板、可选 AR 与前缀重建](../assets/graphs/hy-bridge.svg)](../assets/graphs/hy-bridge.svg)
 
@@ -269,55 +330,14 @@ Lp 为模板长度，La 为当前查询长度，Lc 为生成文本长度。P 为
 
 <a name="hy-vision"></a>
 
-**图 07　ImageCondition · 双路参考图条件**
+<h3>2.4　参考图条件与 VAE</h3>
 
-带参考图时将语义和空间特征写入前缀占位。输出保持前缀长度。
-
-上层　[PreparePrefix · 模板、可选 AR 与前缀重建 / ImageCondition](#hy-bridge)
-
-下层与关联图　[VAEEncode · 展开 → VAEEncode · 参考图编码与采样](#hy-encoder)
-
-[![图 07　ImageCondition · 双路参考图条件](../assets/graphs/hy-vision.svg)](../assets/graphs/hy-vision.svg)
-
-H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode 包括后验采样。
-
-[Mermaid 源码](../assets/graphs/hy-vision.mmd)
-
-<p>参考图的语义路径由 SigLIP2 编码并经投影对齐到主干宽度。另一条路径将 VAE latent 转成空间 token。两路根据各自的 mask 放回指定位置，语义 token 数由预处理后的网格决定。纯文生图不支付这两路编码开销。</p>
+<p>参考图的语义路径由 SigLIP2 编码，经 Linear、GELU 和 Linear 将 [B,Rv,1152] 投影为 [B,Rv,4096]。空间路径将 VAE latent 经 UNetDown 转为 [B,hw,4096]，其中 h = H/16、w = W/16。两路根据各自的 mask 放回指定位置，语义 token 数由预处理后的网格决定。纯文生图不支付这两路编码开销。</p>
 
 
-
-<a name="hy-encoder"></a>
-
-**图 08　VAEEncode · 参考图编码与采样**
-
-在参考图空间分支中生成 latent，返回后移除时间维并通过 UNetDown。
-
-上层　[ImageCondition · 双路参考图条件 / VAEEncode](#hy-vision)
-
-[![图 08　VAEEncode · 参考图编码与采样](../assets/graphs/hy-encoder.svg)](../assets/graphs/hy-encoder.svg)
-
-示例 B = 1，H = W = 1024。编码末端将 1024 通道重排为 64 组，每组 16 通道取均值，再与卷积输出相加。
-
-[Mermaid 源码](../assets/graphs/hy-encoder.mmd)
-
-
-
-
-<a name="hy-vae"></a>
-
-**图 09　VAEDecoder · 分片解码与拼接**
-
-最终 latent 完成缩放和升维后进入解码器，拼接输出返回上层移除时间维。
-
-上层　[HunyuanImage 3.0 · 版本选择和最终解码 / VAEDecoder](#hy-series)
-
-[![图 09　VAEDecoder · 分片解码与拼接](../assets/graphs/hy-vae.svg)](../assets/graphs/hy-vae.svg)
-
-时间维为 1。入口按通道重复 32 次形成残差。h、w 表示单片网格，Nt 是汇聚的切片总数，图示各片等形的逻辑布局。
-
-[Mermaid 源码](../assets/graphs/hy-vae.mmd)
-
+<div><table><tr><th>VAE 调用</th><th>输入与输出</th><th>执行条件</th></tr>
+<tr><td>VAEEncode</td><td>Reference5D [B,3,1,H,W] → ReferenceLatent [B,32,1,H/16,W/16]</td><td>仅带参考图时构造空间条件。编码后采样，压掉时间维并投影到主干</td></tr>
+<tr><td>VAEDecoder</td><td>VAELatent [1,32,1,64,64] → DecodedRGB [1,3,1,1024,1024]</td><td>末步更新后按输出类型调用。分片解码时，各卡解码空间切片并汇聚拼接，最后压掉时间维</td></tr></table></div>
 <p>编码器的通道序列为 128、256、512、1024、1024。中间层由残差块、注意力、残差块组成。最终卷积给出 64 通道分布参数，对应 32 通道均值和 32 通道对数方差。生成时解码器从去噪后的 latent 开始，经过中间层、上采样和输出卷积。单图时间轴长度为 1。</p>
 
 <a name="variants"></a>
@@ -326,17 +346,9 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 <a name="hy-guidance"></a>
 
-**图 10　StandardCFG · 双路预测合并**
+<h3>3.1　标准 CFG 与蒸馏引导</h3>
 
-仅展开标准 CFG 的输出组合。Instruct-Distil 的引导在 DistilledForward 内完成。
-
-上层　[HunyuanImage 3.0 · 版本选择和最终解码 / StandardCFG](#hy-series)
-
-[![图 10　StandardCFG · 双路预测合并](../assets/graphs/hy-guidance.svg)](../assets/graphs/hy-guidance.svg)
-
-条件预测 c 和无条件预测 u 的形状一致。每个样本用标量 g 计算 u + g(c − u)。
-
-[Mermaid 源码](../assets/graphs/hy-guidance.mmd)
+<p>标准 CFG 在预测端计算 u + g(c − u)。条件预测 c、无条件预测 u 和输出均为 [B,32,64,64]。蒸馏版将 g 与目标时间 r 嵌入动态输入，每步只计算一路预测。</p>
 
 <p>在当前 Omni 请求布局中，Base 和 Instruct 的生成段只有一个时间标记。标准 CFG 在引导强度大于 1 时构造条件和无条件两路，分别预测后再组合。引导强度不超过 1 时只走单路。Instruct 的视觉与指令条件改变前缀，图像网格大小不随提示长度改变。</p>
 
@@ -351,7 +363,11 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 <tr><td>Instruct-Distil MXFP8</td><td>21 / 9425</td><td>88,718,895,230</td><td>含量化 scale 的本地文件头</td></tr></table></div>
 <p>Base 和 Instruct 的文件大小相同，无法据此判断权重数值相同。两者均为 32 层、32 个 Q 头与 8 个 KV 头。Instruct 按配置推导 QKV [6144,4096]、每个专家 gate_and_up [6144,4096] 和 down [4096,3072]。其索引中存在对应键，未逐张量读取远端数据头，因此查询器只列实际扫描的检查点。</p>
 
-<h3>3.1　权重查询与蒸馏版逐层明细</h3>
+
+
+<a name="weights"></a>
+
+<h3>3.2　权重查询与蒸馏版逐层明细</h3>
 
 
 <p>对照原始权重与实际生成的 MXFP8 权重。总大小包含全部分片的头部、视觉编码、VAE 和其他模块，覆盖的范围大于纯 DiT。原始文件含 83,044,867,427 个存储元素。量化后的 scale 有单独的存储开销。</p>
@@ -395,6 +411,8 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 ## 4. 推理优化
 
+<a name="cost"></a>
+
 <h3>4.1　蒸馏版计算量与算术强度</h3>
 
 
@@ -410,6 +428,10 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 <p>对 M×K 乘 K×N，假设每个 BF16 元素只读写一次，算术强度为 2MKN / [2(MK + KN + MN)] FLOP/B。路由不均会改变单专家的 M。该估算无法直接预测四卡墙钟时延。</p>
 
 
+
+
+<a name="parallel"></a>
+
 <h3>4.2　四卡并行和解码</h3>
 
 
@@ -423,7 +445,7 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 <a name="hy-sp"></a>
 
-**图 11　纯 SP4 · 首步保留前缀，动态段单独切分**
+**图 07　纯 SP4 · 首步保留前缀，动态段单独切分**
 
 从全局 LayerIn 分离前缀与动态段。DecoderLayer 两侧标注本卡 LayerIn 和 LayerOut，汇聚裁剪后的全局 LayerOut 返回 Select。
 
@@ -431,7 +453,7 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 下层与关联图　[DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
-[![图 11　纯 SP4 · 首步保留前缀，动态段单独切分](../assets/graphs/hy-sp.svg)](../assets/graphs/hy-sp.svg)
+[![图 07　纯 SP4 · 首步保留前缀，动态段单独切分](../assets/graphs/hy-sp.svg)](../assets/graphs/hy-sp.svg)
 
 此图的 P 仅指本次参与计算的前缀行数，后续步 P = 0。图中分片后展示单卡范围，汇聚后恢复为全局范围。
 
@@ -451,6 +473,10 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 <p><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L2114-L2186">序列分片计划</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L2582-L2620">补齐与长度计算</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L462-L482">投影与时间条件</a></p>
 
 
+
+
+<a name="opts"></a>
+
 <h3>4.3　低精度、融合和分页缓存</h3>
 
 
@@ -461,6 +487,10 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 <tr><td>分页 KV</td><td>调度器按页管理 KV，每卡池 1 GiB</td><td>BF16 TP4，关闭跨请求前缀复用，DiT 1203.33 → 1177.18 ms</td></tr>
 <tr><td>少步蒸馏</td><td>guidance 与 r 参与每一步</td><td>8 步权重，未做与非蒸馏版的同条件对照</td></tr>
 <tr><td>跨步缓存</td><td>仅在第 5、7 步复用剩余层</td><td>独立五场景对照，保留 8 次调度更新</td></tr></table></div>
+
+
+<a name="cache"></a>
+
 <h3>4.4　Cache-DiT · 8 次更新与 6 次完整前向</h3>
 
 
@@ -468,7 +498,7 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 <a name="hy-cache"></a>
 
-**图 12　跨步残差 · 完整步和复用步**
+**图 08　跨步残差 · 完整步和复用步**
 
 以没有新增前缀的后续步为例。完整步首层的 LayerOut 成为后 31 层的 LayerIn。复用步将首层输出与已缓存残差相加得到最终 LayerOut。
 
@@ -476,7 +506,7 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 下层与关联图　[完整步首层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [复用步首层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block) · [完整步后 31 层 / DecoderLayer · 展开 → DecoderLayer · 单层](#hy-block)
 
-[![图 12　跨步残差 · 完整步和复用步](../assets/graphs/hy-cache.svg)](../assets/graphs/hy-cache.svg)
+[![图 08　跨步残差 · 完整步和复用步](../assets/graphs/hy-cache.svg)](../assets/graphs/hy-cache.svg)
 
 以蒸馏版后续步为例，显示汇聚后的全局等价形状。残差在隐藏状态空间相加，输出头才恢复 32 通道。
 
@@ -498,6 +528,10 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 <p>以下仅为 Ascend 950DT 四卡、1024 × 1024 文生图历史实测，不含 AR 改写或条件图编码。Base 和 Instruct 未做同条件测速。</p>
 
+
+
+<a name="perf"></a>
+
 <h3>5.1　优化梯度 · 端到端节省 647.18 ms</h3>
 
 
@@ -517,6 +551,10 @@ H、W 为参考图尺寸，h、w 为 VAE 网格，Rv 为语义行数。VAEEncode
 
 
 <div>VAE 切片与 AllGather Mesh 同时启用。固定 HCCL_ALGO=allgather:mesh 后，单独启用切片使 E2E 从 1461.24 降至 1251.13 ms，降幅 14.38%。该通信配置用于避开测试环境中默认 AllGather 路径的超时。</div>
+
+
+<a name="cases"></a>
+
 <h3>5.2　五场景缓存对照</h3>
 
 

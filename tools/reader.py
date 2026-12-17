@@ -35,7 +35,12 @@ for report in sorted((root / "reports").glob("*.html")):
     desc = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
     index.extend([f"## [{title} →]({report.stem}.md)", desc])
     sections = re.findall(r'<section id="([^"]+)"><h2>(.*?)</h2>(.*?)</section>', html, re.S)
-    toc = "\n".join(f"- [{heading}](#{key})" for key, heading, _ in sections)
+    entries = []
+    for key, heading, body in sections:
+        entries.append(f"- [{heading}](#{key})")
+        for anchor, title in re.findall(r'<h3 id="([^"]+)">(.*?)</h3>', body):
+            entries.append(f"  - [{title}](#{anchor})")
+    toc = "\n".join(entries)
     out = [f"[← 全部报告](README.md)\n\n# {title}", desc, "## 目录", toc]
     for key, heading, body in sections:
         body = re.sub(r'<figure data-graph="([^"]+)" id="\1">\s*<figcaption><b>(.*?)</b>.*?<p class="legend">(.*?)</p>\s*</figure>',
@@ -44,12 +49,13 @@ for report in sorted((root / "reports").glob("*.html")):
                       '<p>第 1 至 8 步依次执行 32、32、32、32、1、32、1、32 层。第 5 步读第 4 步残差，第 7 步读第 6 步残差。</p>',
                       body, flags=re.S)
         body = re.sub(r'<div class="panel"><div class="line">.*?</p></div>',
-                      '<p>Chunk 1、2、8 的视频 K/V 长度分别为 2337 + T、4090 + T、12855 + T。'
-                      'Chunk 8 为推演值。首个 Chunk 另含 Portrait Prefill 与 Clean KV Update。</p>', body, flags=re.S)
+                      '<p>首 Chunk 的视频 K/V 长度为 2337 + T。后续 Chunk 从 4090 + T 增至 12855 + T。'
+                      '首 Chunk 额外执行 PortraitPrefill 和 CleanForward。</p>', body, flags=re.S)
         if 'class="mask"' in body:
             matrix = "\n".join(" ".join("🟩" if i >= 3 and j >= 3 else "🟦" if j <= i else "⬜"
                                          for j in range(6)) for i in range(6))
             body = re.sub(r'<div class="mask">.*?</div>', '\n\n<pre>'+matrix+'</pre>\n\n', body, flags=re.S)
+        body = re.sub(r'<h3 id="([^"]+)">', r'\n\n<a name="\1"></a>\n\n<h3>', body)
         body = re.sub(r' (class|style|id)="[^"]*"', '', body)
         body = re.sub(r'</(p|h3|details)>', r'</\1>\n\n', body)
         assert '<button' not in body and '<figure' not in body and '<script' not in body

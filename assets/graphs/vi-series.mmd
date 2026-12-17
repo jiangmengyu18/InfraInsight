@@ -4,15 +4,15 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph Avatar
     I["PortraitRGB"] -->|"PortraitRGB: [1,3,1,H0,W0]"| A["AvatarPro"]
-    W["Waveform"] -->|"Waveform: [1,2,48000]"| A
+    W["Waveform"] -->|"Waveform: [1,2,S]"| A
     T["PromptIDs"] -->|"PromptIDs: [1,L]"| A
-    A -->|"AvatarRGB: [1,3,25,768,768]"| O["AvatarRGB"]
+    A -->|"AvatarRGB: [fa,768,768,3]"| O["AvatarRGB"]
     end
     subgraph Editing
     S["SourceRGB"] -->|"SourceRGB: [1,3,N,Hs,Ws]"| E["EditingPro"]
     R["ReferenceRGB"] -->|"ReferenceRGB: [1,3,1,Hr,Wr]"| E
     P["PromptIDs"] -->|"PromptIDs: [1,L]"| E
-    E -->|"EditedRGB: [1,3,N,32h,32w]"| Y["EditedRGB"]
+    E -->|"EditedRGB: [fe,32h,32w,3]"| Y["EditedRGB"]
     end
     subgraph Mini
     X["MiniFFNIn"] -->|"MiniFFNIn: [N,4096]"| M["DenseFFN"]

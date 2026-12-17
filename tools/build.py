@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import diagrams
+from contents import contents
 
 class Meta(HTMLParser):
     def __init__(self):
@@ -72,6 +73,7 @@ for p in sorted((root / "reports").glob("*.html")):
         assert (p.parent / asset).is_file(), asset
     graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)" id="\1">', html)
     assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
+    assert contents(html) in html, "Run python tools/contents.py"
     diagrams.validate(graphs)
     assert html.index("assets/diagram-index.js") < html.index("assets/report.js")
     roles = {key.split("-", 1)[-1] for key in graphs}

@@ -9,7 +9,7 @@ flowchart TD
     M -->|"RefinedLatent: [1,48,n,2h,2w]"| L["LightVAE"]
     L -->|"ChunkRGB: [1,3,f,32h,32w]"| OUT["ChunkRGB"]
     end
-    subgraph Next["非末段回写"]
+    subgraph Next["非末 Chunk 回写"]
     L -.->|"ChunkRGB: [1,3,f,32h,32w]"| X["SelectLastFrame"]
     X -.->|"LastRGB: [1,3,1,32h,32w]"| V["WanEncoder"]
     V -.->|"AnchorLatent: [1,48,1,2h,2w] (i+1)"| M

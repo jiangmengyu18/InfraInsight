@@ -1,7 +1,7 @@
 const diagramIndex = {
   "vi-series": {
     "title": "Vidu S3 · 任务入口与主干选择",
-    "note": "Avatar 用肖像与语音驱动生成，Editing 用源视频、参考图和静态编辑指令。选择任务进入离线流程，Mini 栏单独展开稠密 FFN。",
+    "note": "流式推理按 Chunk 返回 RGB 帧。Avatar 的首 Chunk 保留肖像，Editing 的首 Chunk 生成第一帧。后续 Chunk 复用各自的历史状态。",
     "links": [
       {
         "id": "A",
@@ -9,9 +9,9 @@ const diagramIndex = {
         "to": "vi-overview",
         "kind": "展开",
         "box": [
-          82.88806,
+          81.33247,
           45.48736,
-          4.23455,
+          4.024,
           14.80144
         ]
       },
@@ -21,9 +21,9 @@ const diagramIndex = {
         "to": "vi-editing",
         "kind": "展开",
         "box": [
-          49.55445,
+          47.0905,
           45.48736,
-          4.30405,
+          4.09004,
           14.80144
         ]
       },
@@ -33,86 +33,28 @@ const diagramIndex = {
         "to": "vi-mini",
         "kind": "展开",
         "box": [
-          13.54012,
+          12.86688,
           45.48736,
-          4.4254,
+          4.20536,
           14.80144
         ]
       }
     ]
   },
   "vi-overview": {
-    "title": "Avatar Pro · 1 秒音频，1 次肖像预填充与 2 个主体 Chunk",
-    "note": "同一张肖像分别编码为低分辨率首帧和高分辨率锚帧。主干先生成两段，全部暂存 CPU 后，逐段调用 RefineWindow。",
+    "title": "Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理",
+    "note": "首 Chunk 执行肖像预填充、三步去噪与 CleanForward。后续 Chunk 仅执行三步去噪。每个 Chunk 完成精修和解码后立即返回当前帧。",
     "links": [
-      {
-        "id": "V",
-        "op": "WanEncoder",
-        "to": "vi-encoder",
-        "kind": "展开",
-        "scope": "低分辨率肖像",
-        "ports": [
-          "LowRGB",
-          "PortraitLatent"
-        ],
-        "box": [
-          81.45145,
-          19.07179,
-          7.38482,
-          2.97317
-        ]
-      },
-      {
-        "id": "HV",
-        "op": "WanEncoder",
-        "to": "vi-encoder",
-        "kind": "展开",
-        "scope": "高分辨率肖像",
-        "ports": [
-          "HighRGB",
-          "AnchorLatent"
-        ],
-        "box": [
-          5.00648,
-          19.07179,
-          7.38482,
-          2.97317
-        ]
-      },
-      {
-        "id": "C",
-        "op": "Conditioning",
-        "to": "vi-condition",
-        "kind": "展开",
-        "box": [
-          38.71498,
-          19.07179,
-          7.14927,
-          2.97317
-        ]
-      },
-      {
-        "id": "E",
-        "op": "TextEncoder",
-        "to": "vi-text",
-        "kind": "展开",
-        "box": [
-          56.82207,
-          19.07179,
-          7.1782,
-          2.97317
-        ]
-      },
       {
         "id": "P",
         "op": "PortraitPrefill",
         "to": "vi-prefill",
         "kind": "展开",
         "box": [
-          56.92936,
-          31.51559,
-          7.2809,
-          2.97317
+          56.99429,
+          29.5767,
+          7.3461,
+          2.79025
         ]
       },
       {
@@ -121,10 +63,22 @@ const diagramIndex = {
         "to": "vi-decode",
         "kind": "展开",
         "box": [
-          48.30127,
-          40.62364,
-          7.84533,
-          2.97317
+          47.46925,
+          38.12441,
+          7.91559,
+          2.79025
+        ]
+      },
+      {
+        "id": "CL",
+        "op": "CleanForward",
+        "to": "vi-clean",
+        "kind": "展开",
+        "box": [
+          42.70925,
+          46.67211,
+          7.82019,
+          2.79025
         ]
       },
       {
@@ -133,10 +87,10 @@ const diagramIndex = {
         "to": "vi-finish",
         "kind": "展开",
         "box": [
-          11.91246,
-          77.83901,
-          7.90809,
-          2.97317
+          11.57425,
+          65.70029,
+          7.97891,
+          2.79025
         ]
       }
     ]
@@ -148,7 +102,7 @@ const diagramIndex = {
   },
   "vi-decode": {
     "title": "DecodeChunk · 单次速度预测与 Euler 更新",
-    "note": "每个主体 Chunk 复用同一份 ChunkAudioFeatures，执行三次速度预测。中间结果作为下一步 NoisyLatent，第三次更新得到 BodyLatent。首个 Chunk 还在 t = 0 写回干净历史。",
+    "note": "每个 Chunk 固定使用当前音频特征，依次在 t = 1、0.953125、0.75 预测速度。首 Chunk 另在 t = 0 重算固定前缀，后续 Chunk 在第三次预测时直接提交。",
     "links": [
       {
         "id": "B",
@@ -176,27 +130,8 @@ const diagramIndex = {
       }
     ]
   },
-  "vi-condition": {
-    "title": "Conditioning · Avatar 音频切片",
-    "note": "PrefillAudioFeatures 供肖像预填充，ChunkAudioFeatures 供主体去噪。RefinerDAC 只包含本段 DAC。",
-    "links": []
-  },
-  "vi-encoder": {
-    "title": "WanEncoder · 肖像、源视频、参考图与末帧",
-    "note": "每次调用只选择一对输入输出。单帧走图像编码，源视频走因果视频编码。五个调用位置复用同一编码器。",
-    "links": []
-  },
-  "vi-codec": {
-    "title": "LightVAE · 逐段视频解码",
-    "note": "两种任务均在精修后调用解码器。卷积缓存跨段传递，解码帧数由任务和段序号决定。",
-    "links": [],
-    "context": {
-      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
-    }
-  },
   "vi-block": {
-    "title": "MoEBlock.avatar · 主体 Chunk 的单层残差",
+    "title": "MoEBlock.avatar · Chunk 的单层残差",
     "note": "29 层沿用相同接口。每层接收 VideoTokens 与 AudioTokens，将 VideoStates 与 AudioStates 交给下一层。末层仅 VideoStates 送到 FinalLayer。",
     "links": [
       {
@@ -311,7 +246,7 @@ const diagramIndex = {
   },
   "vi-refine": {
     "title": "Refiner · 单步精修与前缀处理",
-    "note": "两种任务共享计算结构，各自加载独立权重。只有 Avatar 拼接 DAC 尾部。Editing 首段没有前缀，后续段复用上一段末帧。",
+    "note": "两种任务共享计算结构，各自加载独立权重。只有 Avatar 拼接 DAC 尾部。Editing 首 Chunk 没有前缀，后续 Chunk 复用上一 Chunk 末帧。",
     "links": [
       {
         "id": "D",
@@ -327,8 +262,8 @@ const diagramIndex = {
       }
     ],
     "context": {
-      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
     }
   },
   "vi-refblock": {
@@ -349,8 +284,8 @@ const diagramIndex = {
       }
     ],
     "context": {
-      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
     }
   },
   "vi-joint": {
@@ -358,8 +293,8 @@ const diagramIndex = {
     "note": "Avatar 在序列维合并音视频。Editing 跳过音频投影、拼接和拆分，只对视频进行注意力计算。",
     "links": [],
     "context": {
-      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
     }
   },
   "vi-mini": {
@@ -368,55 +303,9 @@ const diagramIndex = {
     "links": []
   },
   "vi-editing": {
-    "title": "Editing Pro · 源视频驱动的离线流程",
-    "note": "每个源 latent 帧驱动一个 Chunk。只在首次前向构造参考与文本 KV。全部主干输出暂存 CPU 后进入公共精修与解码循环。",
+    "title": "Editing Pro · 首 Chunk 与后续 Chunk 的流式推理",
+    "note": "首 Chunk 预计算参考图和文本 KV。每个 Chunk 选择对应源帧，执行两步预测和一次精修，解码后仅返回有效帧。",
     "links": [
-      {
-        "id": "V",
-        "op": "WanEncoder",
-        "to": "vi-encoder",
-        "kind": "展开",
-        "scope": "源视频",
-        "ports": [
-          "PaddedRGB",
-          "SourceLatent"
-        ],
-        "box": [
-          6.92145,
-          26.99721,
-          17.59713,
-          2.72498
-        ]
-      },
-      {
-        "id": "RV",
-        "op": "WanEncoder",
-        "to": "vi-encoder",
-        "kind": "展开",
-        "scope": "参考图",
-        "ports": [
-          "RefRGB",
-          "ReferenceLatent"
-        ],
-        "box": [
-          30.33881,
-          26.99721,
-          17.59713,
-          2.72498
-        ]
-      },
-      {
-        "id": "E",
-        "op": "TextEncoder",
-        "to": "vi-text",
-        "kind": "展开",
-        "box": [
-          53.863,
-          26.99721,
-          17.10479,
-          2.72498
-        ]
-      },
       {
         "id": "RC",
         "op": "prefill_editing",
@@ -424,9 +313,9 @@ const diagramIndex = {
         "kind": "展开",
         "box": [
           40.76444,
-          38.40223,
+          38.85676,
           17.69813,
-          2.72498
+          2.75723
         ]
       },
       {
@@ -436,9 +325,9 @@ const diagramIndex = {
         "kind": "展开",
         "box": [
           44.24386,
-          46.74997,
+          47.30329,
           15.26652,
-          2.72498
+          2.75723
         ]
       },
       {
@@ -448,9 +337,9 @@ const diagramIndex = {
         "kind": "展开",
         "box": [
           42.45511,
-          72.51097,
+          66.10625,
           18.84401,
-          2.72498
+          2.75723
         ]
       }
     ]
@@ -461,13 +350,13 @@ const diagramIndex = {
     "links": []
   },
   "vi-history": {
-    "title": "VideoHistory · 固定前缀和滑动历史",
-    "note": "对应 DecodeChunk 读取的历史视频 KV。前缀包含肖像和首个干净主体，滚动区仅在提交后更新。",
+    "title": "VideoHistory · 后续 Chunk 的音视频 KV 淘汰",
+    "note": "首 Chunk 写入固定前缀。后续 Chunk 的第三次预测在 t = 0.75 提交当前音视频 KV，超过上限后同步淘汰最早的非固定 Chunk。",
     "links": []
   },
   "hy-series": {
     "title": "HunyuanImage 3.0 · 版本选择和最终解码",
-    "note": "Base 与 Instruct 可使用标准 CFG，Instruct-Distil 走单路预测。每轮只选择一条路径，最后一次更新后才进入 VAE。",
+    "note": "每步选择一种预测路径。标准 CFG 合并条件与无条件预测，蒸馏版执行单路预测。调度器更新 latent，只有末步完成后才解码图像。",
     "links": [
       {
         "id": "A",
@@ -475,10 +364,10 @@ const diagramIndex = {
         "to": "hy-bridge",
         "kind": "展开",
         "box": [
-          77.94578,
-          11.08351,
-          13.99312,
-          3.91745
+          74.07532,
+          12.20797,
+          12.36727,
+          3.60091
         ]
       },
       {
@@ -487,41 +376,17 @@ const diagramIndex = {
         "to": "hy-overview",
         "kind": "展开",
         "box": [
-          31.39871,
-          21.40264,
-          15.51581,
-          3.91745
-        ]
-      },
-      {
-        "id": "G",
-        "op": "StandardCFG",
-        "to": "hy-guidance",
-        "kind": "展开",
-        "box": [
-          59.18057,
-          31.72177,
-          13.98344,
-          3.91745
-        ]
-      },
-      {
-        "id": "V",
-        "op": "VAEDecoder",
-        "to": "hy-vae",
-        "kind": "展开",
-        "box": [
-          32.43854,
-          72.99828,
-          13.43617,
-          3.91745
+          74.80184,
+          21.69331,
+          13.71304,
+          3.60091
         ]
       }
     ]
   },
   "hy-overview": {
     "title": "DistilledForward · 单次蒸馏预测",
-    "note": "从前缀与当前 latent 开始，把引导强度和下一时间步嵌入序列。预测值返回上层 EulerStep。",
+    "note": "首步按实际未缓存的前缀构造查询。后续步复用前缀 KV，重新计算图像和时间、引导条件。Cache-DiT 另行决定本步执行的层数。",
     "links": [
       {
         "id": "D",
@@ -667,52 +532,6 @@ const diagramIndex = {
   "hy-bridge": {
     "title": "PreparePrefix · 模板、可选 AR 与前缀重建",
     "note": "直接文生图从模板进入 BuildLayout。需要改写时先生成文本，重建布局后仅保留对齐的前缀缓存。",
-    "links": [
-      {
-        "id": "M",
-        "op": "ImageCondition",
-        "to": "hy-vision",
-        "kind": "展开",
-        "box": [
-          55.20041,
-          86.40222,
-          25.86579,
-          3.55101
-        ]
-      }
-    ]
-  },
-  "hy-vision": {
-    "title": "ImageCondition · 双路参考图条件",
-    "note": "带参考图时将语义和空间特征写入前缀占位。输出保持前缀长度。",
-    "links": [
-      {
-        "id": "E",
-        "op": "VAEEncode",
-        "to": "hy-encoder",
-        "kind": "展开",
-        "box": [
-          6.98045,
-          39.97111,
-          24.76571,
-          4.93619
-        ]
-      }
-    ]
-  },
-  "hy-encoder": {
-    "title": "VAEEncode · 参考图编码与采样",
-    "note": "在参考图空间分支中生成 latent，返回后移除时间维并通过 UNetDown。",
-    "links": []
-  },
-  "hy-vae": {
-    "title": "VAEDecoder · 分片解码与拼接",
-    "note": "最终 latent 完成缩放和升维后进入解码器，拼接输出返回上层移除时间维。",
-    "links": []
-  },
-  "hy-guidance": {
-    "title": "StandardCFG · 双路预测合并",
-    "note": "仅展开标准 CFG 的输出组合。Instruct-Distil 的引导在 DistilledForward 内完成。",
     "links": []
   },
   "vi-editstep": {
@@ -721,8 +540,8 @@ const diagramIndex = {
     "links": []
   },
   "vi-finish": {
-    "title": "RefineWindow · 两种任务共用的逐段精修与锚帧更新",
-    "note": "每个 Chunk 精修一次，立刻解码。非末段选取最后一帧并重新编码，交给下一段。Editing 首段跳过两个锚帧入口，全程跳过音频。",
+    "title": "RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新",
+    "note": "每个 Chunk 精修一次，立刻解码。非末 Chunk 选取最后一帧并重新编码，交给下一 Chunk。Editing 首 Chunk 跳过两个锚帧入口，全程跳过音频。",
     "links": [
       {
         "id": "M",
@@ -735,45 +554,16 @@ const diagramIndex = {
           10.58471,
           6.30963
         ]
-      },
-      {
-        "id": "L",
-        "op": "LightVAE",
-        "to": "vi-codec",
-        "kind": "展开",
-        "box": [
-          50.77125,
-          45.89104,
-          12.0208,
-          6.30963
-        ]
-      },
-      {
-        "id": "V",
-        "op": "WanEncoder",
-        "to": "vi-encoder",
-        "kind": "展开",
-        "scope": "非末段末帧",
-        "ports": [
-          "LastRGB",
-          "AnchorLatent"
-        ],
-        "box": [
-          9.93306,
-          88.91967,
-          14.94744,
-          6.30963
-        ]
       }
     ],
     "context": {
-      "vi-overview": "Avatar · 首段以高分辨率肖像为锚，后续使用上段末帧。每段新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首段无锚帧，后续使用上段末帧。每段新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
     }
   },
-  "vi-text": {
-    "title": "TextEncoder · 两种任务共用的文本编码",
-    "note": "Avatar 的文本特征送入 PortraitPrefill，Editing 的单条静态指令送入 prefill_editing。",
+  "vi-clean": {
+    "title": "CleanForward · 首 Chunk 在 t = 0 重算并提交 KV",
+    "note": "第三次 Euler 更新得到 BodyLatent 后，以相同音频和条件再运行一次 29 层主干。只提交各层 KV，速度输出丢弃，BodyLatent 原样进入精修路径。",
     "links": []
   }
 };

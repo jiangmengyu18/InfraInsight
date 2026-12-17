@@ -3,14 +3,14 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph InputStage
-    A["PrefixStates"] -->|"PrefixStates: [1,Pq,4096]"| J["Concat"]
+    A["PrefixStates"] -.->|"PrefixStates: [1,Pq,4096] (Pq>0)"| J["Concat"]
     Z["NoisyLatent"] -->|"NoisyLatent: [1,32,64,64]"| U["UNetDown"]
     U -->|"x_img: [B,N,D] (1,4096,4096)"| J
-    T["Time"] -.->|"Time: [1]"| TE["TimestepEmbedder"]
+    T["Time"] -.->|"Time: [1] (t)"| TE["TimestepEmbedder"]
     TE -.->|"t_emb: [1,1,4096]"| J
     G["GuidanceScale"] -.->|"GuidanceScale: [1]"| GE["GuidanceEmbedder"]
     GE -.->|"g_emb: [1,1,4096]"| J
-    R["NextTime"] -.->|"NextTime: [1]"| RE["TimestepEmbedder"]
+    R["NextTime"] -.->|"NextTime: [1] (r)"| RE["TimestepEmbedder"]
     RE -.->|"r_emb: [1,1,4096]"| J
     end
     subgraph DenoisingStage
@@ -21,3 +21,4 @@ flowchart TD
     end
     class D core
     class U,O key
+    linkStyle 0 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4

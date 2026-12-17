@@ -2,18 +2,26 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    subgraph SinkKV
-    A["PortraitKV"] -->|"PortraitKV: [2,576,8,128]"| J["Concat"]
-    Z["BodyLatent"] -->|"BodyLatent: [1,48,3,24,24]"| C["CleanForward"]
-    C -->|"kv1: [2,1728,8,128]"| J
-    J -->|"sink: [2,2304,8,128]"| H["Concat"]
-    end
-    subgraph RollingKV
-    R["RollingKV"] -.->|"RollingKV: [2,Kr,8,128]"| H
-    H -->|"VideoHistory: [2,Kh,8,128]"| Y["VideoHistory"]
+    subgraph Video
+    V["SinkVideoKV"] -->|"SinkVideoKV: [2,2304,8,128]"| C["Concat"]
+    R["RollingKV"] -->|"RollingKV: [2,Kr,8,128]"| C
+    C -->|"VideoHistory: [2,Kh,8,128]"| Y["VideoHistory"]
     R -->|"RollingKV: [2,Kr,8,128]"| T["Concat"]
-    V["CommittedKV"] -.->|"CommittedKV: [2,1728,8,128]"| T
+    N["CommittedKV"] -.->|"CommittedKV: [2,1728,8,128] (t=0.75)"| T
     T -->|"pending: [2,Kr+1728,8,128]"| E["Slice"]
-    E -->|"NextHistory: [2,KrNext,8,128]"| O["NextHistory"]
+    E -.->|"NextHistory: [2,KrNext,8,128]"| O["NextHistory"]
     end
-    class J,E key
+    subgraph Audio
+    H["SinkAudioKV"] -->|"SinkAudioKV: [2,33,8,128]"| AC["Concat"]
+    AR["AudioRollingKV"] -->|"AudioRollingKV: [2,Ka,8,128]"| AC
+    AC -->|"AudioHistory: [2,Ka0,8,128]"| AY["AudioHistory"]
+    AR -->|"AudioRollingKV: [2,Ka,8,128]"| AT["Concat"]
+    AN["CommittedAudioKV"] -.->|"CommittedAudioKV: [2,25,8,128] (t=0.75)"| AT
+    AT -->|"pending: [2,Ka+25,8,128]"| AE["Slice"]
+    AE -.->|"NextAudioHistory: [2,KaNext,8,128]"| AO["NextAudioHistory"]
+    end
+    class C,AC,E,AE key
+    linkStyle 4 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 6 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 11 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 13 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

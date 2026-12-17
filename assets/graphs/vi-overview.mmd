@@ -7,10 +7,10 @@ flowchart TD
     R -->|"LowRGB: [1,3,1,384,384]"| V["WanEncoder"]
     I -->|"PortraitRGB: [1,3,1,H0,W0]"| HR["Resize"]
     HR -->|"HighRGB: [1,3,1,768,768]"| HV["WanEncoder"]
-    A["Waveform"] -->|"Waveform: [1,2,48000]"| C["Conditioning"]
+    A["Waveform"] -->|"Waveform: [1,2,S]"| C["Conditioning"]
     T["PromptIDs"] -->|"PromptIDs: [1,L]"| E["TextEncoder"]
     end
-    subgraph Backbone["①主干×2"]
+    subgraph Backbone["denoise_step"]
     V -.->|"PortraitLatent: [1,48,1,24,24] (t=0)"| P["PortraitPrefill"]
     C -.->|"PrefillAudioFeatures: [1,832,8]"| P
     E -.->|"TextFeatures: [T,3584]"| P
@@ -20,22 +20,23 @@ flowchart TD
     C -->|"ChunkAudioFeatures: [1,832,25]"| D
     Z["NoisyLatent"] -->|"NoisyLatent: [1,48,3,24,24] (1→0.953125→0.75→0)"| D
     D -.->|"BodyLatent: [1,48,3,24,24] (t=0)"| CL["CleanForward"]
-    CL -.->|"VideoHistory: [2,2304,8,128] (Chunk 2)"| D
-    CL -.->|"AudioHistory: [2,33,8,128] (Chunk 2)"| D
+    CL -.->|"VideoHistory: [2,2304,8,128] (sink)"| D
+    CL -.->|"AudioHistory: [2,33,8,128] (sink)"| D
     D -.->|"BodyLatent: [1,48,3,24,24]"| Q["Concat"]
     V -.->|"PortraitLatent: [1,48,1,24,24]"| Q
-    Q -.->|"LowLatent: [1,48,4,24,24]"| CPU["CopyToCPU"]
-    D -.->|"BodyLatent: [1,48,3,24,24]"| CPU
+    Q -.->|"LowLatent: [1,48,4,24,24]"| W["pending_window"]
+    D -.->|"BodyLatent: [1,48,3,24,24]"| W
     end
-    subgraph Finish["②逐段精修解码"]
-    CPU -->|"LowLatent: [1,48,n,24,24]"| G["CopyToNPU"]
-    G -->|"LowLatent: [1,48,n,24,24] (0.5→0)"| M["RefineWindow"]
+    subgraph Finish["post_decode"]
+    W -->|"LowLatent: [1,48,n,24,24] (0.5→0)"| M["RefineWindow"]
     HV -.->|"AnchorLatent: [1,48,1,48,48]"| M
     C -->|"RefinerDAC: [1,64,25]"| M
-    M -->|"ChunkRGB: [1,3,f,768,768]"| Y["Concat"]
-    Y -->|"AvatarRGB: [1,3,25,768,768]"| OUT["AvatarRGB"]
+    M -->|"ChunkRGB: [1,3,f,768,768]"| K["Slice"]
+    K -->|"frames: [3,fa,768,768]"| Y["Permute"]
+    Y -->|"rgb: [fa,768,768,3]"| B["RGB24"]
+    B -->|"AvatarRGB: [fa,768,768,3]"| OUT["AvatarRGB"]
     end
-    class P,D,M core
+    class P,D,M,CL core
     class V,HV,E,C key
     linkStyle 6 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
     linkStyle 7 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
@@ -50,4 +51,4 @@ flowchart TD
     linkStyle 18 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
     linkStyle 19 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
     linkStyle 20 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
-    linkStyle 23 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 22 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4

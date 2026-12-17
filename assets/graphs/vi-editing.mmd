@@ -10,7 +10,7 @@ flowchart TD
     RR -->|"RefRGB: [1,3,1,16hr,16wr]"| RV["WanEncoder"]
     T["PromptIDs"] -->|"PromptIDs: [1,L]"| E["TextEncoder"]
     end
-    subgraph Backbone["①主干×F"]
+    subgraph Backbone["denoise_step"]
     RV -.->|"ReferenceLatent: [1,48,1,hr,wr]"| RC["prefill_editing"]
     E -.->|"TextFeatures: [T,3584]"| RC
     V -->|"SourceLatent: [1,48,F,h,w]"| X["Slice"]
@@ -18,15 +18,15 @@ flowchart TD
     RC -.->|"EditRefKV: [2,R,8,128]"| A
     RC -.->|"EditTextKV: [2,T,8,128]"| A
     Z["EditNoise"] -->|"EditNoise: [1,48,1,h,w] (1→0.75→0)"| A
-    A -->|"LowLatent: [1,48,1,h,w]"| CPU["CopyToCPU"]
+    A -->|"LowLatent: [1,48,1,h,w]"| W["pending_window"]
     end
-    subgraph Finish["②逐段精修解码"]
-    CPU -->|"LowLatent: [1,48,1,h,w]"| G["CopyToNPU"]
-    G -->|"LowLatent: [1,48,1,h,w] (0.5→0)"| M["RefineWindow"]
+    subgraph Finish["post_decode"]
+    W -->|"LowLatent: [1,48,1,h,w] (0.5→0)"| M["RefineWindow"]
     M -.->|"ChunkRGB: [1,3,1,32h,32w]"| K["Slice"]
     M -.->|"ChunkRGB: [1,3,4,32h,32w]"| K
-    K -->|"valid: [1,3,fv,32h,32w]"| Y["Concat"]
-    Y -->|"EditedRGB: [1,3,N,32h,32w]"| O["EditedRGB"]
+    K -->|"frames: [3,fe,32h,32w]"| Y["Permute"]
+    Y -->|"rgb: [fe,32h,32w,3]"| B["RGB24"]
+    B -->|"EditedRGB: [fe,32h,32w,3]"| O["EditedRGB"]
     end
     class RC,A,M core
     class V,RV,E key
@@ -34,5 +34,5 @@ flowchart TD
     linkStyle 7 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
     linkStyle 10 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
     linkStyle 11 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
-    linkStyle 16 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
-    linkStyle 17 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 15 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 16 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
