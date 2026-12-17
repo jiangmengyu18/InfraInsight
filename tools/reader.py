@@ -1,7 +1,7 @@
 """Generate GitHub-readable reports from the repository HTML format."""
 import re
 from pathlib import Path
-from diagrams import MAP
+from diagrams import MAP, detail_links
 from contents import HEADING, number_headings
 
 root = Path(__file__).resolve().parents[1]
@@ -22,8 +22,9 @@ def graph(match):
                for source, parent in MAP.items() for link in parent["links"] if link["to"] == key]
     targets = [f"[{site(link)} · {link['kind']} → {MAP[link['to']]['title']}](#{link['to']})"
                for link in info["links"]]
+    details = [f"[{site(link)} → {headings[link['to']]}](#{link['to']})" for link in detail_links(key)]
     context = info["note"]
-    for label, links in (("上层", sources), ("下层与关联图", targets)):
+    for label, links in (("上层", sources), ("下层与关联图", targets), ("正文与表格", details)):
         if links:
             context += f"\n\n{label}　" + " · ".join(dict.fromkeys(links))
     return (f'\n\n<a name="{key}"></a>\n\n**{caption}**\n\n{context}\n\n[![{caption}]({base}.svg)]({base}.svg)'
@@ -38,6 +39,20 @@ for report in sorted((root / "reports").glob("*.html")):
     assert number_headings(html) == html, "Run python tools/contents.py"
     html = HEADING.sub(lambda m: m.group().replace("<span>", "").replace("</span>", ""), html)
     sections = re.findall(r'<section id="([^"]+)"><h2>(.*?)</h2>(.*?)</section>', html, re.S)
+    headings = {key: label for _, key, label in HEADING.findall(html)}
+    captions = dict(re.findall(r'<figure data-graph="([^"]+)".*?<figcaption><b>(图 [0-9]+)', html, re.S))
+    backlinks = {}
+    for source in re.findall(r'<figure data-graph="([^"]+)"', html):
+        for link in detail_links(source):
+            backlinks.setdefault(link["to"], {}).setdefault(source, []).append(site(link))
+
+    def render_heading(match):
+        level, anchor, title = match.groups()
+        sources = [f"[{captions[key]} {' / '.join(ops)}](#{key})"
+                   for key, ops in backlinks.get(anchor, {}).items()]
+        back = "\n\n返回关联图　" + " · ".join(sources) if sources else ""
+        return f'\n\n<a name="{anchor}"></a>\n\n<h{level}>{title}</h{level}>{back}\n\n'
+
     entries = []
     for key, heading, body in sections:
         entries.append(f"- [{heading}](#{key})")
@@ -59,7 +74,7 @@ for report in sorted((root / "reports").glob("*.html")):
             matrix = "\n".join(" ".join("🟩" if i >= 3 and j >= 3 else "🟦" if j <= i else "⬜"
                                          for j in range(6)) for i in range(6))
             body = re.sub(r'<div class="mask">.*?</div>', '\n\n<pre>'+matrix+'</pre>\n\n', body, flags=re.S)
-        body = HEADING.sub(r'\n\n<a name="\2"></a>\n\n<h\1>\3</h\1>', body)
+        body = HEADING.sub(render_heading, body)
         body = re.sub(r' (class|style|id)="[^"]*"', '', body)
         body = re.sub(r'</(p|h[34]|details)>', r'</\1>\n\n', body)
         assert '<button' not in body and '<figure' not in body and '<script' not in body

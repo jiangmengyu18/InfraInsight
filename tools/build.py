@@ -74,6 +74,11 @@ for p in sorted((root / "reports").glob("*.html")):
     graphs = re.findall(r'<figure data-graph="([a-z0-9-]+)" id="\1">', html)
     assert graphs and len(set(graphs)) == len(graphs), (p, "missing or repeated diagrams")
     assert contents(html) in html, "Run python tools/contents.py"
+    headings = set(re.findall(r'<h[34] id="([^"]+)">', html))
+    for key in graphs:
+        graph_nodes = {link["id"] for link in diagrams.MAP[key]["links"]}
+        for link in diagrams.detail_links(key):
+            assert link["to"] in headings and link["id"] not in graph_nodes, (key, link)
     diagrams.validate(graphs)
     assert html.index("assets/diagram-index.js") < html.index("assets/report.js")
     roles = {key.split("-", 1)[-1] for key in graphs}
@@ -87,6 +92,11 @@ for p in sorted((root / "reports").glob("*.html")):
         base = root / "assets" / "graphs" / key
         code = base.with_suffix(".mmd").read_text(encoding="utf8")
         svg = base.with_suffix(".svg").read_text(encoding="utf8")
+        legend = html.split(f'<figure data-graph="{key}"', 1)[1].split('</figure>', 1)[0]
+        for color in ("#087951", "#1d55bf", "#b94b09"):
+            assert (f"stroke:{color}" in code) == (f"color:{color}" in legend), (key, color)
+        if "stroke:#087951" in code:
+            assert "绿色虚线表示状态传递" in legend and "</span><br>" in legend, key
         assert code.startswith("flowchart TD") and "-->" in code, key
         assert svg.startswith("<!-- " + hashlib.sha256(code.encode()).hexdigest() + " -->"), key
         tree = ElementTree.fromstring(svg)

@@ -69,11 +69,19 @@
       "LightVAE",
       "CopyToCPU",
       "CopyToNPU"
-    ]
+    ],
+    "details": {
+      "V": ["WanEncoder", "video-codecs", "低分辨率"],
+      "HV": ["WanEncoder", "video-codecs", "高分辨率"],
+      "C": ["Conditioning", "audio-encoding"],
+      "E": ["TextEncoder", "text-projection"],
+      "W": ["pending_window", "schedule"],
+      "B": ["RGB24", "frame-output"]
+    }
   },
   "vi-prefill": {
     "title": "PortraitPrefill · 肖像前向与每层缓存写入",
-    "note": "PortraitPrefill 读取 PortraitLatent、PrefillAudioFeatures 和 TextFeatures。在 t = 0 提交 VideoHistory、AudioHistory 和 CaptionCache，保留肖像作为首帧。",
+    "note": "t = 0 时，肖像的 576 个空间位置、起始 8 个音频位置和 T 个文本位置分别建立每层缓存。TP4 的 KV 轴序为 [2,位置数,8,128]，第一轴区分 K 和 V，末两轴是每卡头数与头维。肖像本身保留为首帧。",
     "links": [],
     "caller": "PortraitPrefill",
     "requires": [
@@ -86,7 +94,12 @@
     "excludes": [
       "EulerStep",
       "EditingConditions"
-    ]
+    ],
+    "details": {
+      "E": ["patch_embed", "backbone-weights"],
+      "U": ["a_embed", "audio-encoding"],
+      "L": ["c_embed", "text-projection"]
+    }
   },
   "vi-decode": {
     "title": "DecodeChunk · 单次速度预测与 Euler 更新",
@@ -120,11 +133,16 @@
     "excludes": [
       "PortraitPrefill",
       "LightVAE"
-    ]
+    ],
+    "details": {
+      "X": ["patch_embed", "backbone-weights"],
+      "AE": ["a_embed", "audio-encoding"],
+      "O": ["FinalLayer", "tensor-layout"]
+    }
   },
   "vi-block": {
     "title": "MoEBlock.avatar · Chunk 的单层残差",
-    "note": "29 层沿用相同接口。每层接收 VideoTokens 与 AudioTokens，将 VideoStates 与 AudioStates 交给下一层。末层仅 VideoStates 送到 FinalLayer。",
+    "note": "29 层逐层更新视频和音频表示。TP4 每卡的 VideoTokens → VideoStates 保持 [432,4096]，AudioTokens → AudioStates 保持 [Na,4096]。行数对应本卡位置数，末层仅视频表示送入 FinalLayer。",
     "links": [
       {
         "id": "A",
@@ -152,11 +170,14 @@
       "VideoAttention",
       "a_qkv",
       "x_qkv"
-    ]
+    ],
+    "details": {
+      "D": ["DenseMLP", "layer-spec"]
+    }
   },
   "vi-attn": {
     "title": "MoEAttention.avatar · 视频与音频 Query",
-    "note": "VideoAttnIn 和 AudioAttnIn 已分别调制。先计算视频 Query，再计算音频 Query。VideoAttnOut 和 AudioAttnOut 返回各自的残差支路。",
+    "note": "调制后的视频 [432,4096] 和音频 [Na,4096] 分别生成 Query。可见的 K/V 数量决定上下文长度，返回的 VideoAttnOut 和 AudioAttnOut 仍与各自输入同形，供残差相加。",
     "links": [
       {
         "id": "QR",
@@ -215,11 +236,15 @@
       "AudioAttention",
       "VideoAttention",
       "a_mlp"
-    ]
+    ],
+    "details": {
+      "QKV": ["x_qkv", "backbone-weights"],
+      "AL": ["a_qkv", "projections"]
+    }
   },
   "vi-rope": {
     "title": "apply_rotary · 视频三轴与音频时间轴",
-    "note": "各箭头分别代表一次调用。VideoQ 与 VideoK 独立执行同一流程，AudioQ 与 AudioK 同理。视频身份向量在调用方相加。",
+    "note": "每卡旋转视频 Q/K [1728,8,128] 和音频 Q/K [25,8,128]。首轴是位置，旋转后位置数、头数和头维保持不变。视频身份向量在调用方相加。",
     "links": [],
     "caller": "apply_rotary"
   },
@@ -227,7 +252,11 @@
     "title": "MoE · 路由与专家",
     "note": "仅在 MoEBlock.avatar 第 1–28 层的第二条残差路径执行。每卡输入和输出均为 [432,4096]，第 0 层绕过该分支。",
     "links": [],
-    "caller": "MoE"
+    "caller": "MoE",
+    "details": {
+      "K": ["TopK", "layer-spec"],
+      "E": ["GroupedLinear", "backbone-weights"]
+    }
   },
   "vi-refine": {
     "title": "Refiner · 单步精修与前缀处理",
@@ -253,11 +282,14 @@
     "context": {
       "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
       "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+    },
+    "details": {
+      "DA": ["a_embed", "audio-encoding"]
     }
   },
   "vi-refblock": {
     "title": "RefinerBlock · 共享视频分支与可选音频分支",
-    "note": "两种任务都执行视频残差和 FFN。只有 Avatar 计算 RefAudioTokens 支路，Editing 跳过音频计算。",
+    "note": "每层将视频 [1,Sl,4096] 和可选的音频 [1,Ad,4096] 更新为同形状的残差状态。Sl 是本卡视频位置数，Ad 是音频上下文长度。Editing 只更新视频。",
     "links": [
       {
         "id": "A",
@@ -276,11 +308,15 @@
     "context": {
       "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
       "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+    },
+    "details": {
+      "ML": ["GatedMLP", "layer-spec", "视频"],
+      "AML": ["GatedMLP", "layer-spec", "音频"]
     }
   },
   "vi-joint": {
     "title": "RefinerAttention · 视频自注意力与音视频联合注意力",
-    "note": "Avatar 在序列维合并音视频。Editing 跳过音频投影、拼接和拆分，只对视频进行注意力计算。",
+    "note": "Avatar 将 Sv 个视频位置与 Ad 个音频位置拼接做联合注意力，再按原顺序拆分，恢复本卡视频 [1,Sl,4096] 和音频 [1,Ad,4096]。Editing 只处理视频位置。",
     "links": [],
     "caller": "RefinerAttention",
     "requires": [
@@ -298,7 +334,7 @@
   },
   "vi-mini": {
     "title": "DenseBlock · 视频 FFN",
-    "note": "Mini 主干共 24 层。只展开每层视频注意力残差之后的稠密 FFN，两个任务均无专家路由。",
+    "note": "Mini 的 24 层均使用稠密 FFN。MiniFFNIn 与 MiniFFNOut 同为 [N,4096]，这里 N 指本次送入 FFN 的视频位置数。门控变换后与输入残差相加。",
     "links": [],
     "caller": "DenseFFN"
   },
@@ -342,11 +378,19 @@
       "LightVAE",
       "CopyToCPU",
       "CopyToNPU"
-    ]
+    ],
+    "details": {
+      "V": ["WanEncoder", "video-codecs", "源视频"],
+      "RV": ["WanEncoder", "video-codecs", "参考图"],
+      "E": ["TextEncoder", "text-projection"],
+      "W": ["pending_window", "schedule"],
+      "B": ["RGB24", "frame-output"],
+      "PAD": ["RepeatLastFrame", "video-codecs"]
+    }
   },
   "vi-static": {
     "title": "prefill_editing · 静态条件预计算",
-    "note": "forward_step 在 static_conditions 为空时逐层执行 MoEBlock.prefill_editing。静态条件只含参考图和文本，不写入源帧。",
+    "note": "参考图网格展平为 R 行，每个位置 48 维。参考图和文本分别投影后，每层产生 EditRefKV [2,R,8,128] 与 EditTextKV [2,T,8,128]。两组静态条件均不含源帧。",
     "links": [],
     "caller": "prefill_editing",
     "requires": [
@@ -357,7 +401,11 @@
       "a_embed",
       "VideoHistory",
       "AudioHistory"
-    ]
+    ],
+    "details": {
+      "C": ["c_embed", "text-projection"],
+      "PE": ["patch_embed", "backbone-weights"]
+    }
   },
   "vi-history": {
     "title": "VideoHistory · 后续 Chunk 的音视频 KV 淘汰",
@@ -404,7 +452,15 @@
     "excludes": [
       "UNetUp",
       "UNetDown"
-    ]
+    ],
+    "details": {
+      "B": ["BaseForward", "hy-guidance"],
+      "G": ["StandardCFG", "hy-guidance"],
+      "E": ["EulerStep", "step-flow"],
+      "V": ["VAEDecoder", "hy-vision"],
+      "K": ["Rescale", "hy-vision"],
+      "SQ": ["Squeeze", "hy-vision"]
+    }
   },
   "hy-overview": {
     "title": "DistilledForward · 单次蒸馏预测",
@@ -441,11 +497,19 @@
     "excludes": [
       "EulerStep",
       "VAEDecoder"
-    ]
+    ],
+    "details": {
+      "U": ["UNetDown", "tensor-layout"],
+      "O": ["UNetUp", "tensor-layout"],
+      "GE": ["GuidanceEmbedder", "hy-guidance"],
+      "TE": ["TimestepEmbedder", "hy-guidance", "当前时间"],
+      "RE": ["TimestepEmbedder", "hy-guidance", "目标时间"],
+      "SEL": ["Select", "tensor-layout"]
+    }
   },
   "hy-block": {
     "title": "DecoderLayer · 单层",
-    "note": "展开 32 层主干中的一层。HunYuanAttention 与 SparseMoE 分别位于第一、第二条残差路径。",
+    "note": "32 层中的每层读取 LayerIn [B,S,4096]，依次用注意力和专家网络更新每个位置的表示。两次残差相加都保持形状，LayerOut 交给下一层或图像行选择器。",
     "links": [
       {
         "id": "A",
@@ -470,15 +534,28 @@
   },
   "hy-attn": {
     "title": "HunYuanAttention",
-    "note": "输入来自第一处 RMSNorm。图像分支先旋转 Q/K 再归一化，输出投影后回到 DecoderLayer 的第一次 Add。",
+    "note": "第一处 RMSNorm 输出 AttnIn [B,S,4096]。每个查询聚合可见键对应的内容，32 个查询头的结果合并并投影成同形的 AttnOut，送回第一条残差路径。",
     "links": [],
-    "caller": "HunYuanAttention"
+    "caller": "HunYuanAttention",
+    "details": {
+      "L": ["QKVLinear", "projection-weights"],
+      "M": ["Mask", "mask"],
+      "PK": ["PrefixKey", "step-flow"],
+      "PV": ["PrefixValue", "step-flow"],
+      "Q": ["RoPE2D", "image-position", "Q"],
+      "K": ["RoPE2D", "image-position", "K"]
+    }
   },
   "hy-moe": {
     "title": "SparseMoE",
-    "note": "输入来自第二处 RMSNorm。共享分支与路由专家并行计算，合并结果返回 DecoderLayer 的第二次 Add。",
+    "note": "第二处 RMSNorm 输出 MoEIn [B,S,4096]。每个位置的共享专家输出与 8 个路由专家的加权结果相加，再还原批次与序列轴得到 MoEOut [B,S,4096]。",
     "links": [],
-    "caller": "SparseMoE"
+    "caller": "SparseMoE",
+    "details": {
+      "K": ["TopK", "expert-size"],
+      "E": ["GateUpLinear", "projection-weights"],
+      "SG": ["SharedGateUpLinear", "projection-weights"]
+    }
   },
   "hy-sp": {
     "title": "SP4 · 序列切分",
@@ -505,11 +582,14 @@
     "shapes": {
       "B,S,D": "1,P+4099,4096",
       "1,S,4096": "1,P+4099,4096"
+    },
+    "details": {
+      "P": ["Pad", "parallel"]
     }
   },
   "hy-cache": {
     "title": "Cache-DiT · 跨步复用",
-    "note": "以没有新增前缀的后续步为例。完整步首层的 LayerOut 成为后 31 层的 LayerIn。复用步将首层输出与已缓存残差相加得到最终 LayerOut。",
+    "note": "前缀命中后，缓存残差 [1,4099,4096] 是完整步末层输出与首层输出之差。复用步将其加到当前首层输出上，近似当前末层表示，保留 3 个条件位置和 4096 个图像位置。",
     "links": [
       {
         "id": "A",
@@ -563,11 +643,17 @@
     ],
     "excludes": [
       "UNetUp"
-    ]
+    ],
+    "details": {
+      "A": ["Embedding", "projection-weights", "自回归"],
+      "E": ["Embedding", "projection-weights", "前缀"],
+      "O": ["LMHead", "projection-weights"],
+      "M": ["ImageCondition", "hy-vision"]
+    }
   },
   "vi-editstep": {
     "title": "EditChunk · 两次前向与目标 KV 写回",
-    "note": "第一步计算源帧与目标，第二步只重新计算目标并覆盖工作区中的目标 KV。仅第二步提交目标历史。",
+    "note": "第一步联合处理源帧与目标噪声。第二步保留源帧 KV，仅更新目标。LowLatent [1,48,1,h,w] 是送往精修的单帧目标，NextEditHistory 是下一次预测使用的历史。",
     "links": [],
     "caller": "EditChunk",
     "requires": [
@@ -610,6 +696,11 @@
     "context": {
       "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
       "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+    },
+    "details": {
+      "L": ["LightVAE", "video-codecs"],
+      "V": ["WanEncoder", "video-codecs"],
+      "A": ["RefinerDAC", "audio-encoding"]
     }
   },
   "vi-clean": {
@@ -625,6 +716,9 @@
     "excludes": [
       "EulerStep",
       "LatentUpscaler"
-    ]
+    ],
+    "details": {
+      "A": ["ChunkAudioFeatures", "audio-encoding"]
+    }
   }
 }

@@ -16,6 +16,7 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
     - [1.3.3　层数与专家规格](#layer-spec)
   - [1.4　Editing Pro · 首 Chunk 与后续 Chunk](#editing-stream)
   - [1.5　公共流式调度 · 精修、解码与锚帧更新](#refine-stream)
+    - [1.5.1　有效帧裁剪与 RGB24 输出](#frame-output)
 - [2. 关键模块](#modules)
   - [2.1　条件编码与视频编解码](#condition)
     - [2.1.1　T5Gemma 与文本投影](#text-projection)
@@ -84,6 +85,8 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <h3>1.1　符号与数值对照 · 5 秒 Avatar Pro</h3>
 
+
+
 <p>以下为 544 × 960 低分辨率画布的推演，方便对照 24 × 24 的实测网格。取文本有效长度 T = 512，无额外参考图。5 秒主体另带起始帧，1088 是裁剪前画布高度。全程累计形状用于核算帧数，实际逐 Chunk 解码。</p>
 
 <div><table>
@@ -109,14 +112,21 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <h3>1.2　流式与离线调度</h3>
 
 
+
+返回关联图　[图 02 pending_window](#vi-overview) · [图 03 pending_window](#vi-editing)
+
+
 <p>主图按 Step Execution 展示。框架的一次 <code>denoise_step</code> 完成当前 Chunk 的全部主干采样，<code>post_decode</code> 随后精修、解码并返回当前 Chunk。框架设置 <code>chunk_num_steps = 1</code>，Avatar 内部仍执行三次速度预测，Editing 执行两次。</p>
+
+
+<p><code>pending_window</code> 只暂存当前 Chunk 的 LowLatent [1,48,n,h,w]。denoise_step 写入，post_decode 取出后清空并交给 RefineWindow。48 为潜空间通道数，h、w 是低分辨率潜网格的高和宽。Avatar 首 Chunk 的 n = 4（肖像 1 帧与生成 3 帧），后续 n = 3。Editing 每次 n = 1。</p>
 
 
 <div><table><tr><th>执行边界</th><th>流式 · Step Execution</th><th>离线 · Omni.generate</th></tr>
 <tr><td>首 Chunk</td><td>主干 → 精修 → VAE 解码 → 返回首批帧</td><td>主干 → LowLatent 暂存 CPU</td></tr>
 <tr><td>后续 Chunk</td><td>读取会话状态 → 主干 → 精修 → VAE 解码 → 返回当前帧</td><td>逐 Chunk 运行主干，继续暂存 LowLatent</td></tr>
 <tr><td>收尾</td><td>末 Chunk 标记 finished，跳过末帧重编码</td><td>主干全部完成后释放主干，依次精修、解码并写入 MP4</td></tr>
-<tr><td>状态与驻留</td><td>绑定会话分页 KV。pending_window 交接本次 latent。CPU offload 模式按阶段切换模型</td><td>常规路径在主干内部维护历史，按阶段加载与释放模型</td></tr>
+<tr><td>状态与驻留</td><td>绑定会话分页 KV。CPU offload 模式按阶段切换模型</td><td>常规路径在主干内部维护历史，按阶段加载与释放模型</td></tr>
 <tr><td>性能口径</td><td>首批帧时延、相邻输出间隔、RTF。当前未实测</td><td>整次请求的 E2E 时延。第 5 节仅列离线验证结果</td></tr></table></div>
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L874-L887">离线入口 · 874–887</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L924-L963">离线循环 · 924–963</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1035-L1072">流式初始化 · 1035–1072</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1081-L1144">流式逐 Chunk 输出 · 1081–1144</a></div>
 
@@ -124,6 +134,8 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <a name="avatar-stream"></a>
 
 <h3>1.3　Avatar Pro · 首 Chunk 与后续 Chunk</h3>
+
+
 
 
 
@@ -137,20 +149,22 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 下层与关联图　[PortraitPrefill · 展开 → PortraitPrefill · 肖像前向与每层缓存写入](#vi-prefill) · [DecodeChunk · 展开 → DecodeChunk · 单次速度预测与 Euler 更新](#vi-decode) · [CleanForward · 展开 → CleanForward · 首 Chunk 在 t = 0 重算并提交 KV](#vi-clean) · [RefineWindow · 展开 → RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新](#vi-finish)
 
+正文与表格　[低分辨率 / WanEncoder → 2.1.3　Wan2.2 与 LightVAE](#video-codecs) · [高分辨率 / WanEncoder → 2.1.3　Wan2.2 与 LightVAE](#video-codecs) · [Conditioning → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [TextEncoder → 2.1.1　T5Gemma 与文本投影](#text-projection) · [pending_window → 1.2　流式与离线调度](#schedule) · [RGB24 → 1.5.1　有效帧裁剪与 RGB24 输出](#frame-output)
+
 [![图 02　Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理](../assets/graphs/vi-overview.svg)](../assets/graphs/vi-overview.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示跨 Chunk 的 KV Cache 复用</b></span><br>以 TP4、h = w = 24、固定提示词为例。A = 8 + 25N，N 为 Chunk 总数。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。绿色回边只画固定 KV，后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。
+<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>固定提示词下，DecodeChunk 跨 Chunk 复用 PortraitPrefill 写入的 CaptionCache 和 CleanForward 提交的固定音视频 KV。以 TP4、h = w = 24、固定提示词为例。A = 8 + 25N，N 为 Chunk 总数。首 Chunk 的肖像预填充与 <a href="#vi-clean">CleanForward</a> 各执行一次。后续 Chunk 还会读取<a href="#vi-history">滑动历史</a>。首 Chunk 的 n = 4、f = 13，后续 Chunk 的 n = 3、f = 12。fa 为裁剪后的有效帧数。
 
 [Mermaid 源码](../assets/graphs/vi-overview.mmd)
 
 
-<p><b>首 Chunk（i = 0）</b>　请求初始化时一次性编码双尺度肖像、固定提示词和整段音频。低分辨率 PortraitLatent 用于预填充并拼回首帧，高分辨率 AnchorLatent 用于首次精修。预填充读取音频 [0, 8)，首 Chunk 去噪和精修读取 [8, 33)。</p>
+<p><b>首 Chunk（i = 1）</b>　请求初始化时一次性编码双尺度肖像、固定提示词和整段音频。低分辨率 PortraitLatent 用于预填充并拼回首帧，高分辨率 AnchorLatent 用于首次精修。预填充读取音频 [0, 8)，首 Chunk 去噪和精修读取 [8, 33)。</p>
 
 
-<p><b>后续 Chunk（i ≥ 1）</b>　跳过原始肖像和提示词编码，主干复用 CaptionCache，精修读取<a href="#vi-finish">上一 Chunk 末帧编码得到的 AnchorLatent</a>。从全程音频特征切取 [8 + 25i, 8 + 25(i + 1))，主干拼接 DAC 与 Wav2Vec2，精修只读取同区间的 DAC。</p>
+<p><b>后续 Chunk（i ≥ 2）</b>　跳过原始肖像和提示词编码，主干复用 CaptionCache，精修读取<a href="#vi-finish">上一 Chunk 末帧编码得到的 AnchorLatent</a>。从全程音频特征切取 [8 + 25(i − 1), 8 + 25i)，主干拼接 DAC 与 Wav2Vec2，精修只读取同区间的 DAC。</p>
 
 
-<p>首 Chunk 的三次预测不提交中间 KV，<a href="#vi-clean">CleanForward</a> 仅重算缓存。最终视频拼回肖像并暂存到 <code>pending_window</code>。后续 Chunk 直接交接 3 帧 BodyLatent。<a href="#vi-finish">RefineWindow</a> 处理完成后按帧打包 uint8 RGB，音频随对应的视频区间返回。末 Chunk 跳过锚帧回写。</p>
+<p>首 Chunk 的三次预测不提交中间 KV，<a href="#vi-clean">CleanForward</a> 仅重算缓存。将肖像 latent 拼到 BodyLatent 前，得到 LowLatent。后续 Chunk 直接交接 3 帧 BodyLatent。<a href="#vi-finish">RefineWindow</a> 处理完成后按帧打包 uint8 RGB，音频随对应的视频区间返回。末 Chunk 跳过锚帧回写。</p>
 
 
 
@@ -160,7 +174,11 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <h4>1.3.1　条件张量与投影</h4>
 
 
-<div><table><tr><th>输入</th><th>本例形状与投影</th><th>下游</th></tr><tr><td>肖像</td><td>低分辨率 [1,48,1,24,24]，高分辨率 [1,48,1,48,48]</td><td>低分辨率送主干 prefill，高分辨率锚定首 Chunk 精修</td></tr><tr><td>语音</td><td>DAC [1,64,A]，Wav2Vec2 [1,768,A]</td><td>主干按通道拼接 832 → 4096，精修仅接收 DAC</td></tr><tr><td>提示词</td><td>去掉 mask 后 [T,3584] → [T,4096]</td><td>按层缓存文本 K/V。4096 是配置容量，T 取实际有效长度</td></tr></table></div>
+
+返回关联图　[图 08 a_qkv](#vi-attn)
+
+
+<div><table><tr><th>输入</th><th>本例形状与投影</th><th>下游</th></tr><tr><td>肖像</td><td>低分辨率 [1,48,1,24,24]，高分辨率 [1,48,1,48,48]</td><td>低分辨率送主干 prefill，高分辨率锚定首 Chunk 精修</td></tr><tr><td>语音</td><td>DAC [1,64,A]，Wav2Vec2 [1,768,A]</td><td>主干按通道拼接 832 → 4096，精修仅接收 DAC。TP4 每卡 a_qkv 将 [25,4096] 投影为 [25,3072]，分别为 Q、K、V 分配 8 个 128 维头</td></tr><tr><td>提示词</td><td>去掉 mask 后 [T,3584] → [T,4096]</td><td>按层缓存文本 K/V。4096 是配置容量，T 取实际有效长度</td></tr></table></div>
 <p>视频 latent 轴序为 B、C、F、H、W。输入及输出形状来自运行日志，投影与调用次数由固定版本源码推导。</p>
 
 
@@ -177,6 +195,10 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <h4>1.3.2　首 Chunk 与后续 Chunk 的张量布局</h4>
 
 
+
+返回关联图　[图 06 FinalLayer](#vi-decode)
+
+
 <p>模型内部视频轴序为 [B,C,F,H,W]。线性层按 [输出维,输入维] 写逻辑权重。T 代表本次实际保留的文本长度。以下为 384 预设、方图下的逻辑形状，另标出发生分片的位置。</p>
 
 
@@ -186,7 +208,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <tr><td>T5Gemma · 42 层编码器</td><td>[1,L] token IDs 与 mask</td><td>[T,3584] → [T,4096]</td><td>16 Q 头，8 KV 头，头维 256，FFN 14336</td></tr>
 <tr><td>DAC 与 Wav2Vec2 · 后者 12 层</td><td>Waveform [1,2,S]，另加起始静音</td><td>[1,64,A] + [1,768,A] → [1,832,A]</td><td>DAC 48 kHz，语义支路重采样至 16 kHz</td></tr>
 <tr><td>主干视频投影</td><td>[1,48,3,24,24]</td><td>[1728,4096]，每卡 [432,4096]</td><td>每个 Chunk 3 × 24² 个视频位置</td></tr>
-<tr><td>主干 · 29 层</td><td>视频 1728 行，音频 25 行，文本 T 行</td><td>视频速度 [1,48,3,24,24]</td><td>首 Chunk 写出 4 帧含肖像，后续 Chunk 写出 3 帧</td></tr>
+<tr><td>主干 · 29 层</td><td>视频 1728 行，音频 25 行，文本 T 行</td><td>视频速度 [1,48,3,24,24]</td><td>FinalLayer 每卡输出 [432,48]，汇聚为 [1728,48] 后恢复 3 帧速度场。Euler 更新后仅首 Chunk 拼回肖像</td></tr>
 <tr><td>精修 · 24 层</td><td>补前缀后 [1,48,4,24,24]</td><td>高分辨率 [1,48,4,48,48]</td><td>每个 Chunk 处理 9216 个视频位置，后续 Chunk 裁掉重用的首帧</td></tr>
 <tr><td>LightVAE</td><td>[1,48,4,48,48] 和 [1,48,3,48,48]</td><td>[1,3,13,768,768] 和 [1,3,12,768,768]</td><td>首帧单独解码，余下每个 latent 对应 4 帧</td></tr>
 <tr><td>流式输出</td><td>ChunkRGB [1,3,f,768,768]</td><td>AvatarRGB [fa,768,768,3]</td><td>24 fps，按有效帧区间返回配音</td></tr>
@@ -196,6 +218,10 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <a name="layer-spec"></a>
 
 <h4>1.3.3　层数与专家规格</h4>
+
+
+
+返回关联图　[图 07 DenseMLP](#vi-block) · [图 10 TopK](#vi-moe) · [图 12 视频 / GatedMLP / 音频 / GatedMLP](#vi-refblock)
 
 
 <div><table>
@@ -213,6 +239,8 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <h3>1.4　Editing Pro · 首 Chunk 与后续 Chunk</h3>
 
 
+
+
 <p>首 Chunk 构造静态条件并生成第一帧。后续 Chunk 各生成最多 4 帧，末 Chunk 裁掉多余帧。每次调度只处理一个源 latent 帧，完成精修和解码后再处理下一个。下图依据源码推演，未实测 Editing。</p>
 
 
@@ -228,9 +256,11 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 下层与关联图　[prefill_editing · 展开 → prefill_editing · 静态条件预计算](#vi-static) · [EditChunk · 展开 → EditChunk · 两次前向与目标 KV 写回](#vi-editstep) · [RefineWindow · 展开 → RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新](#vi-finish)
 
+正文与表格　[源视频 / WanEncoder → 2.1.3　Wan2.2 与 LightVAE](#video-codecs) · [参考图 / WanEncoder → 2.1.3　Wan2.2 与 LightVAE](#video-codecs) · [TextEncoder → 2.1.1　T5Gemma 与文本投影](#text-projection) · [pending_window → 1.2　流式与离线调度](#schedule) · [RGB24 → 1.5.1　有效帧裁剪与 RGB24 输出](#frame-output) · [RepeatLastFrame → 2.1.3　Wan2.2 与 LightVAE](#video-codecs)
+
 [![图 03　Editing Pro · 首 Chunk 与后续 Chunk 的流式推理](../assets/graphs/vi-editing.svg)](../assets/graphs/vi-editing.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>源视频编码前补齐到至少 9 帧且 Np = 1 + 4k。编码长度 F = 1 + (Np − 1) / 4。流式实际调用次数为 1 + ceil((N − 1) / 4)，短视频可少于 F。每张参考图独立缩放，R 是全部参考图 token 数。fe 是当前 Chunk 的有效输出帧数。
+<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>prefill_editing 将参考图与指令写入 EditRefKV、EditTextKV，所有 EditChunk 复用这两组静态 KV。源视频编码前补齐到至少 9 帧且 Np = 1 + 4k。编码长度 F = 1 + (Np − 1) / 4。流式实际调用次数为 1 + ceil((N − 1) / 4)，短视频可少于 F。每张参考图独立缩放，R 是全部参考图 token 数。fe 是当前 Chunk 的有效输出帧数。
 
 [Mermaid 源码](../assets/graphs/vi-editing.mmd)
 
@@ -251,6 +281,8 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 
 
+
+
 <a name="vi-finish"></a>
 
 **图 04　RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新**
@@ -261,9 +293,11 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 下层与关联图　[Refiner · 展开 → Refiner · 单步精修与前缀处理](#vi-refine)
 
+正文与表格　[LightVAE → 2.1.3　Wan2.2 与 LightVAE](#video-codecs) · [WanEncoder → 2.1.3　Wan2.2 与 LightVAE](#video-codecs) · [RefinerDAC → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding)
+
 [![图 04　RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新](../assets/graphs/vi-finish.svg)](../assets/graphs/vi-finish.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>蓝线仅在 Avatar 首 Chunk 使用。Editing 首 Chunk 没有 AnchorLatent。橙色回边从当前 Chunk 指向下一 Chunk，末 Chunk 无需重编码。PreviousLR 是上一 Chunk 低分辨率末帧，独立保存在 Refiner 内部。n 为当前 Chunk 交付的 latent 帧数，f 为解码原始帧数。
+<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>非末 Chunk 从 LightVAE 输出中选取 LastRGB，交给 WanEncoder 编码为下一 Chunk 的锚点。蓝线仅在 Avatar 首 Chunk 使用。Editing 首 Chunk 没有 AnchorLatent。末 Chunk 跳过回写。PreviousLR 是上一 Chunk 低分辨率末帧，独立保存在 Refiner 内部。n 为当前 Chunk 交付的 latent 帧数，f 为解码原始帧数。
 
 [Mermaid 源码](../assets/graphs/vi-finish.mmd)
 
@@ -275,6 +309,18 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <tr><td>Editing 后续 Chunk</td><td>1</td><td>上一 Chunk 末帧重新编码</td><td>1 + 1</td><td>无</td><td>4，末 Chunk 按需裁剪</td></tr>
 </table></div><div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L924-L963">离线循环 · 924–963</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1009-L1033">锚帧回写与裁剪 · 1009–1033</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L182-L240">前缀与单步修正 · 182–240</a></div>
 
+
+<a name="frame-output"></a>
+
+<h4>1.5.1　有效帧裁剪与 RGB24 输出</h4>
+
+
+
+返回关联图　[图 02 RGB24](#vi-overview) · [图 03 RGB24](#vi-editing)
+
+
+<p>LightVAE 输出 ChunkRGB [1,3,f,32h,32w]，轴序是批次、RGB 通道、帧、高、宽。Avatar 首次 f = 13，后续 f = 12。Editing 首次 f = 1，后续 f = 4。按请求剩余帧数裁剪到 fa 或 fe 帧，去掉单样本批次轴，再将通道移到末轴。RGB24 以 uint8 交付 AvatarRGB [fa,768,768,3]（方图示例）或 EditedRGB [fe,32h,32w,3]。末 Chunk 可短于解码长度。</p>
+
 <a name="modules"></a>
 
 ## 2. 关键模块
@@ -282,6 +328,8 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 <a name="condition"></a>
 
 <h3>2.1　条件编码与视频编解码</h3>
+
+
 
 
 
@@ -298,7 +346,11 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <h4>2.1.1　T5Gemma 与文本投影</h4>
 
-<p>使用 T5Gemma-9B 的编码器，按有效掩码裁剪到 T 行，再将 3584 维投影至 4096 维。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
+
+
+返回关联图　[图 02 TextEncoder](#vi-overview) · [图 03 TextEncoder](#vi-editing) · [图 05 c_embed](#vi-prefill) · [图 16 c_embed](#vi-static)
+
+<p>TextEncoder 接收 PromptIDs [1,L] 和对应掩码，L 为输入序列长度。T5Gemma-9B 编码后按掩码保留 T 个有效位置，输出 TextFeatures [T,3584]，每行是一个文本位置的上下文表示。主干 c_embed 将每行投影到 4096 维，Avatar TP4 每卡处理 Nt 行，Editing 将 [T,4096] 用于静态条件预填充。提示词不变时，后续前向可以直接读取每层文本 K/V。文本生成解码器不参与此路径。</p>
 
 
 
@@ -307,21 +359,38 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <h4>2.1.2　DAC 与 Wav2Vec2</h4>
 
-<p>DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。两路时间长度必须相同，然后按通道合并。预填充条件 8 行，此后每个 Chunk 用 25 行。精修端复用的尾部 2 行来自前一个 Chunk 的 DAC。</p>
+
+
+返回关联图　[图 02 Conditioning](#vi-overview) · [图 04 RefinerDAC](#vi-finish) · [图 05 a_embed](#vi-prefill) · [图 06 a_embed](#vi-decode) · [图 11 a_embed](#vi-refine) · [图 17 ChunkAudioFeatures](#vi-clean)
+
+<p>输入 Waveform [1,2,S] 为一条双声道波形，S 是每声道采样点数。DAC 对头部和主体分别编码，主体分段带 5 个 token 的重叠上下文。Wav2Vec2 处理拼接后的波形并转置。</p>
+
+
+<p>DAC [1,64,A] 提供声学特征，Wav2Vec2 [1,768,A] 提供语音上下文。最后一轴是对齐的音频位置，A = 8 + 25N，N 为 Chunk 数。主干切出同一时间区间后沿通道拼接为 832 维。精修仅取 64 维 DAC。</p>
 
 
 <div><table><tr><th>音频张量</th><th>Shape</th><th>数据来源</th><th>传入位置</th></tr>
-<tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>DAC + Wav2Vec2 起始 8 行</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
-<tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>DAC + Wav2Vec2 当前 25 行</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
-<tr><td>RefinerDAC</td><td>[1,64,25]</td><td>当前 Chunk DAC，后续 Chunk 在精修器内拼入上一 Chunk 的末尾 2 行</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
+<tr><td>PrefillAudioFeatures</td><td>[1,832,8]</td><td>起始 [0,8)，建立肖像对应的音频 KV</td><td><a href="#vi-prefill">PortraitPrefill</a> → PrefillAudioTokens</td></tr>
+<tr><td>ChunkAudioFeatures</td><td>[1,832,25]</td><td>第 i 个 Chunk（从 1 计）的 [8 + 25(i − 1), 8 + 25i)，为三次去噪提供同一语音条件</td><td><a href="#vi-decode">DecodeChunk</a> → <a href="#vi-block">AudioTokens</a> → <a href="#vi-attn">AudioAttnIn</a></td></tr>
+<tr><td>RefinerDAC</td><td>[1,64,25]</td><td>与主干取同一时间区间。后续 Chunk 在当前 25 行之前拼接上一 Chunk 的末尾 2 行，得到 27 个位置</td><td><a href="#vi-refine">Refiner</a> → <a href="#vi-refblock">RefAudioTokens</a> → <a href="#vi-joint">RefAudioAttnIn</a></td></tr>
 </table></div>
+<p>主干将 [1,832,8] 或 [1,832,25] 转为按位置排列的行，TP4 切分后由 a_embed 将 832 维投影到 4096 维。每卡预填充得到 [2,4096]，去噪得到 [Na,4096]，四卡 Na 合计 25。精修器将 [1,64,Ad] 转置为 [1,Ad,64]，投影得到 [1,Ad,4096]，首 Chunk 的 Ad = 25，后续为 27。</p>
+
+
 
 
 <a name="video-codecs"></a>
 
 <h4>2.1.3　Wan2.2 与 LightVAE</h4>
 
-<p>编码器使用 Wan2.2 权重。解码器使用裁剪后的 LightVAE，基础通道 64。两者装入同一视频编解码对象。逐 Chunk 解码保留因果卷积状态。Chunk 间重编码末帧时，保存并恢复解码特征缓存，避免下一 Chunk 重新起算。</p>
+
+
+返回关联图　[图 02 低分辨率 / WanEncoder / 高分辨率 / WanEncoder](#vi-overview) · [图 03 源视频 / WanEncoder / 参考图 / WanEncoder / RepeatLastFrame](#vi-editing) · [图 04 LightVAE / WanEncoder](#vi-finish)
+
+<p>WanEncoder 将 RGB [1,3,F,H,W] 编码成 [1,48,1+(F−1)/4,H/16,W/16]，这里 F 取 1 或补齐后的 1 + 4k。单帧肖像在 384² 和 768² 下分别对应 [1,48,1,24,24] 和 [1,48,1,48,48]，前者用于主干，后者用于首次精修。Editing 的源视频先重复末帧补齐至至少 9 帧，参考图独立编码。后续锚点只编码上一 Chunk 的最后一帧。</p>
+
+
+<p>LightVAE 将 RefinedLatent [1,48,n,2h,2w] 解码为 ChunkRGB [1,3,f,32h,32w]。首 Chunk 的 f = 1 + 4(n−1)，后续 f = 4n。解码器使用裁剪后的 LightVAE，基础通道 64。两者装入同一视频编解码对象。逐 Chunk 解码保留因果卷积状态。Chunk 间重编码末帧时，保存并恢复解码特征缓存，避免下一 Chunk 重新起算。</p>
 
 
 
@@ -338,13 +407,17 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 
 
+
+
 <a name="vi-prefill"></a>
 
 **图 05　PortraitPrefill · 肖像前向与每层缓存写入**
 
-PortraitPrefill 读取 PortraitLatent、PrefillAudioFeatures 和 TextFeatures。在 t = 0 提交 VideoHistory、AudioHistory 和 CaptionCache，保留肖像作为首帧。
+t = 0 时，肖像的 576 个空间位置、起始 8 个音频位置和 T 个文本位置分别建立每层缓存。TP4 的 KV 轴序为 [2,位置数,8,128]，第一轴区分 K 和 V，末两轴是每卡头数与头维。肖像本身保留为首帧。
 
 上层　[Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理 / PortraitPrefill](#vi-overview)
+
+正文与表格　[patch_embed → 3.3.1　主干投影、专家和精修权重](#backbone-weights) · [a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection)
 
 [![图 05　PortraitPrefill · 肖像前向与每层缓存写入](../assets/graphs/vi-prefill.svg)](../assets/graphs/vi-prefill.svg)
 
@@ -365,6 +438,8 @@ TP4 将 576 个视频位置和 8 个音频位置分别切为每卡 144 行和 2 
 
 下层与关联图　[MoEBlock.avatar · 展开 → MoEBlock.avatar · Chunk 的单层残差](#vi-block) · [VideoHistory · 缓存来源 → VideoHistory · 后续 Chunk 的音视频 KV 淘汰](#vi-history)
 
+正文与表格　[patch_embed → 3.3.1　主干投影、专家和精修权重](#backbone-weights) · [a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [FinalLayer → 1.3.2　首 Chunk 与后续 Chunk 的张量布局](#tensor-layout)
+
 [![图 06　DecodeChunk · 单次速度预测与 Euler 更新](../assets/graphs/vi-decode.svg)](../assets/graphs/vi-decode.svg)
 
 TP4 每卡 432 行视频和 Na 行音频，四卡的 Na 合计为 25。Kh、Ka0 是读入的历史视频和音频行数，首 Chunk 分别为 576、8。图示提示词不变且文本缓存命中。
@@ -378,11 +453,13 @@ TP4 每卡 432 行视频和 Na 行音频，四卡的 Na 合计为 25。Kh、Ka0 
 
 **图 07　MoEBlock.avatar · Chunk 的单层残差**
 
-29 层沿用相同接口。每层接收 VideoTokens 与 AudioTokens，将 VideoStates 与 AudioStates 交给下一层。末层仅 VideoStates 送到 FinalLayer。
+29 层逐层更新视频和音频表示。TP4 每卡的 VideoTokens → VideoStates 保持 [432,4096]，AudioTokens → AudioStates 保持 [Na,4096]。行数对应本卡位置数，末层仅视频表示送入 FinalLayer。
 
 上层　[DecodeChunk · 单次速度预测与 Euler 更新 / MoEBlock.avatar](#vi-decode)
 
 下层与关联图　[MoEAttention.avatar · 展开 → MoEAttention.avatar · 视频与音频 Query](#vi-attn) · [MoE · 展开 → MoE · 路由与专家](#vi-moe)
+
+正文与表格　[DenseMLP → 1.3.3　层数与专家规格](#layer-spec)
 
 [![图 07　MoEBlock.avatar · Chunk 的单层残差](../assets/graphs/vi-block.svg)](../assets/graphs/vi-block.svg)
 
@@ -402,15 +479,19 @@ TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 
 
 
 
+
+
 <a name="vi-attn"></a>
 
 **图 08　MoEAttention.avatar · 视频与音频 Query**
 
-VideoAttnIn 和 AudioAttnIn 已分别调制。先计算视频 Query，再计算音频 Query。VideoAttnOut 和 AudioAttnOut 返回各自的残差支路。
+调制后的视频 [432,4096] 和音频 [Na,4096] 分别生成 Query。可见的 K/V 数量决定上下文长度，返回的 VideoAttnOut 和 AudioAttnOut 仍与各自输入同形，供残差相加。
 
 上层　[MoEBlock.avatar · Chunk 的单层残差 / MoEAttention.avatar](#vi-block)
 
 下层与关联图　[VideoQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [VideoK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope)
+
+正文与表格　[x_qkv → 3.3.1　主干投影、专家和精修权重](#backbone-weights) · [a_qkv → 1.3.1　条件张量与投影](#projections)
 
 [![图 08　MoEAttention.avatar · 视频与音频 Query](../assets/graphs/vi-attn.svg)](../assets/graphs/vi-attn.svg)
 
@@ -436,6 +517,8 @@ TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视
 
 
 
+
+
 <p>视频 Q/K 按头归一化后做三轴 RoPE，再加身份向量。128 维按时间、高度、宽度分为 32、48、48。音频走独立的时间旋转。文本通过掩码裁剪，不能把文本容量直接加到序列长度上。</p>
 
 
@@ -454,11 +537,13 @@ TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视
 
 
 
+
+
 <a name="vi-rope"></a>
 
 **图 09　apply_rotary · 视频三轴与音频时间轴**
 
-各箭头分别代表一次调用。VideoQ 与 VideoK 独立执行同一流程，AudioQ 与 AudioK 同理。视频身份向量在调用方相加。
+每卡旋转视频 Q/K [1728,8,128] 和音频 Q/K [25,8,128]。首轴是位置，旋转后位置数、头数和头维保持不变。视频身份向量在调用方相加。
 
 上层　[MoEAttention.avatar · 视频与音频 Query / VideoQ / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / VideoK / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / AudioQ / apply_rotary](#vi-attn) · [MoEAttention.avatar · 视频与音频 Query / AudioK / apply_rotary](#vi-attn)
 
@@ -480,6 +565,8 @@ TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视
 
 
 
+
+
 <a name="vi-moe"></a>
 
 **图 10　MoE · 路由、专家计算与 ReduceScatter**
@@ -487,6 +574,8 @@ TP4 每卡 8 头。视频 KV 按历史视频、历史音频、参考、当前视
 仅在 MoEBlock.avatar 第 1–28 层的第二条残差路径执行。每卡输入和输出均为 [432,4096]，第 0 层绕过该分支。
 
 上层　[MoEBlock.avatar · Chunk 的单层残差 / MoE](#vi-block)
+
+正文与表格　[TopK → 1.3.3　层数与专家规格](#layer-spec) · [GroupedLinear → 3.3.1　主干投影、专家和精修权重](#backbone-weights)
 
 [![图 10　MoE · 路由、专家计算与 ReduceScatter](../assets/graphs/vi-moe.svg)](../assets/graphs/vi-moe.svg)
 
@@ -516,6 +605,8 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 
 
+
+
 <a name="vi-refine"></a>
 
 **图 11　Refiner · 单步精修与前缀处理**
@@ -526,9 +617,11 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 下层与关联图　[RefinerBlock · 展开 → RefinerBlock · 共享视频分支与可选音频分支](#vi-refblock)
 
+正文与表格　[a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding)
+
 [![图 11　Refiner · 单步精修与前缀处理](../assets/graphs/vi-refine.svg)](../assets/graphs/vi-refine.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>i 从 1 开始。p 表示是否有锚帧，b 是本次新增帧数，m = p + b。仅 p = 1 时覆盖首位并回拼锚帧。没有前缀或尾部时跳过对应拼接。仅 Avatar 首 Chunk 在交付时保留锚帧。Sv = m × 2h × 2w，Sl 是 CP4 本卡行数。Ad 是拼接历史 DAC 后的行数。
+<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>p = 1 时，AnchorLatent 覆盖上采样结果的首位，并作为精修输入的干净前缀。Avatar 首 Chunk 使用原始肖像编码，后续 Chunk 使用上一 Chunk 的末帧编码。i 从 1 开始。p 表示是否有锚帧，b 是本次新增帧数，m = p + b。没有前缀或尾部时跳过对应拼接。仅 Avatar 首 Chunk 在交付时保留锚帧。Sv = m × 2h × 2w，Sl 是 CP4 本卡行数。Ad 是拼接历史 DAC 后的行数。
 
 [Mermaid 源码](../assets/graphs/vi-refine.mmd)
 
@@ -543,11 +636,13 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 **图 12　RefinerBlock · 共享视频分支与可选音频分支**
 
-两种任务都执行视频残差和 FFN。只有 Avatar 计算 RefAudioTokens 支路，Editing 跳过音频计算。
+每层将视频 [1,Sl,4096] 和可选的音频 [1,Ad,4096] 更新为同形状的残差状态。Sl 是本卡视频位置数，Ad 是音频上下文长度。Editing 只更新视频。
 
 上层　[Refiner · 单步精修与前缀处理 / RefinerBlock](#vi-refine)
 
 下层与关联图　[RefinerAttention · 展开 → RefinerAttention · 视频自注意力与音视频联合注意力](#vi-joint)
+
+正文与表格　[视频 / GatedMLP → 1.3.3　层数与专家规格](#layer-spec) · [音频 / GatedMLP → 1.3.3　层数与专家规格](#layer-spec)
 
 [![图 12　RefinerBlock · 共享视频分支与可选音频分支](../assets/graphs/vi-refblock.svg)](../assets/graphs/vi-refblock.svg)
 
@@ -565,7 +660,7 @@ Sv 为精修视频位置总数，Sl = Sv / 4。以 h = w = 24 为例，Avatar �
 
 **图 13　RefinerAttention · 视频自注意力与音视频联合注意力**
 
-Avatar 在序列维合并音视频。Editing 跳过音频投影、拼接和拆分，只对视频进行注意力计算。
+Avatar 将 Sv 个视频位置与 Ad 个音频位置拼接做联合注意力，再按原顺序拆分，恢复本卡视频 [1,Sl,4096] 和音频 [1,Ad,4096]。Editing 只处理视频位置。
 
 上层　[RefinerBlock · 共享视频分支与可选音频分支 / RefinerAttention](#vi-refblock)
 
@@ -605,11 +700,13 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad 首 Chunk 为 25、�
 
 
 
+
+
 <a name="vi-mini"></a>
 
 **图 14　Mini 视频 FFN · SwiGLU 的双分支**
 
-Mini 主干共 24 层。只展开每层视频注意力残差之后的稠密 FFN，两个任务均无专家路由。
+Mini 的 24 层均使用稠密 FFN。MiniFFNIn 与 MiniFFNOut 同为 [N,4096]，这里 N 指本次送入 FFN 的视频位置数。门控变换后与输入残差相加。
 
 上层　[Vidu S3 · 任务入口与主干选择 / DenseFFN](#vi-series)
 
@@ -631,17 +728,19 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 
 
+
+
 <a name="vi-editstep"></a>
 
 **图 15　EditChunk · 两次前向与目标 KV 写回**
 
-第一步计算源帧与目标，第二步只重新计算目标并覆盖工作区中的目标 KV。仅第二步提交目标历史。
+第一步联合处理源帧与目标噪声。第二步保留源帧 KV，仅更新目标。LowLatent [1,48,1,h,w] 是送往精修的单帧目标，NextEditHistory 是下一次预测使用的历史。
 
 上层　[Editing Pro · 首 Chunk 与后续 Chunk 的流式推理 / EditChunk](#vi-editing)
 
 [![图 15　EditChunk · 两次前向与目标 KV 写回](../assets/graphs/vi-editstep.svg)](../assets/graphs/vi-editstep.svg)
 
-<span>黑色实线为常规路径　<b>蓝色虚线为首 Chunk</b>　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线为状态传递</b></span><br>两次前向各执行 29 层。第二次前向替换目标槽位，保留当前源帧和静态条件。每卡 8 头，工作区长度 K = Kh + 2hw + R + T，顺序为历史、目标、源、参考、文本。首 Chunk Kh = 0，之后保留首帧和最近 6 帧，Kn = min(Kh + hw, 7hw)。
+<span>黑色实线为常规路径　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>SecondForward 提交目标帧 KV，追加到历史并裁剪成 NextEditHistory，供下一 Chunk 读取。两次前向各执行 29 层。第二次前向替换目标槽位，保留当前源帧和静态条件。每卡 8 头，工作区长度 K = Kh + 2hw + R + T，顺序为历史、目标、源、参考、文本。首 Chunk Kh = 0，之后保留首帧和最近 6 帧，Kn = min(Kh + hw, 7hw)。
 
 [Mermaid 源码](../assets/graphs/vi-editstep.mmd)
 
@@ -658,9 +757,11 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 **图 16　prefill_editing · 静态条件预计算**
 
-forward_step 在 static_conditions 为空时逐层执行 MoEBlock.prefill_editing。静态条件只含参考图和文本，不写入源帧。
+参考图网格展平为 R 行，每个位置 48 维。参考图和文本分别投影后，每层产生 EditRefKV [2,R,8,128] 与 EditTextKV [2,T,8,128]。两组静态条件均不含源帧。
 
 上层　[Editing Pro · 首 Chunk 与后续 Chunk 的流式推理 / prefill_editing](#vi-editing)
+
+正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 3.3.1　主干投影、专家和精修权重](#backbone-weights)
 
 [![图 16　prefill_editing · 静态条件预计算](../assets/graphs/vi-static.svg)](../assets/graphs/vi-static.svg)
 
@@ -687,6 +788,8 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <a name="weights"></a>
 
 <h3>3.3　权重查询与 Avatar Pro 逐层明细</h3>
+
+
 
 
 <p>文件来自同一权重目录，按模块分别统计。主干行不包括精修器和条件编码器。原始和量化主干是替代配置，不能相加估算运行显存。</p>
@@ -716,6 +819,10 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <h4>3.3.1　主干投影、专家和精修权重</h4>
 
 
+
+返回关联图　[图 05 patch_embed](#vi-prefill) · [图 06 patch_embed](#vi-decode) · [图 08 x_qkv](#vi-attn) · [图 10 GroupedLinear](#vi-moe) · [图 16 patch_embed](#vi-static)
+
+
 <div><table>
 <tr><th>张量</th><th>逻辑 shape</th><th>文件物理 shape</th><th>单个张量大小</th></tr>
 <tr><td>视频 / 音频 / 文本入口</td><td>[4096,48] / [4096,832] / [4096,3584]</td><td>BF16，同逻辑形状</td><td>0.375 / 6.5 / 28 MiB</td></tr>
@@ -739,6 +846,8 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <h4>3.3.2　视频 VAE · 通道、卷积与压缩率</h4>
 
 
+
+
 <div><table>
 <tr><th>参数</th><th>Wan2.2 编码端</th><th>LightVAE 解码端</th></tr>
 <tr><td>基础通道与倍数</td><td>160 × [1,2,4,4]</td><td>64 × [1,2,4,4]，逆序恢复</td></tr>
@@ -759,6 +868,8 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <h3>4.1　CleanForward · 首 Chunk 的 KV 写回</h3>
 
 
+
+
 <p><b>为什么还需要一次前向？</b> 第三次预测读取 t = 0.75 的视频状态，Euler 更新后才得到 t = 0 的 BodyLatent。固定前缀需要最终视频对应的 KV。默认策略在首 Chunk 额外执行一次 <code>forward_with_context(..., timestep=0.0, commit=True)</code>，重新生成 29 层的音视频 KV。</p>
 
 
@@ -771,6 +882,8 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 第三次 Euler 更新得到 BodyLatent 后，以相同音频和条件再运行一次 29 层主干。只提交各层 KV，速度输出丢弃，BodyLatent 原样进入精修路径。
 
 上层　[Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理 / CleanForward](#vi-overview)
+
+正文与表格　[ChunkAudioFeatures → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding)
 
 [![图 17　CleanForward · 首 Chunk 在 t = 0 重算并提交 KV](../assets/graphs/vi-clean.svg)](../assets/graphs/vi-clean.svg)
 
@@ -797,6 +910,8 @@ PortraitKV 与 HeadAudioKV 分别是预填充写入的初始 VideoHistory 和 Au
 
 
 
+
+
 <a name="vi-history"></a>
 
 **图 18　VideoHistory · 后续 Chunk 的音视频 KV 淘汰**
@@ -807,7 +922,7 @@ PortraitKV 与 HeadAudioKV 分别是预填充写入的初始 VideoHistory 和 Au
 
 [![图 18　VideoHistory · 后续 Chunk 的音视频 KV 淘汰](../assets/graphs/vi-history.svg)](../assets/graphs/vi-history.svg)
 
-SinkVideoKV、SinkAudioKV 是 CleanForward 提交后的固定前缀。滚动区保留最近 5 个非固定 Chunk，KrNext = min(Kr + 1728, 8640)，KaNext = min(Ka + 25, 125)。历史视频长度 Kh = 2304 + Kr，音频长度 Ka0 = 33 + Ka，上限分别为 10944 和 158。当前 25 行音频额外参与注意力，连同历史最多 183 行。
+<span>黑色实线为常规路径　<b>橙色虚线为后续 Chunk</b>　<b>绿色虚线表示状态传递</b></span><br>裁剪后的 NextHistory 与 NextAudioHistory 分别作为下一 Chunk 的视频和音频滚动 KV。SinkVideoKV、SinkAudioKV 是 CleanForward 提交后的固定前缀。滚动区保留最近 5 个非固定 Chunk，KrNext = min(Kr + 1728, 8640)，KaNext = min(Ka + 25, 125)。历史视频长度 Kh = 2304 + Kr，音频长度 Ka0 = 33 + Ka，上限分别为 10944 和 158。当前 25 行音频额外参与注意力，连同历史最多 183 行。
 
 [Mermaid 源码](../assets/graphs/vi-history.mmd)
 
@@ -831,6 +946,8 @@ SinkVideoKV、SinkAudioKV 是 CleanForward 提交后的固定前缀。滚动区�
 <a name="cost"></a>
 
 <h3>4.3　Avatar Pro · 计算量、显存与并行通信</h3>
+
+
 
 
 <div><table><tr><th>位置</th><th>一次主体前向的逻辑工作量</th><th>不包含</th></tr>
@@ -860,6 +977,8 @@ SinkVideoKV、SinkAudioKV 是 CleanForward 提交后的固定前缀。滚动区�
 <h3>5.1　25 帧输出与运行条件</h3>
 
 
+
+
 <p>Ascend 950DT × 4，vLLM-Omni 0.35.0 开发版，固定到 <a href="https://github.com/vllm-project/vllm-omni/tree/e4e622cce2afa3e0821f7b794f62ee14575198f1">e4e622cce</a>。主干、精修和 KV 源文件的哈希与上游一致。部署包含额外的阶段检查和 CPU 音频卷积调整，源码链接对应未修改的上游行号。</p>
 
 
@@ -869,6 +988,8 @@ SinkVideoKV、SinkAudioKV 是 CleanForward 提交后的固定前缀。滚动区�
 <a name="reproduction"></a>
 
 <h4>5.1.1　通信与音频编码复现条件</h4>
+
+
 
 
 <p>首次四卡通信停在 ReduceScatter 建链。本次成功运行采用 <code>HCCL_ALGO="allgather:mesh;reducescatter:mesh;allreduce:mesh"</code>。另一次试验的 DAC 特征存在非有限值。在本机 ARM CPU 音频编码卷积作用域关闭 MKLDNN 后，同一输入的 DAC 特征恢复正常。该处理限定在本次环境。</p>

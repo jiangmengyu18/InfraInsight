@@ -88,5 +88,6 @@ nav a.subsection{margin:3px 0 0 var(--chapter-width);font-size:14px;line-height:
 nav a.detail{margin:2px 0 0 calc(var(--chapter-width) + var(--sub-width));font-size:13px;line-height:1.6;color:#465e79}
 nav a.subsection:hover,nav a.detail:hover{color:#0756b7;text-decoration:underline}
 h3[id],h4[id]{scroll-margin-top:14px}
-h4[id]{margin-left:var(--sub-width)}
+.detail-return{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;font-size:14px;color:#36567d}
+.detail-return .return-node{margin-left:0}
 @media(max-width:760px){.toc-list{columns:1}}

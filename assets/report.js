@@ -31,7 +31,9 @@ for (const link of document.querySelectorAll('.zoom')) {
 }
 // Diagram IDs remain stable when sections are reordered.
 const figures = new Map([...document.querySelectorAll('figure[data-graph]')].map(f => [f.dataset.graph, f]));
-const numberOf = key => figures.get(key).querySelector('figcaption b').textContent.split('　')[0];
+const headingFor = key => document.getElementById(key);
+const numberOf = key => (figures.get(key)?.querySelector('figcaption b') ?? headingFor(key)).textContent.split('　')[0];
+const titleOf = key => diagramIndex[key]?.title ?? headingFor(key).textContent.split('　').slice(1).join('　');
 const make = (tag, cls, value) => {
   const el = document.createElement(tag);
   el.className = cls;
@@ -42,6 +44,7 @@ const callSite = link => [link.scope, link.op].filter(Boolean).join(" / ");
 const parents = new Map();
 for (const [key] of figures) {
   for (const link of diagramIndex[key].links) {
+    if (!figures.has(link.to)) continue;
     if (!parents.has(link.to)) parents.set(link.to, []);
     parents.get(link.to).push({from:key, op:callSite(link), id:link.id, kind:link.kind});
   }
@@ -61,7 +64,7 @@ function navigate(key, trail, node) {
   if (dialog.open) dialog.close();
   history.pushState({diagramTrail:trail}, '', '#'+key);
   refreshPath(key);
-  const figure = figures.get(key);
+  const figure = figures.get(key) ?? headingFor(key);
   const target = node && figure.querySelector('[data-node="'+node+'"]');
   if (target) {
     target.scrollIntoView({block:'center'});
@@ -84,8 +87,22 @@ function jump(key, title, fn) {
 function descend(from, link) {
   navigate(link.to, [...routeFor(from), {from, to:link.to, id:link.id, op:callSite(link), kind:link.kind}]);
 }
+const detailReturn = make('div','detail-return');
 function refreshPath(key) {
-  if (!figures.has(key)) return;
+  detailReturn.remove();
+  if (!figures.has(key)) {
+    const route = history.state?.diagramTrail;
+    const step = route?.at(-1);
+    const heading = headingFor(key);
+    if (!heading || step?.to !== key || !figures.has(step.from)) return;
+    const up = jump(step.from, '↑ 返回'+numberOf(step.from)+' · '+step.op,
+                    ()=>navigate(step.from,route.slice(0,-1),step.id));
+    up.classList.add('return-node');
+    detailReturn.replaceChildren(up);
+    heading.tabIndex = -1;
+    heading.after(detailReturn);
+    return;
+  }
   const path = figures.get(key).querySelector('.diagram-path');
   const route = routeFor(key);
   path.replaceChildren();
@@ -122,7 +139,7 @@ function annotate(stage, key) {
     const [x,y,w,h] = link.box;
     button.className='diagram-node';
     button.dataset.node=link.id;
-    button.title=callSite(link)+' · '+link.kind+' → '+numberOf(link.to)+' '+diagramIndex[link.to].title;
+    button.title=callSite(link)+' · '+link.kind+' → '+numberOf(link.to)+' '+titleOf(link.to);
     button.setAttribute('aria-label',button.title);
     Object.assign(button.style,{left:x+'%',top:y+'%',width:w+'%',height:h+'%'});
     stage.append(button);
@@ -137,7 +154,7 @@ for (const [key,figure] of figures) {
   figure.tabIndex=-1;
   const head=make('div','diagram-context');
   head.append(make('div','diagram-path'),make('p','diagram-binding'),make('p','diagram-note',info.note));
-  if (!parents.has(key)) head.append(make('p','diagram-note','点击带 ↗ 的框查看关联图，点击图中空白处放大。'));
+  if (!parents.has(key)) head.append(make('p','diagram-note','点击带 ↗ 的节点查看子图、正文或参数表，点击图中空白处放大。'));
   const routes=make('div','diagram-routes');
   const seen=new Set();
   for (const link of info.links) {
@@ -146,7 +163,7 @@ for (const [key,figure] of figures) {
     seen.add(tag);
     const label=callSite(link)+' · '+link.kind+' → '+numberOf(link.to);
     const child=jump(link.to,label,()=>descend(key,link));
-    child.title=diagramIndex[link.to].title;
+    child.title=titleOf(link.to);
     routes.append(child);
   }
   if (seen.size) head.append(routes);
@@ -179,9 +196,11 @@ for (const [key,figure] of figures) {
 const currentKey=()=>location.hash.slice(1);
 function restoreFigure() {
   const key=currentKey();
-  if (figures.has(key)) refreshPath(key);
+  refreshPath(key);
 }
 window.addEventListener('popstate',restoreFigure);
+window.addEventListener('hashchange',restoreFigure);
+restoreFigure();
 if (figures.has(currentKey())) {
   window.addEventListener('load',()=>figures.get(currentKey())?.scrollIntoView(),{once:true});
 }

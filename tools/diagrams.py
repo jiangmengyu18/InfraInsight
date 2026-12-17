@@ -107,19 +107,27 @@ def validate(keys):
     assert visited == set(keys), ("unreachable diagrams", set(keys) - visited)
 
 
+def detail_links(key):
+    for node, (op, target, *scope) in MAP[key].get("details", {}).items():
+        yield {"id": node, "op": op, "to": target, "kind": "说明",
+               **({"scope": scope[0]} if scope else {})}
+
+
 def generate():
+    public = {}
     for key, info in MAP.items():
         tree = ElementTree.parse(ROOT / "assets/graphs" / (key + ".svg")).getroot()
         parents = {child: parent for parent in tree.iter() for child in parent}
         nodes = {n.get("id").rsplit("-", 1)[0]: n for n in tree.iter()
                  if "node" in n.get("class", "").split()}
-        for link in info["links"]:
+        links = info["links"] + list(detail_links(key))
+        public[key] = {field: info[field] for field in ("title", "note", "context") if field in info}
+        public[key]["links"] = links
+        for link in links:
             node = nodes["flowchart-" + link["id"]]
             name = "".join(node.itertext()).split("×")[0].strip()
             assert name == link["op"], (key, link["id"], name, link["op"])
             link["box"] = bounds(tree, node, parents)
-    public = {key: {field: info[field] for field in ("title", "note", "links", "context") if field in info}
-              for key, info in MAP.items()}
     return "const diagramIndex = " + json.dumps(public, ensure_ascii=False, indent=2) + ";\n"
 
 
