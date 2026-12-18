@@ -12,7 +12,7 @@
   - [1.2　模型参数与分模块权重分析](#core-weights)
     - [1.2.1　系列模型参数量与权重大小](#weight-summary)
     - [1.2.2　权重布局与逐层明细](#weights)
-    - [1.2.3　AR 与 DiT 的权重关系](#sharing)
+    - [1.2.3　版本差异与 AR、DiT 权重关系](#sharing)
     - [1.2.4　Embedding 与 LMHead](#core-text)
     - [1.2.5　HunYuanAttention · GQA 投影](#core-attn)
     - [1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe)
@@ -122,12 +122,12 @@
 
 
 <div><table>
-<tr><th>检查点</th><th>分片 / 张量</th><th>文件总字节</th><th>权重核对方式</th></tr>
-<tr><td>Base</td><td>32 / 5161</td><td>168,540,402,060</td><td>本地 safetensors 文件头</td></tr>
-<tr><td>Instruct</td><td>32 / 5161</td><td>168,540,402,060</td><td>固定版本远端文件清单与索引</td></tr>
-<tr><td>Instruct-Distil</td><td>32 / 5169</td><td>168,611,738,812</td><td>本地 safetensors 文件头</td></tr>
-<tr><td>Instruct-Distil MXFP8</td><td>21 / 9425</td><td>88,718,895,230</td><td>含量化 scale 的本地文件头</td></tr></table></div>
-<p>Instruct-Distil 原始文件共 83,044,867,427 个元素，包含视觉编码器和 VAE。Instruct 仅核对远端索引，投影规格按配置推导，未纳入逐张量查询。与 Base 文件等大不代表权重值相同。</p>
+<tr><th>模型 / 模块</th><th>参数量</th><th>原始文件（精度 / 分片数 / 张量数 / 权重大小）</th><th>量化文件（精度 / 分片数 / 张量数 / 权重大小）</th></tr>
+<tr><td>Base</td><td>83.01B</td><td>BF16 + FP32 / 32 / 5161 / 156.97 GiB</td><td>—</td></tr>
+<tr><td>Instruct</td><td>约 83.01B（配置推算）</td><td>未核验 / 32 / 5161 / 156.97 GiB</td><td>—</td></tr>
+<tr><td>Instruct-Distil</td><td>83.04B</td><td>BF16 + FP32 / 32 / 5169 / 157.03 GiB</td><td>MXFP8 / 21 / 9425 / 82.63 GiB</td></tr>
+</table></div>
+<p>各版本按完整检查点统计，包含视觉编码器和 VAE。Instruct 的分片数、张量数和文件大小来自远端清单与索引，参数量按配置推算，未纳入逐张量查询。</p>
 
 
 
@@ -146,9 +146,12 @@
 
 <a name="sharing"></a>
 
-<h4>1.2.3　AR 与 DiT 的权重关系</h4>
+<h4>1.2.3　版本差异与 AR、DiT 权重关系</h4>
 
 
+
+
+<p>Base 和 Instruct-Distil 的原始检查点中，主干同名矩阵规格一致，权重值各自独立。Instruct 的主干规格按配置推导。Instruct-Distil 另有<a href="#core-image">目标时间与引导强度投影</a>，含偏置共增加 35,667,968 个参数。</p>
 
 
 <p>两阶段使用相同的 32 层主干规格。共享适配器可绑定 Embedding、主干归一化、注意力、路由及专家矩阵，LMHead 和图像专用投影留在各自阶段。实际共享要求运行时完成绑定，分卡部署不能据此扣除一份显存。逐层 KV 属于请求状态，与共享参数分开管理。</p>
@@ -241,7 +244,7 @@
 
 
 
-<p>选列首尾卷积及三组条件 MLP。每组 MLP 先将 256 维特征映射至 4096 维，再保持宽度。两个 TimestepEmbedder 分别接收当前时间 t 和目标时间 r。</p>
+<p>各版本均用 timestep_emb 编码当前时间 t。蒸馏版另用 timestep_r_emb 编码目标时间 r、guidance_emb 编码引导强度 g。三组 MLP 的层宽一致。</p>
 
 
 <div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
@@ -789,7 +792,7 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <p>在当前 Omni 请求布局中，Base 和 Instruct 的生成段只有一个时间标记。标准 CFG 在引导强度大于 1 时构造条件和无条件两路，分别预测后再组合。引导强度不超过 1 时只走单路。Instruct 的视觉与指令条件改变前缀，图像网格大小不随提示长度改变。</p>
 
 
-<p>Instruct-Distil 增加 guidance_emb 和 timestep_r_emb。<a href="#core-image">两组条件 MLP</a> 含偏置合计新增 35,667,968 个元素。蒸馏版以单路运行，官方推荐 8 步。8 步与后文 Cache-DiT 是两个独立选择。</p>
+<p>蒸馏版通过<a href="#core-image">条件投影</a>实现单路引导，官方推荐 8 步。8 步与后文 Cache-DiT 是两个独立选择。</p>
 
 <a name="optimization"></a>
 

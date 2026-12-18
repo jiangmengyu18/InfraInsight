@@ -150,19 +150,19 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 
 <div><table>
-<tr><th>模块</th><th>原始主干元素数</th><th>原始文件</th><th>量化文件</th></tr>
-<tr><td>Avatar Pro</td><td>132,793,313,072</td><td>BF16 56 片 / 823 张量 / 265,616,101,496 B</td><td>W4A8 12 片 / 1858 张量 / 88,908,769,576 B</td></tr>
-<tr><td>Avatar Mini</td><td>19,208,153,136</td><td>BF16 5 片 / 614 张量 / 38,416,379,736 B</td><td>INT8 4 片 / 852 张量 / 26,299,784,112 B</td></tr>
-<tr><td>Editing Pro</td><td>125,019,960,880</td><td>BF16 56 片 / 559 张量 / 250,069,365,216 B</td><td>W4A8 12 片 / 1246 张量 / 81,712,507,912 B</td></tr>
-<tr><td>Editing Mini</td><td>12,774,445,104</td><td>BF16 4 片 / 395 张量 / 25,548,937,392 B</td><td>INT8 3 片 / 537 张量 / 18,017,229,088 B</td></tr>
-<tr><td>Avatar 精修</td><td>—</td><td>—</td><td>INT8 3 片 / 662 张量 / 16,747,318,760 B</td></tr>
-<tr><td>Editing 精修</td><td>—</td><td>—</td><td>INT8 2 片 / 371 张量 / 8,471,107,200 B</td></tr>
-<tr><td>LightVAE</td><td>—</td><td>1 片 / 220 张量 / 279,772,064 B</td><td>—</td></tr>
-<tr><td>T5Gemma 完整文件</td><td>—</td><td>9 片 / 1180 张量 / 40,666,951,336 B</td><td>—</td></tr>
-<tr><td>Wav2Vec2</td><td>—</td><td>1 片 / 212 张量 / 377,607,901 B</td><td>—</td></tr>
-<tr><td>DAC</td><td>—</td><td>1 片 / 240 张量 / 522,284,624 B</td><td>—</td></tr>
+<tr><th>模型 / 模块</th><th>参数量</th><th>原始文件（精度 / 分片数 / 张量数 / 权重大小）</th><th>量化文件（精度 / 分片数 / 张量数 / 权重大小）</th></tr>
+<tr><td>共用 · T5Gemma</td><td>20.33B</td><td>BF16 / 9 / 1180 / 37.87 GiB</td><td>—</td></tr>
+<tr><td>共用 · LightVAE</td><td>0.07B</td><td>FP32 / 1 / 220 / 0.26 GiB</td><td>—</td></tr>
+<tr><td>Avatar Pro</td><td>132.79B</td><td>BF16 / 56 / 823 / 247.37 GiB</td><td>W4A8 / 12 / 1858 / 82.80 GiB</td></tr>
+<tr><td>Avatar Mini</td><td>19.21B</td><td>BF16 / 5 / 614 / 35.78 GiB</td><td>INT8 / 4 / 852 / 24.49 GiB</td></tr>
+<tr><td>Avatar 精修</td><td>12.93B</td><td>—</td><td>INT8 / 3 / 662 / 15.60 GiB</td></tr>
+<tr><td>Avatar · Wav2Vec2</td><td>0.09B</td><td>FP32 / 1 / 212 / 0.35 GiB</td><td>—</td></tr>
+<tr><td>Avatar · DAC</td><td>0.13B</td><td>FP32 / 1 / 240 / 0.49 GiB</td><td>—</td></tr>
+<tr><td>Editing Pro</td><td>125.02B</td><td>BF16 / 56 / 559 / 232.90 GiB</td><td>W4A8 / 12 / 1246 / 76.10 GiB</td></tr>
+<tr><td>Editing Mini</td><td>12.77B</td><td>BF16 / 4 / 395 / 23.79 GiB</td><td>INT8 / 3 / 537 / 16.78 GiB</td></tr>
+<tr><td>Editing 精修</td><td>6.50B</td><td>—</td><td>INT8 / 2 / 371 / 7.89 GiB</td></tr>
 </table></div>
-<p>主干按任务独立统计，原始与量化文件二选一。Wan2.2 教师文件另占 2,818,839,170 B，推理只取编码端。T5Gemma 与 DAC 文件均含解码参数，文件大小不等于运行显存。</p>
+<p>两项任务共用 T5Gemma 和 LightVAE，以及 <a href="#video-vae">Wan2.2 编码端</a>。Wan2.2 教师文件含原解码器，共 2.63 GiB。T5Gemma 和 DAC 按完整文件统计。精修器按 INT8 权重和偏置计参数量，排除独立量化 scale。</p>
 
 
 
@@ -187,18 +187,23 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 返回关联图　[图 05 patch_embed](#vi-prefill) · [图 06 patch_embed](#vi-decode) · [图 07 DenseMLP](#vi-block) · [图 18 patch_embed](#vi-static)
 
 
-<p>线性层按 [输出维,输入维] 表示逻辑 Shape。文件列依次给出物理 Shape、类型和单张量大小，相同规格合并显示。数量按检查点统计，星号匹配编号。<a href="#vi-static">Editing Pro 的 patch_embed</a> 与 Avatar Pro 规格相同。两者第 0 层 DenseMLP 的 FC1 在 Avatar 中按四份存储，在 Editing 中保留全局输出轴。</p>
+<p>Avatar 与 Editing 分别加载主干与精修器。“两任务”表示两个检查点的权重规格一致，数量按单个检查点计算。音频分支仅用于 Avatar。Pro 第 0 层 DenseMLP 的 FC1 和 FC2 在 Avatar 中按四份存储，Editing 保留全局矩阵。</p>
+
+
+<p>线性层逻辑 Shape 为 [输出维,输入维]。文件列依次为物理 Shape、类型和单张量大小。星号匹配编号。</p>
 
 
 
 <div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
-<tr><td>Avatar Pro · <a href="#vi-decode">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td colspan="2">[4096,48] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-decode">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td colspan="2">[4096,48] · BF16 · 384 KiB</td><td>1</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-decode">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,832]</td><td colspan="2">[4096,832] · BF16 · 6.5 MiB</td><td>1</td></tr>
-<tr><td>Avatar Pro · <a href="#vi-prefill">c_embed</a></td><td><code>c_embed.y_proj.weight</code></td><td>[4096,3584]</td><td colspan="2">[4096,3584] · BF16 · 28 MiB</td><td>1</td></tr>
-<tr><td>Avatar Pro · <a href="#vi-decode">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td colspan="2">[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-prefill">c_embed</a></td><td><code>c_embed.y_proj.weight</code></td><td>[4096,3584]</td><td colspan="2">[4096,3584] · BF16 · 28 MiB</td><td>1</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-decode">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td colspan="2">[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[4,6144,4096] · BF16 · 192 MiB</td><td>[4,6144,2048] · U8 · 48 MiB</td><td>1</td></tr>
 <tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[24576,4096] · BF16 · 192 MiB</td><td>[24576,2048] · U8 · 48 MiB</td><td>1</td></tr>
-<tr><td>Avatar Mini · <a href="#vi-mini">Int8Linear</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · BF16 · 170 MiB</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4,4096,6144] · BF16 · 192 MiB</td><td>[4,4096,3072] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4096,24576] · BF16 · 192 MiB</td><td>[4096,12288] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Mini（两任务） · <a href="#vi-mini">Int8Linear</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · BF16 · 170 MiB</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
 </tbody></table></div>
 
 
@@ -212,14 +217,14 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 返回关联图　[图 08 x_qkv / a_qkv](#vi-attn)
 
 
-<p>x_qkv 与 a_qkv 的首轴对应四个分片。W4A8 将两个 4 bit 权重打包为一个 U8。</p>
+<p>x_qkv 与 a_qkv 的首轴对应四个分片。文本输出投影 c_proj 在 Avatar Pro 中按四份存储，Editing Pro 使用全局矩阵。W4A8 将两个 4 bit 权重打包为一个 U8。</p>
 
 
 
 <div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
-<tr><td>Avatar Pro · <a href="#vi-attn">x_qkv</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,4096] · BF16 · 96 MiB</td><td>[4,3072,2048] · U8 · 24 MiB</td><td>29</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-attn">x_qkv</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,4096] · BF16 · 96 MiB</td><td>[4,3072,2048] · U8 · 24 MiB</td><td>29</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-attn">a_qkv</a></td><td><code>vidu_blocks.*.self_attention.a_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,4096] · BF16 · 96 MiB</td><td>[4,3072,2048] · U8 · 24 MiB</td><td>29</td></tr>
-<tr><td>Avatar Pro · <a href="#vi-attn">x_proj</a></td><td><code>vidu_blocks.*.self_attention.x_proj.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16 · 32 MiB</td><td>[4096,2048] · U8 · 8 MiB</td><td>29</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-attn">x_proj</a></td><td><code>vidu_blocks.*.self_attention.x_proj.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16 · 32 MiB</td><td>[4096,2048] · U8 · 8 MiB</td><td>29</td></tr>
 </tbody></table></div>
 
 
@@ -238,10 +243,10 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 
 <div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
-<tr><td>Avatar Pro · <a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.proj.weight</code></td><td>[4096,4096]</td><td colspan="2">[4,1024,4096] · BF16 · 32 MiB</td><td>28</td></tr>
-<tr><td>Avatar Pro · <a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.gate.weight</code></td><td>[256,4096]</td><td colspan="2">[4,256,1024] · BF16 · 2 MiB</td><td>28</td></tr>
-<tr><td>Avatar Pro · <a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc1.weight</code></td><td>[256,1920,4096]</td><td>[4,256,4096,480] · BF16 · 3,840 MiB</td><td>[4,256,512,2048] · U8 · 1,024 MiB</td><td>28</td></tr>
-<tr><td>Avatar Pro · <a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc2.weight</code></td><td>[256,4096,1920]</td><td>[4,256,480,4096] · BF16 · 3,840 MiB</td><td>[4,256,4096,256] · U8 · 1,024 MiB</td><td>28</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.proj.weight</code></td><td>[4096,4096]</td><td colspan="2">[4,1024,4096] · BF16 · 32 MiB</td><td>28</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.gate.weight</code></td><td>[256,4096]</td><td colspan="2">[4,256,1024] · BF16 · 2 MiB</td><td>28</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc1.weight</code></td><td>[256,1920,4096]</td><td>[4,256,4096,480] · BF16 · 3,840 MiB</td><td>[4,256,512,2048] · U8 · 1,024 MiB</td><td>28</td></tr>
+<tr><td>Pro（两任务） · <a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc2.weight</code></td><td>[256,4096,1920]</td><td>[4,256,480,4096] · BF16 · 3,840 MiB</td><td>[4,256,4096,256] · U8 · 1,024 MiB</td><td>28</td></tr>
 </tbody></table></div>
 
 
@@ -255,17 +260,17 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 返回关联图　[图 11 patch_embed](#vi-refine)
 
 
-<p>以下为 Avatar 精修器的 INT8 检查点。a_embed 仅读取 DAC 特征，Editing 精修器没有音频分支。</p>
+<p>两项任务的精修器均使用 24 层视频分支。Avatar 另有 a_embed，仅读取 DAC 特征。</p>
 
 
 
 <div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型 · 大小</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#vi-refine">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td>[4096,48] · BF16 · 384 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-refine">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,64]</td><td>[4096,64] · BF16 · 512 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-joint">QKVLinear</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[12288,4096] · I8 · 48 MiB</td><td>24</td></tr>
-<tr><td><a href="#vi-refblock">GatedMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
-<tr><td><a href="#vi-refblock">GatedMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,10880]</td><td>[4096,10880] · I8 · 42.5 MiB</td><td>24</td></tr>
-<tr><td><a href="#vi-refine">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td>[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td>精修（两任务） · <a href="#vi-refine">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td>[4096,48] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td>Avatar 精修 · <a href="#vi-refine">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,64]</td><td>[4096,64] · BF16 · 512 KiB</td><td>1</td></tr>
+<tr><td>精修（两任务） · <a href="#vi-joint">QKVLinear</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[12288,4096] · I8 · 48 MiB</td><td>24</td></tr>
+<tr><td>精修（两任务） · <a href="#vi-refblock">GatedMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
+<tr><td>精修（两任务） · <a href="#vi-refblock">GatedMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,10880]</td><td>[4096,10880] · I8 · 42.5 MiB</td><td>24</td></tr>
+<tr><td>精修（两任务） · <a href="#vi-refine">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td>[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
 </tbody></table></div>
 
 
