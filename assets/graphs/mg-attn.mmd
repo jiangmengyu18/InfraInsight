@@ -1,0 +1,30 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    AttentionInput["AttentionInput"] -->|"AttentionInput: [S,3072]"| PreNorm["RMSNorm"]
+    PreNorm -->|"Normalized: [S,3072]"| QKV["QKVLinear"]
+    PreNorm -->|"Normalized: [S,3072]"| G["GateLinear"]
+    G -->|"GateLogits: [S,24]"| Sigmoid["Sigmoid"]
+    QKV -->|"Projected: [S,9216]"| Split["Split"]
+    Split -->|"Query: [S,24,128]"| QN["RMSNorm"]
+    Split -->|"Key: [S,24,128]"| KN["RMSNorm"]
+    QN -->|"NormQ: [S,24,128]"| IQ["InversePermute"]
+    KN -->|"NormK: [S,24,128]"| IK["InversePermute"]
+    Split -->|"Value: [S,24,128]"| IV["InversePermute"]
+    IQ -->|"OrderedQ: [S,24,128]"| QR["RoPE"]
+    IK -->|"OrderedK: [S,24,128]"| KR["RoPE"]
+    Rotary["Rotary"] -->|"Rotary: [S,96]"| QR
+    Rotary -->|"Rotary: [S,96]"| KR
+    QR -->|"RotatedQ: [S,24,128]"| FA["VarlenAttention"]
+    KR -->|"RotatedK: [S,24,128]"| FA
+    IV -->|"OrderedV: [S,24,128]"| FA
+    CuSeqLens["CuSeqLens"] -->|"CuSeqLens: [Bcfg+1]"| FA
+    SinkLogits["SinkLogits"] -->|"SinkLogits: [1,24]"| FA
+    FA -->|"Context: [S,24,128]"| Permute["Permute"]
+    Permute -->|"OrderedContext: [S,24,128]"| Mul["Mul"]
+    Sigmoid -->|"Gate: [S,24,1]"| Mul
+    Mul -->|"Gated: [S,24,128]"| Flatten["Flatten"]
+    Flatten -->|"FlatContext: [S,3072]"| O["OutputLinear"]
+    O -->|"AttentionOutput: [S,3072]"| AttentionOutput["AttentionOutput"]
+    class FA core

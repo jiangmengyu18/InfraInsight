@@ -1,0 +1,15 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    CameraTokens["CameraTokens"] -->|"CameraTokens: [1,S,5120]"| C1["InjectorLinear"]
+    C1 -->|"CameraHidden: [1,S,5120]"| SiLU["SiLU"]
+    SiLU -->|"CameraActive: [1,S,5120]"| C2["InjectorLinear"]
+    C2 -->|"CameraDelta: [1,S,5120]"| Add["Add"]
+    CameraTokens -->|"CameraTokens: [1,S,5120]"| Add
+    Add -->|"CameraFeatures: [1,S,5120]"| SL["ScaleLinear"]
+    Add -->|"CameraFeatures: [1,S,5120]"| SH["ShiftLinear"]
+    SL -->|"CameraScale: [1,S,5120]"| Pair["Pair"]
+    SH -->|"CameraShift: [1,S,5120]"| Pair
+    Pair -->|"CameraParams: [2,1,S,5120]"| CameraParams["CameraParams"]
+    class SL,SH core

@@ -1,0 +1,30 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    ModelInput["ModelInput"] -->|"ModelInput: [1,36,3,h,w]"| Patch["Conv3d"]
+    Patch -->|"PatchGrid: [1,5120,3,h/2,w/2]"| Flatten["Flatten"]
+    Flatten -->|"BlockInput: [1,S,5120]"| B["LingBotAttentionBlock ×40"]
+    CameraGrid["CameraGrid"] -->|"CameraGrid: [1,384,3,h,w]"| Fold["Rearrange"]
+    Fold -->|"CameraPatches: [1,S,1536]"| CP["CameraLinear"]
+    CP -->|"CamBase: [1,S,5120]"| C1["Linear"]
+    C1 -->|"CamHidden: [1,S,5120]"| SiLU["SiLU"]
+    SiLU -->|"CamActive: [1,S,5120]"| C2["Linear"]
+    C2 -->|"CamDelta: [1,S,5120]"| Add["Add"]
+    CP -->|"CamBase: [1,S,5120]"| Add
+    Add -->|"CameraTokens: [1,S,5120]"| B
+    TextFeatures["TextFeatures"] -->|"TextFeatures: [1,T,4096]"| TE["TextEmbedding"]
+    TE -->|"TextTokens: [1,T,5120]"| B
+    Timestep["Timestep"] -->|"Timestep: [1]"| TT["TimeEmbedding"]
+    TT -->|"TimeFeatures: [1,3,5120]"| Proj["TimeProjection"]
+    Proj -->|"TimeMod: [1,3,6,5120]"| B
+    HistoryKV["HistoryKV"] -->|"HistoryKV: [2,40,P,40,128]"| Slice["LayerSlice"]
+    Slice -->|"LayerHistory: [2,P,40,128]"| B
+    B -->|"LayerKV: [2,K,40,128]"| Stack["Stack"]
+    Stack -->|"CommittedKV: [2,40,K,40,128]"| CommittedKV["CommittedKV"]
+    B -->|"BlockOutput: [1,S,5120]"| Head["Head"]
+    TT -->|"TimeFeatures: [1,3,5120]"| Head
+    Head -->|"PatchFlow: [1,S,64]"| Unpatchify["Unpatchify"]
+    Unpatchify -->|"Flow: [1,16,3,h,w]"| Flow["Flow"]
+    class Patch,CP,Head core
+    class B key

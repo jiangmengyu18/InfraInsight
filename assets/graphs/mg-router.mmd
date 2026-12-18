@@ -1,0 +1,25 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    HeadInput["HeadInput"] -->|"HeadInput: [S,12,256]"| Router["Einsum"]
+    Router -->|"RouterLogits: [12,S,256]"| Sigmoid["Sigmoid"]
+    Sigmoid -->|"Scores: [12,S,256]"| Add["Add"]
+    ExpertBias["ExpertBias"] -->|"ExpertBias: [12,1,256]"| Add
+    Add -->|"Selection: [12,S,256]"| TopK["TopK"]
+    TopK -->|"Indices: [12,S,6]"| Gather["Gather"]
+    Sigmoid -->|"Scores: [12,S,256]"| Gather
+    Gather -->|"Selected: [12,S,6]"| Normalize["Normalize"]
+    Normalize -->|"UnitScores: [12,S,6]"| Scale["Scale"]
+    HeadInput -->|"HeadInput: [S,12,256]"| Dispatch["Dispatch"]
+    TopK -->|"Indices: [12,S,6]"| Dispatch
+    Dispatch -->|"ExpertInput: [m,256]"| GL["GateLinear"]
+    Dispatch -->|"ExpertInput: [m,256]"| UL["UpLinear"]
+    GL -->|"GateValues: [m,1280]"| SwiGLU7["SwiGLU7"]
+    UL -->|"UpValues: [m,1280]"| SwiGLU7
+    SwiGLU7 -->|"Active: [m,1280]"| DL["DownLinear"]
+    DL -->|"ExpertOutput: [m,256]"| Unshuffle["Unshuffle"]
+    Unshuffle -->|"Candidates: [S,12,6,256]"| WeightedSum["WeightedSum"]
+    Scale -->|"Weights: [12,S,6]"| WeightedSum
+    WeightedSum -->|"HeadOutput: [S,12,256]"| HeadOutput["HeadOutput"]
+    class TopK,WeightedSum core

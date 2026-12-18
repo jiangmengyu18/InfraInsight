@@ -1,0 +1,27 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    Noise["Noise"] -->|"Noise: [1,16,3,h,w]"| Select["Select"]
+    Select -->|"CurrentSample: [1,16,3,h,w]"| Cat["Concat"]
+    ImageCondition["ImageCondition"] -->|"ImageCondition: [1,20,3,h,w]"| Cat
+    Cat -->|"ModelInput: [1,36,3,h,w]"| D["WorldTransformer"]
+    TextFeatures["TextFeatures"] -->|"TextFeatures: [1,T,4096]"| D
+    CameraGrid["CameraGrid"] -->|"CameraGrid: [1,384,3,h,w]"| D
+    HistoryKV["HistoryKV"] -->|"HistoryKV: [2,40,P,40,128]"| D
+    Schedule["Schedule"] -->|"Schedule: [4,3]"| Time["SelectTimestep"]
+    Time -->|"Timestep: [1] (probe / t=0)"| D
+    D -->|"Flow: [1,16,3,h,w] (probe)"| X["FlowInversion"]
+    Select -->|"CurrentSample: [1,16,3,h,w]"| X
+    Time -->|"Sigma: [1]"| X
+    X -->|"Estimate: [1,16,3,h,w] (steps 1-3)"| Ren["ReNoise"]
+    FreshNoise["FreshNoise"] -->|"FreshNoise: [1,16,3,h,w]"| Ren
+    Time -->|"NextSigma: [1]"| Ren
+    Ren -.->|"NextSample: [1,16,3,h,w] (next)"| Select
+    X -->|"CleanLatent: [1,16,3,h,w] (step 4)"| CleanLatent["CleanLatent"]
+    X -.->|"WritebackInput: [1,16,3,h,w] (t=0)"| Cat
+    D -->|"CommittedKV: [2,40,K,40,128] (commit)"| CommittedKV["CommittedKV"]
+    class X,Ren core
+    class D key
+    linkStyle 15 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 17 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

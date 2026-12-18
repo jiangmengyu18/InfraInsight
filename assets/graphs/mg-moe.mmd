@@ -1,0 +1,23 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    FFNInput["FFNInput"] -->|"FFNInput: [S,3072]"| N["RMSNorm"]
+    N -->|"FFNNorm: [S,3072]"| SplitLinear["SplitLinear"]
+    SplitLinear -->|"SplitHidden: [S,3072]"| Reshape["Reshape"]
+    Reshape -->|"HeadInput: [S,12,256]"| MH["HeadRouter"]
+    MH -->|"HeadOutput: [S,12,256]"| Flatten["Flatten"]
+    Flatten -->|"MergedHeads: [S,3072]"| MergeLinear["MergeLinear"]
+    N -->|"FFNNorm: [S,3072]"| A["SharedFC1"]
+    A -->|"SharedPair: [S,2560]"| B["SwiGLU7"]
+    B -->|"SharedActive: [S,1280]"| C["SharedFC2"]
+    N -->|"FFNNorm: [S,3072]"| D["ModalityFC1"]
+    D -->|"SpecificPair: [S,2560]"| E["SwiGLU7"]
+    E -->|"SpecificActive: [S,1280]"| F["ModalityFC2"]
+    C -->|"GlobalShared: [S,3072]"| AddShared["Add"]
+    F -->|"ModalityShared: [S,3072]"| AddShared
+    AddShared -->|"SharedSum: [S,3072]"| Add["Add"]
+    MergeLinear -->|"RoutedOutput: [S,3072]"| Add
+    Add -->|"FFNOutput: [S,3072]"| FFNOutput["FFNOutput"]
+    class AddShared core
+    class MH key

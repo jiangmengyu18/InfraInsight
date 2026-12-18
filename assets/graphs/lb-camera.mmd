@@ -1,0 +1,14 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    Poses["Poses"] -->|"Poses: [3,4,4]"| RelativePose["RelativePose"]
+    Intrinsics["Intrinsics"] -->|"Intrinsics: [3,4]"| Rays["PixelRays"]
+    RelativePose -->|"LocalPose: [3,4,4]"| Rays
+    Rays -->|"Origin: [3,H,W,3]"| Concat["Concat"]
+    Rays -->|"Direction: [3,H,W,3]"| Concat
+    Concat -->|"RayFeatures: [3,H,W,6]"| Permute["Permute"]
+    Permute -->|"RayMap: [3,6,H,W]"| PixelUnshuffle["PixelUnshuffle"]
+    PixelUnshuffle -->|"Folded: [3,384,h,w]"| Layout["Rearrange"]
+    Layout -->|"CameraGrid: [1,384,3,h,w]"| CameraGrid["CameraGrid"]
+    class Concat,PixelUnshuffle core

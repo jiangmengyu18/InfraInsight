@@ -1,0 +1,29 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    PromptIDs["PromptIDs"] -->|"PromptIDs: [1,T]"| UMT5["UMT5"]
+    UMT5 -->|"TextFeatures: [1,T,4096]"| Runner["ARBlock"]
+    FirstRGB["FirstRGB"] -.->|"FirstRGB: [1,3,1,H,W]"| Cond["ImageConditioning"]
+    ZeroRGB["ZeroRGB"] -.->|"ZeroRGB: [1,3,4,H,W] (x3)"| Cond
+    Cond -->|"ImageCondition: [1,20,3,h,w]"| Runner
+    Poses["Poses"] -->|"Poses: [3,4,4]"| Camera["CameraEncoder"]
+    Intrinsics["Intrinsics"] -->|"Intrinsics: [3,4]"| Camera
+    Camera -->|"CameraGrid: [1,384,3,h,w]"| Runner
+    Noise["Noise"] -->|"Noise: [1,16,3,h,w]"| Runner
+    Runner -->|"CommittedKV: [2,40,K,40,128]"| Store["HistoryStore"]
+    Store -.->|"HistoryKV: [2,40,P,40,128] (next)"| Runner
+    Runner -->|"CleanLatent: [1,16,3,h,w]"| Denorm["Denorm"]
+    Denorm -->|"VAELatent: [1,16,3,h,w]"| VAE["WanDecoder"]
+    VAE -->|"FeatureState: [B,C,Fc,hc,wc]"| State["FeatureCache"]
+    State -.->|"PreviousState: [B,C,Fc,hc,wc] (next)"| VAE
+    VAE -->|"ChunkRGB: [1,3,f,H,W]"| Pack["RGBPack"]
+    Pack -->|"VideoRGB: [f,H,W,3]"| VideoRGB["VideoRGB"]
+    ZeroRGB -.->|"ZeroRGB: [1,3,4,H,W] (x2)"| Cond
+    class Cond,VAE core
+    class Runner,Camera key
+    linkStyle 2 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 3 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 10 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 14 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 17 stroke:#1d55bf,stroke-width:2px,stroke-dasharray:5 4

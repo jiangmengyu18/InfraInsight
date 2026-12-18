@@ -1,0 +1,22 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    PromptIDs["PromptIDs"] -->|"PromptIDs: [1,L]"| Qwen35["Qwen35"]
+    Qwen35 -->|"TextFeatures: [1,T,5120]"| Sampler["PreviewSampler"]
+    NegativeIDs["NegativeIDs"] -->|"NegativeIDs: [1,U]"| QN["Qwen35"]
+    QN -->|"NegativeFeatures: [1,U,5120]"| Sampler
+    Qwen35 -->|"TextFeatures: [1,T,5120] (I2VA)"| Pool["FigurePool"]
+    Pool -->|"FigureToken: [1,1,5120] (I2VA)"| Sampler
+    ReferenceRGB["ReferenceRGB"] -->|"ReferenceRGB: [1,3,1,Hr,Wr] (I2VA)"| R["ReferenceEncoder"]
+    R -->|"ImageCondition: [1,1,48,1,hr,wr] (I2VA)"| Sampler
+    VideoNoise["VideoNoise"] -->|"VideoNoise: [1,48,32,h,w]"| Sampler
+    AudioNoise["AudioNoise"] -->|"AudioNoise: [1,250,64]"| Sampler
+    Sampler -->|"FinalVideo: [1,48,32,h,w]"| TurboVAE["TurboVAE"]
+    Sampler -->|"FinalAudio: [1,250,64]"| AudioDecoder["AudioDecoder"]
+    TurboVAE -->|"DecodedRGB: [1,3,125,H,W]"| RGBPack["RGBPack"]
+    RGBPack -->|"VideoRGB: [125,H,W,3]"| VideoRGB["VideoRGB"]
+    AudioDecoder -->|"Waveform: [1,2,Wav]"| Resample["Resample"]
+    Resample -->|"StereoAudio: [A,2]"| StereoAudio["StereoAudio"]
+    class TurboVAE,AudioDecoder core
+    class Sampler key

@@ -1479,5 +1479,973 @@ const diagramIndex = {
         ]
       }
     ]
+  },
+  "mg-series": {
+    "title": "MAGI-2 Preview · 音视频联合生成",
+    "note": "272p 示例 · 448×256，10 秒，125 个 Video Frame。音频和视频分别解码。",
+    "links": [
+      {
+        "id": "Sampler",
+        "op": "PreviewSampler",
+        "to": "mg-overview",
+        "kind": "展开",
+        "box": [
+          40.98,
+          48.45606,
+          14.77903,
+          5.4104
+        ]
+      },
+      {
+        "id": "R",
+        "op": "ReferenceEncoder",
+        "to": "reference",
+        "kind": "说明",
+        "box": [
+          82.99013,
+          31.88176,
+          16.29399,
+          5.4104
+        ]
+      },
+      {
+        "id": "Qwen35",
+        "op": "Qwen35",
+        "to": "conditioning",
+        "kind": "说明",
+        "scope": "正文本",
+        "box": [
+          11.8781,
+          15.30747,
+          9.63713,
+          5.4104
+        ]
+      },
+      {
+        "id": "QN",
+        "op": "Qwen35",
+        "to": "conditioning",
+        "kind": "说明",
+        "scope": "负文本",
+        "box": [
+          35.45744,
+          31.88176,
+          9.63713,
+          5.4104
+        ]
+      },
+      {
+        "id": "Pool",
+        "op": "FigurePool",
+        "to": "reference",
+        "kind": "说明",
+        "box": [
+          19.02958,
+          31.88176,
+          11.2192,
+          5.4104
+        ]
+      },
+      {
+        "id": "TurboVAE",
+        "op": "TurboVAE",
+        "to": "decoders",
+        "kind": "说明",
+        "box": [
+          34.49443,
+          62.70784,
+          10.77038,
+          5.4104
+        ]
+      },
+      {
+        "id": "AudioDecoder",
+        "op": "AudioDecoder",
+        "to": "decoders",
+        "kind": "说明",
+        "box": [
+          50.10015,
+          62.70784,
+          13.51855,
+          5.4104
+        ]
+      }
+    ]
+  },
+  "mg-overview": {
+    "title": "PreviewSampler · 双路 CFG 与同步更新",
+    "note": "默认 100 步，每步各有一条正文本分支和一条负文本分支。",
+    "links": [
+      {
+        "id": "D",
+        "op": "PreviewTransformer",
+        "to": "mg-transformer",
+        "kind": "展开",
+        "box": [
+          64.15427,
+          40.37884,
+          11.06223,
+          4.7355
+        ]
+      },
+      {
+        "id": "P",
+        "op": "PackCFG",
+        "to": "pack",
+        "kind": "说明",
+        "box": [
+          72.06124,
+          27.90483,
+          6.757,
+          4.7355
+        ]
+      },
+      {
+        "id": "VC",
+        "op": "VideoCFG",
+        "to": "guidance",
+        "kind": "说明",
+        "box": [
+          78.29449,
+          67.35967,
+          7.1061,
+          4.7355
+        ]
+      },
+      {
+        "id": "AC",
+        "op": "AudioCFG",
+        "to": "guidance",
+        "kind": "说明",
+        "box": [
+          51.26413,
+          67.35967,
+          7.12319,
+          4.7355
+        ]
+      },
+      {
+        "id": "VS",
+        "op": "VideoUniPC",
+        "to": "guidance",
+        "kind": "说明",
+        "box": [
+          13.91528,
+          79.83368,
+          7.84928,
+          4.7355
+        ]
+      },
+      {
+        "id": "AS",
+        "op": "AudioUniPC",
+        "to": "guidance",
+        "kind": "说明",
+        "box": [
+          50.89276,
+          79.83368,
+          7.86592,
+          4.7355
+        ]
+      }
+    ]
+  },
+  "mg-transformer": {
+    "title": "PreviewTransformer · 从分发到输出投影",
+    "note": "T2VA 示例 · 每次合批 29364 行，LayerInput 的最后一维为 4×3072。",
+    "links": [
+      {
+        "id": "L",
+        "op": "LayerStack",
+        "to": "mg-block",
+        "kind": "展开",
+        "box": [
+          52.50123,
+          53.25559,
+          23.41583,
+          3.98445
+        ]
+      },
+      {
+        "id": "P",
+        "op": "PreAdapter",
+        "to": "adapters",
+        "kind": "说明",
+        "box": [
+          16.5426,
+          21.76871,
+          18.99974,
+          3.98445
+        ]
+      },
+      {
+        "id": "A",
+        "op": "PostAdapter",
+        "to": "adapters",
+        "kind": "说明",
+        "box": [
+          54.18762,
+          74.24684,
+          20.04306,
+          3.98445
+        ]
+      },
+      {
+        "id": "Dispatch",
+        "op": "Dispatch",
+        "to": "parallel",
+        "kind": "说明",
+        "box": [
+          6.31893,
+          11.27308,
+          16.17669,
+          3.98445
+        ]
+      },
+      {
+        "id": "W",
+        "op": "WriteTime",
+        "to": "pack",
+        "kind": "说明",
+        "box": [
+          30.21519,
+          32.26433,
+          17.75256,
+          3.98445
+        ]
+      }
+    ]
+  },
+  "mg-block": {
+    "title": "LayerStack · mHC 双分支与层号选择",
+    "note": "Block 0–1、38–39 使用 DenseMLP，Block 2–37 使用 MultiHeadMoE。",
+    "links": [
+      {
+        "id": "AP",
+        "op": "MHCPre",
+        "to": "mg-mhc",
+        "kind": "展开",
+        "scope": "Attention",
+        "box": [
+          14.69922,
+          21.40264,
+          14.39605,
+          3.91745
+        ]
+      },
+      {
+        "id": "AT",
+        "op": "PackedAttention",
+        "to": "mg-attn",
+        "kind": "展开",
+        "box": [
+          44.80266,
+          31.72177,
+          21.65573,
+          3.91745
+        ]
+      },
+      {
+        "id": "MO",
+        "op": "MultiHeadMoE",
+        "to": "mg-moe",
+        "kind": "展开",
+        "box": [
+          11.07528,
+          64.36079,
+          20.16042,
+          3.91745
+        ]
+      },
+      {
+        "id": "AR",
+        "op": "MHCConnect",
+        "to": "mhc",
+        "kind": "说明",
+        "scope": "Attention",
+        "box": [
+          38.13801,
+          42.0409,
+          19.01968,
+          3.91745
+        ]
+      },
+      {
+        "id": "MP",
+        "op": "MHCPre",
+        "to": "mhc",
+        "kind": "说明",
+        "scope": "FFN",
+        "box": [
+          36.51578,
+          52.36002,
+          14.39605,
+          3.91745
+        ]
+      },
+      {
+        "id": "MR",
+        "op": "MHCConnect",
+        "to": "mhc",
+        "kind": "说明",
+        "scope": "FFN",
+        "box": [
+          43.2349,
+          74.67992,
+          19.01968,
+          3.91745
+        ]
+      },
+      {
+        "id": "DE",
+        "op": "DenseMLP",
+        "to": "layers",
+        "kind": "说明",
+        "box": [
+          36.85518,
+          64.36079,
+          16.76901,
+          3.91745
+        ]
+      }
+    ]
+  },
+  "mg-attn": {
+    "title": "PackedAttention · 可变长度、Sink 与逐头门控",
+    "note": "24 个 Query Head 和 24 个 KV Head，每头 128 维。",
+    "links": [
+      {
+        "id": "QKV",
+        "op": "QKVLinear",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          23.50414,
+          16.5558,
+          10.70754,
+          3.0303
+        ]
+      },
+      {
+        "id": "FA",
+        "op": "VarlenAttention",
+        "to": "visibility",
+        "kind": "说明",
+        "box": [
+          58.17679,
+          56.46711,
+          13.27042,
+          3.0303
+        ]
+      },
+      {
+        "id": "O",
+        "op": "OutputLinear",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          76.97018,
+          88.39616,
+          11.90891,
+          3.0303
+        ]
+      }
+    ]
+  },
+  "mg-moe": {
+    "title": "MultiHeadMoE · 12 个路由头与两条共享路径",
+    "note": "每个路由头的输入为 256 维，两个共享分支的输入均为 3072 维。",
+    "links": [
+      {
+        "id": "MH",
+        "op": "HeadRouter",
+        "to": "mg-router",
+        "kind": "展开",
+        "box": [
+          72.54057,
+          47.77416,
+          23.16347,
+          4.45168
+        ]
+      },
+      {
+        "id": "A",
+        "op": "SharedFC1",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          5.19378,
+          24.32139,
+          22.2851,
+          4.45168
+        ]
+      },
+      {
+        "id": "D",
+        "op": "ModalityFC1",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          38.32506,
+          24.32139,
+          23.65563,
+          4.45168
+        ]
+      },
+      {
+        "id": "MergeLinear",
+        "op": "MergeLinear",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          72.23548,
+          71.22693,
+          23.77364,
+          4.45168
+        ]
+      }
+    ]
+  },
+  "mg-router": {
+    "title": "HeadRouter · 选择分数与实际混合系数",
+    "note": "每头 256 个 Routed Experts，Top-K = 6。这里只展开路由分支。",
+    "links": [
+      {
+        "id": "Router",
+        "op": "Einsum",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          37.70001,
+          9.31727,
+          16.03698,
+          3.29317
+        ]
+      },
+      {
+        "id": "TopK",
+        "op": "TopK",
+        "to": "routing",
+        "kind": "说明",
+        "box": [
+          38.93116,
+          35.34137,
+          13.5747,
+          3.29317
+        ]
+      },
+      {
+        "id": "GL",
+        "op": "GateLinear",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          6.23667,
+          52.69076,
+          20.22608,
+          3.29317
+        ]
+      },
+      {
+        "id": "UL",
+        "op": "UpLinear",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          36.09434,
+          52.69076,
+          17.97393,
+          3.29317
+        ]
+      },
+      {
+        "id": "DL",
+        "op": "DownLinear",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          8.58709,
+          70.04016,
+          21.21,
+          3.29317
+        ]
+      }
+    ]
+  },
+  "lb-series": {
+    "title": "LingBot-World v2 · Stepwise 控制与逐 Chunk 交付",
+    "note": "480×832 示例 · First Chunk 交付 9 个 Video Frame，Subsequent Chunk 每次交付 12 个。",
+    "links": [
+      {
+        "id": "Runner",
+        "op": "ARBlock",
+        "to": "lb-overview",
+        "kind": "展开",
+        "box": [
+          47.77793,
+          31.88176,
+          9.59733,
+          5.4104
+        ]
+      },
+      {
+        "id": "Camera",
+        "op": "CameraEncoder",
+        "to": "lb-camera",
+        "kind": "展开",
+        "box": [
+          70.61477,
+          15.30747,
+          14.23608,
+          5.4104
+        ]
+      },
+      {
+        "id": "Cond",
+        "op": "ImageConditioning",
+        "to": "condition",
+        "kind": "说明",
+        "box": [
+          30.65938,
+          15.30747,
+          15.64541,
+          5.4104
+        ]
+      },
+      {
+        "id": "UMT5",
+        "op": "UMT5",
+        "to": "text",
+        "kind": "说明",
+        "box": [
+          4.48185,
+          15.30747,
+          7.8998,
+          5.4104
+        ]
+      },
+      {
+        "id": "Store",
+        "op": "HistoryStore",
+        "to": "history",
+        "kind": "说明",
+        "box": [
+          46.58878,
+          48.45606,
+          11.73254,
+          5.4104
+        ]
+      },
+      {
+        "id": "VAE",
+        "op": "WanDecoder",
+        "to": "decoder",
+        "kind": "说明",
+        "box": [
+          71.44165,
+          62.70784,
+          12.27796,
+          5.4104
+        ]
+      },
+      {
+        "id": "Pack",
+        "op": "RGBPack",
+        "to": "decoder",
+        "kind": "说明",
+        "box": [
+          86.37937,
+          79.28213,
+          10.27742,
+          5.4104
+        ]
+      }
+    ]
+  },
+  "lb-camera": {
+    "title": "CameraEncoder · 从相机轨迹到像素射线",
+    "note": "每个像素 6 个分量，经 8×8 折叠后每个空间位置 384 维。",
+    "links": [
+      {
+        "id": "Rays",
+        "op": "PixelRays",
+        "to": "trajectory",
+        "kind": "说明",
+        "box": [
+          28.39985,
+          27.55228,
+          38.92838,
+          5.04305
+        ]
+      },
+      {
+        "id": "PixelUnshuffle",
+        "op": "PixelUnshuffle",
+        "to": "trajectory",
+        "kind": "说明",
+        "box": [
+          23.34427,
+          67.40467,
+          49.03955,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "lb-overview": {
+    "title": "ARBlock · 四次 Probe 与一次 Clean KV 提交",
+    "note": "一个 Chunk 共用相同图像条件、文本和相机控制。图中回边区分重新加噪与最终写回。",
+    "links": [
+      {
+        "id": "D",
+        "op": "WorldTransformer",
+        "to": "lb-transformer",
+        "kind": "展开",
+        "box": [
+          30.07325,
+          53.80117,
+          9.41377,
+          6.30963
+        ]
+      },
+      {
+        "id": "X",
+        "op": "FlowInversion",
+        "to": "dmd",
+        "kind": "说明",
+        "box": [
+          60.05472,
+          73.13019,
+          7.77727,
+          6.30963
+        ]
+      },
+      {
+        "id": "Ren",
+        "op": "ReNoise",
+        "to": "dmd",
+        "kind": "说明",
+        "box": [
+          60.54392,
+          92.45922,
+          5.79891,
+          6.30963
+        ]
+      },
+      {
+        "id": "Time",
+        "op": "SelectTimestep",
+        "to": "dmd",
+        "kind": "说明",
+        "box": [
+          90.6448,
+          37.18067,
+          8.35836,
+          6.30963
+        ]
+      }
+    ]
+  },
+  "lb-transformer": {
+    "title": "WorldTransformer · 四路输入与预测头",
+    "note": "每个 Chunk 的 3 个 Latent Frame 对应 4680 个位置。",
+    "links": [
+      {
+        "id": "B",
+        "op": "LingBotAttentionBlock",
+        "to": "lb-block",
+        "kind": "展开",
+        "box": [
+          29.58983,
+          66.67804,
+          18.22192,
+          3.4977
+        ]
+      },
+      {
+        "id": "Patch",
+        "op": "Conv3d",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          3.53013,
+          46.7497,
+          7.96418,
+          3.4977
+        ]
+      },
+      {
+        "id": "CP",
+        "op": "CameraLinear",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          20.10118,
+          19.10937,
+          11.57446,
+          3.4977
+        ]
+      },
+      {
+        "id": "Head",
+        "op": "Head",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          80.96605,
+          75.89149,
+          6.66072,
+          3.4977
+        ]
+      },
+      {
+        "id": "TT",
+        "op": "TimeEmbedding",
+        "to": "time",
+        "kind": "说明",
+        "box": [
+          54.51541,
+          46.7497,
+          12.65073,
+          3.4977
+        ]
+      },
+      {
+        "id": "TE",
+        "op": "TextEmbedding",
+        "to": "text",
+        "kind": "说明",
+        "box": [
+          39.38883,
+          57.4646,
+          12.21745,
+          3.4977
+        ]
+      }
+    ]
+  },
+  "lb-block": {
+    "title": "LingBotAttentionBlock · Camera 注入位置与三次残差",
+    "note": "CameraStates 是 CrossAttention 的残差输入，CameraTokens 不增加视频序列长度。",
+    "links": [
+      {
+        "id": "SA",
+        "op": "SelfAttention",
+        "to": "lb-attn",
+        "kind": "展开",
+        "box": [
+          14.99212,
+          17.37674,
+          10.12523,
+          2.14592
+        ]
+      },
+      {
+        "id": "Cam",
+        "op": "CameraModulation",
+        "to": "lb-mod",
+        "kind": "展开",
+        "box": [
+          39.10448,
+          28.68209,
+          13.36735,
+          2.14592
+        ]
+      },
+      {
+        "id": "CA",
+        "op": "CrossAttention",
+        "to": "lb-cross",
+        "kind": "展开",
+        "box": [
+          46.72091,
+          46.56129,
+          11.16168,
+          2.14592
+        ]
+      },
+      {
+        "id": "Mod",
+        "op": "Modulation",
+        "to": "time",
+        "kind": "说明",
+        "box": [
+          41.90744,
+          6.07139,
+          9.21698,
+          2.14592
+        ]
+      },
+      {
+        "id": "F1",
+        "op": "Linear",
+        "to": "layer-weights",
+        "kind": "说明",
+        "scope": "上投影",
+        "box": [
+          27.59594,
+          69.17199,
+          6.79365,
+          2.14592
+        ]
+      }
+    ]
+  },
+  "lb-mod": {
+    "title": "CameraModulation · 每层独立的 Scale 与 Shift",
+    "note": "每层三处线性变换路径分别产生中间特征、Scale 和 Shift。",
+    "links": [
+      {
+        "id": "C1",
+        "op": "InjectorLinear",
+        "to": "layer-weights",
+        "kind": "说明",
+        "scope": "第一层",
+        "box": [
+          11.54312,
+          13.67602,
+          37.0027,
+          4.83377
+        ]
+      },
+      {
+        "id": "SL",
+        "op": "ScaleLinear",
+        "to": "layer-weights",
+        "kind": "说明",
+        "box": [
+          8.84221,
+          66.68239,
+          33.84023,
+          4.83377
+        ]
+      },
+      {
+        "id": "SH",
+        "op": "ShiftLinear",
+        "to": "layer-weights",
+        "kind": "说明",
+        "box": [
+          60.36786,
+          66.68239,
+          31.80537,
+          4.83377
+        ]
+      }
+    ]
+  },
+  "lb-attn": {
+    "title": "SelfAttention · 当前 Query 与可见历史",
+    "note": "查询长度固定为 4680，窗口填满时 K=28080。",
+    "links": [
+      {
+        "id": "W",
+        "op": "WindowKV",
+        "to": "history",
+        "kind": "说明",
+        "box": [
+          53.94228,
+          56.81621,
+          15.99261,
+          3.55101
+        ]
+      },
+      {
+        "id": "QKV",
+        "op": "QKVLinear",
+        "to": "layer-weights",
+        "kind": "说明",
+        "box": [
+          29.66184,
+          10.04677,
+          15.78855,
+          3.55101
+        ]
+      },
+      {
+        "id": "FA",
+        "op": "Attention",
+        "to": "parallel",
+        "kind": "说明",
+        "box": [
+          17.69119,
+          67.69444,
+          13.96269,
+          3.55101
+        ]
+      },
+      {
+        "id": "QR",
+        "op": "RoPE",
+        "to": "position",
+        "kind": "说明",
+        "box": [
+          7.39287,
+          56.81621,
+          11.20979,
+          3.55101
+        ]
+      }
+    ]
+  },
+  "lb-cross": {
+    "title": "CrossAttention · 文本 K/V 复用",
+    "note": "图中展示冷路径，文本长度 T 与视频长度 S 独立。",
+    "links": [
+      {
+        "id": "K",
+        "op": "KeyLinear",
+        "to": "text",
+        "kind": "说明",
+        "box": [
+          41.77073,
+          14.26814,
+          22.18012,
+          5.04305
+        ]
+      },
+      {
+        "id": "V",
+        "op": "ValueLinear",
+        "to": "text",
+        "kind": "说明",
+        "box": [
+          71.60523,
+          27.55228,
+          24.5988,
+          5.04305
+        ]
+      },
+      {
+        "id": "Q",
+        "op": "QueryLinear",
+        "to": "layer-weights",
+        "kind": "说明",
+        "box": [
+          6.64025,
+          14.26814,
+          25.11986,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "mg-mhc": {
+    "title": "MHCPre · Stream 系数与分支输入",
+    "note": "4 路输入合成 1 路分支输入，连接时仍保留 4 路状态。",
+    "links": [
+      {
+        "id": "Phi",
+        "op": "MatMul",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          23.41994,
+          32.26433,
+          23.96511,
+          3.98445
+        ]
+      }
+    ]
   }
 };

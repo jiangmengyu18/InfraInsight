@@ -1,0 +1,16 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    Streams["Streams"] -->|"Streams: [S,4,3072]"| Flatten["Flatten"]
+    Flatten -->|"StreamVector: [S,12288]"| Norm["RMSNorm"]
+    Norm -->|"Normed: [S,12288]"| Phi["MatMul"]
+    Phi -->|"MixLogits: [S,24]"| Split["Split"]
+    Split -->|"PreLogits: [S,4]"| Scale["Scale"]
+    Scale -->|"ScaledPre: [S,4]"| AddBias["AddBias"]
+    AddBias -->|"PreValues: [S,4]"| Sigmoid["Sigmoid"]
+    Sigmoid -->|"PreWeights: [S,4]"| Mix["Einsum"]
+    Streams -->|"Streams: [S,4,3072]"| Mix
+    Mix -->|"AttentionInput: [S,3072]"| AttentionInput["AttentionInput"]
+    Split -->|"AttentionMix: [S,20]"| AttentionMix["AttentionMix"]
+    class Mix,Phi core

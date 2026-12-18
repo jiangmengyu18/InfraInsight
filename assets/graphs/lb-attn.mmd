@@ -1,0 +1,23 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    SelfInput["SelfInput"] -->|"SelfInput: [1,S,5120]"| QKV["QKVLinear"]
+    QKV -->|"QKVStates: [1,S,15360]"| Split["Split"]
+    Split -->|"Query: [1,S,5120]"| QN["RMSNorm"]
+    Split -->|"Key: [1,S,5120]"| KN["RMSNorm"]
+    QN -->|"NormQ: [1,S,5120]"| QH["Reshape"]
+    KN -->|"NormK: [1,S,5120]"| KH["Reshape"]
+    QH -->|"QueryHeads: [1,S,40,128]"| QR["RoPE"]
+    KH -->|"KeyHeads: [1,S,40,128]"| KR["RoPE"]
+    Split -->|"Value: [1,S,5120]"| VH["Reshape"]
+    KR -->|"RotatedK: [1,S,40,128]"| W["WindowKV"]
+    VH -->|"ValueHeads: [1,S,40,128]"| W
+    LayerHistory["LayerHistory"] -->|"LayerHistory: [2,P,40,128]"| W
+    W -->|"VisibleKV: [2,K,40,128]"| FA["Attention"]
+    QR -->|"RotatedQ: [1,S,40,128]"| FA
+    W -->|"LayerKV: [2,K,40,128] (commit)"| LayerKV["LayerKV"]
+    FA -->|"Context: [1,S,40,128]"| Flatten["Flatten"]
+    Flatten -->|"FlatContext: [1,S,5120]"| O["OutputLinear"]
+    O -->|"SelfOutput: [1,S,5120]"| SelfOutput["SelfOutput"]
+    class W,FA core

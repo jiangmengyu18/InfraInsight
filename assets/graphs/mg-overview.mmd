@@ -1,0 +1,33 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    VideoNoise["VideoNoise"] -->|"VideoNoise: [1,48,32,h,w]"| V["VideoStateInput"]
+    AudioNoise["AudioNoise"] -->|"AudioNoise: [1,250,64]"| A["AudioStateInput"]
+    V -->|"VideoLatent: [1,48,32,h,w]"| P["PackCFG"]
+    A -->|"AudioLatent: [1,250,64]"| P
+    TextFeatures["TextFeatures"] -->|"TextFeatures: [1,T,5120]"| P
+    NegativeFeatures["NegativeFeatures"] -->|"NegativeFeatures: [1,U,5120]"| P
+    FigureToken["FigureToken"] -->|"FigureToken: [1,1,5120] (I2VA)"| P
+    ImageCondition["ImageCondition"] -->|"ImageCondition: [1,1,48,1,hr,wr] (I2VA)"| P
+    Timestep["Timestep"] -->|"Timestep: [1] (t/1000)"| P
+    P -->|"PackedTokens: [S,5120]"| D["PreviewTransformer"]
+    P -->|"TimeChannels: [S,64]"| D
+    P -->|"PositionIDs: [S,9]"| D
+    P -->|"ModalityIDs: [S]"| D
+    P -->|"CuSeqLens: [Bcfg+1]"| D
+    D -->|"PackedVelocity: [S,64]"| U["Depack"]
+    U -->|"VideoPair: [2,48,32,h,w]"| VC["VideoCFG"]
+    U -->|"AudioPair: [2,250,64]"| AC["AudioCFG"]
+    VC -->|"VideoVelocity: [1,48,32,h,w]"| VS["VideoUniPC"]
+    AC -->|"AudioVelocity: [1,250,64]"| AS["AudioUniPC"]
+    V -->|"VideoLatent: [1,48,32,h,w]"| VS
+    A -->|"AudioLatent: [1,250,64]"| AS
+    VS -.->|"VideoState: [1,48,32,h,w] (next)"| V
+    AS -.->|"AudioState: [1,250,64] (next)"| A
+    VS -->|"FinalVideo: [1,48,32,h,w] (last)"| FinalVideo["FinalVideo"]
+    AS -->|"FinalAudio: [1,250,64] (last)"| FinalAudio["FinalAudio"]
+    class VC,AC core
+    class D key
+    linkStyle 21 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    linkStyle 22 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

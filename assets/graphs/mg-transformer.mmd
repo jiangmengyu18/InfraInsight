@@ -1,0 +1,20 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    PackedTokens["PackedTokens"] -->|"PackedTokens: [S,5120]"| Dispatch["Dispatch"]
+    Dispatch -->|"LocalTokens: [S,5120]"| P["PreAdapter"]
+    ModalityIDs["ModalityIDs"] -->|"ModalityIDs: [S]"| P
+    P -->|"Embedded: [S,12288]"| W["WriteTime"]
+    TimeChannels["TimeChannels"] -->|"TimeChannels: [S,64]"| W
+    W -->|"TimedTokens: [S,12288]"| M["Permute"]
+    M -->|"LayerInput: [S,12288]"| L["LayerStack ×40"]
+    PositionIDs["PositionIDs"] -->|"PositionIDs: [S,9]"| RoPEMap["RoPEMap"]
+    RoPEMap -->|"Rotary: [S,96]"| L
+    CuSeqLens["CuSeqLens"] -->|"CuSeqLens: [Bcfg+1]"| L
+    L -->|"LayerOutput: [S,12288]"| I["InversePermute"]
+    I -->|"OrderedStates: [S,12288]"| A["PostAdapter"]
+    A -->|"LocalVelocity: [S,64]"| Undispatch["Undispatch"]
+    Undispatch -->|"PackedVelocity: [S,64]"| PackedVelocity["PackedVelocity"]
+    class W core
+    class L key

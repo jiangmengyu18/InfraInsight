@@ -1,0 +1,23 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    LayerInput["LayerInput"] -->|"LayerInput: [S,12288]"| Reshape["Reshape"]
+    Reshape -->|"Streams: [S,4,3072]"| AP["MHCPre"]
+    AP -->|"AttentionInput: [S,3072]"| AT["PackedAttention"]
+    Rotary["Rotary"] -->|"Rotary: [S,96]"| AT
+    CuSeqLens["CuSeqLens"] -->|"CuSeqLens: [Bcfg+1]"| AT
+    AT -->|"AttentionOutput: [S,3072]"| AR["MHCConnect"]
+    Reshape -->|"Streams: [S,4,3072]"| AR
+    AP -->|"AttentionMix: [S,20]"| AR
+    AR -->|"MidStreams: [S,4,3072]"| MP["MHCPre"]
+    MP -->|"FFNInput: [S,3072] (2-37)"| MO["MultiHeadMoE"]
+    MP -->|"FFNInput: [S,3072] (0,1,38,39)"| DE["DenseMLP"]
+    MO -->|"FFNOutput: [S,3072]"| MR["MHCConnect"]
+    DE -->|"FFNOutput: [S,3072]"| MR
+    MP -->|"FFNMix: [S,20]"| MR
+    AR -->|"MidStreams: [S,4,3072]"| MR
+    MR -->|"FinalStreams: [S,4,3072]"| Flatten["Flatten"]
+    Flatten -->|"LayerOutput: [S,12288]"| LayerOutput["LayerOutput"]
+    class AR,MR core
+    class AP,AT,MO key

@@ -1,0 +1,19 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    CrossInput["CrossInput"] -->|"CrossInput: [1,S,5120]"| Q["QueryLinear"]
+    Q -->|"Query: [1,S,5120]"| QN["RMSNorm"]
+    QN -->|"NormQ: [1,S,5120]"| QH["Reshape"]
+    TextTokens["TextTokens"] -->|"TextTokens: [1,T,5120]"| K["KeyLinear"]
+    TextTokens -->|"TextTokens: [1,T,5120]"| V["ValueLinear"]
+    K -->|"Key: [1,T,5120]"| KN["RMSNorm"]
+    KN -->|"NormK: [1,T,5120]"| KH["Reshape"]
+    V -->|"Value: [1,T,5120]"| VH["Reshape"]
+    QH -->|"QueryHeads: [1,S,40,128]"| FA["Attention"]
+    KH -->|"TextK: [1,T,40,128]"| FA
+    VH -->|"TextV: [1,T,40,128]"| FA
+    FA -->|"TextContext: [1,S,40,128]"| Flatten["Flatten"]
+    Flatten -->|"FlatContext: [1,S,5120]"| O["OutputLinear"]
+    O -->|"CrossOutput: [1,S,5120]"| CrossOutput["CrossOutput"]
+    class FA core

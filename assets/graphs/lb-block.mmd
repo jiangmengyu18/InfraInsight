@@ -1,0 +1,36 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    BlockInput["BlockInput"] -->|"BlockInput: [1,S,5120]"| N1["LayerNorm"]
+    TimeMod["TimeMod"] -->|"TimeMod: [1,3,6,5120]"| Mod["Modulation"]
+    N1 -->|"PreSA: [1,S,5120]"| A1["Affine"]
+    Mod -->|"SAScaleShift: [1,3,2,5120]"| A1
+    A1 -->|"SelfInput: [1,S,5120]"| SA["SelfAttention"]
+    LayerHistory["LayerHistory"] -->|"LayerHistory: [2,P,40,128]"| SA
+    SA -->|"LayerKV: [2,K,40,128]"| LayerKV["LayerKV"]
+    SA -->|"SelfOutput: [1,S,5120]"| M1["Mul"]
+    Mod -->|"SelfGate: [1,3,5120]"| M1
+    M1 -->|"SelfDelta: [1,S,5120]"| R1["Add"]
+    BlockInput -->|"BlockInput: [1,S,5120]"| R1
+    CameraTokens["CameraTokens"] -->|"CameraTokens: [1,S,5120]"| Cam["CameraModulation"]
+    Cam -->|"CameraParams: [2,1,S,5120]"| A2["Affine"]
+    R1 -->|"SelfResidual: [1,S,5120]"| A2
+    A2 -->|"CameraStates: [1,S,5120]"| N3["LayerNorm"]
+    N3 -->|"CrossInput: [1,S,5120]"| CA["CrossAttention"]
+    TextTokens["TextTokens"] -->|"TextTokens: [1,T,5120]"| CA
+    CA -->|"CrossOutput: [1,S,5120]"| R2["Add"]
+    A2 -->|"CameraStates: [1,S,5120]"| R2
+    R2 -->|"CrossResidual: [1,S,5120]"| N2["LayerNorm"]
+    N2 -->|"PreFFN: [1,S,5120]"| A3["Affine"]
+    Mod -->|"FFNScaleShift: [1,3,2,5120]"| A3
+    A3 -->|"FFNInput: [1,S,5120]"| F1["Linear"]
+    F1 -->|"FFNHidden: [1,S,13824]"| GELU["GELU"]
+    GELU -->|"FFNActive: [1,S,13824]"| F2["Linear"]
+    F2 -->|"FFNOutput: [1,S,5120]"| M2["Mul"]
+    Mod -->|"FFNGate: [1,3,5120]"| M2
+    M2 -->|"FFNDelta: [1,S,5120]"| R3["Add"]
+    R2 -->|"CrossResidual: [1,S,5120]"| R3
+    R3 -->|"BlockOutput: [1,S,5120]"| BlockOutput["BlockOutput"]
+    class A2 core
+    class SA,Cam,CA key

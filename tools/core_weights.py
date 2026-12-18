@@ -33,7 +33,11 @@ def summary(model, groups):
         lines.append(f"<tr><td>{label}</td><td>{total / 1e9:.2f}B</td>"
                      f"<td>{disk(raw, dtype)}</td><td>{disk(quant, mode)}</td></tr>")
 
-    if model == "vi":
+    if model in ("mg", "lb"):
+        for i, group in enumerate(groups):
+            formats = sorted({r[1] for r in group["rows"]})
+            add(escape(group["name"]), i, " + ".join(formats))
+    elif model == "vi":
         add("T5Gemma", 11, "BF16")
         add("LightVAE", 10, "FP32")
         add("Avatar Pro", 1, "BF16", 0, "W4A8")
@@ -61,7 +65,7 @@ def inventory_for(model):
 def render(model, listing, seen):
     groups = inventory_for(model)
     pairs = {0: (0, 1)} if model == "hy" else {0: (1, 0), 3: (2, 3), 5: (4, 5)}
-    compare = all(int(line.split()[2]) in pairs for line in listing.strip().splitlines())
+    compare = model in ("vi", "hy") and all(int(line.split()[2]) in pairs for line in listing.strip().splitlines())
     headers = ["图中算子", "检查点权重名", "逻辑 Shape"]
     headers += ["原始文件", "量化文件"] if compare else ["文件 Shape · 类型 · 大小"]
     headers.append("数量")
@@ -75,7 +79,10 @@ def render(model, listing, seen):
         group = int(group)
         records = []
         for index in pairs[group] if compare else [group]:
-            rows = [r for r in groups[index]["rows"] if r[0] == key and (not width or str(r[2][-1]) == width)]
+            rows = [r for r in groups[index]["rows"] if r[0] == key]
+            if width:
+                dims = list(map(int, width.split(",")))
+                rows = [r for r in rows if (r[2] if len(dims) > 1 else r[2][-1:]) == dims]
             if len(rows) > 1:
                 rows = [r for r in rows if len(r[2]) > 1]
             record, = rows
@@ -104,7 +111,7 @@ def render(model, listing, seen):
 
 def refresh(html):
     seen = set()
-    model = re.search(r"<!-- core (hy|vi)\n", html)[1]
+    model = re.search(r"<!-- core (hy|vi|mg|lb)\n", html)[1]
     html = re.sub(r'(<h4 id="weight-summary">.*?</h4>\s*)<div class="scroll"><table>.*?</table></div>',
                   lambda m: m[1] + summary(model, inventory_for(model)), html, count=1, flags=re.S)
 
@@ -112,7 +119,7 @@ def refresh(html):
         model, listing = match.groups()
         return match[0].split("-->", 1)[0] + "-->\n" + render(model, listing, seen) + "\n<!-- /core -->"
 
-    return re.sub(r"<!-- core (hy|vi)\n(.*?)-->.*?<!-- /core -->", replace, html, flags=re.S)
+    return re.sub(r"<!-- core (hy|vi|mg|lb)\n(.*?)-->.*?<!-- /core -->", replace, html, flags=re.S)
 
 
 if __name__ == "__main__":
