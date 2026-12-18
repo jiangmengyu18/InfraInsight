@@ -4,15 +4,16 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     X0["LayerIn"] -->|"LayerIn: [1,P+4099,4096]"| X["Split"]
     X -->|"DynamicTokens: [1,4099,4096]"| P["Pad"]
-    P -->|"padded: [1,4100,4096]"| C["Split"]
-    C -->|"local: [1,1025,4096]"| J["Concat"]
+    P -->|"PaddedDynamic: [1,4100,4096]"| C["Split"]
+    C -->|"LocalDynamic: [1,1025,4096]"| J["Concat"]
     X -.->|"PrefixStates: [1,P,4096]"| J
     J -->|"LayerIn: [1,P+1025,4096]"| L["DecoderLayer ×32"]
     L -->|"LayerOut: [1,P+1025,4096]"| S["Split"]
-    S -->|"local: [1,1025,4096]"| G["AllGather"]
-    G -->|"all: [1,4100,4096]"| R["Concat"]
-    S -.->|"ctx: [1,P,4096]"| R
-    R -->|"padded: [1,P+4100,4096]"| U["Slice"]
+    S -->|"LocalDynamicOut: [1,1025,4096]"| G["AllGather"]
+    G -->|"DynamicStates: [1,4100,4096]"| R["Concat"]
+    S -.->|"PrefixOutput: [1,P,4096]"| R
+    R -->|"PaddedStates: [1,P+4100,4096]"| U["Slice"]
     U -->|"LayerOut: [1,P+4099,4096]"| O["LayerOut"]
+    PC["PrefixCache"] -.->|"PrefixCache: [2,B,Pkv,8,128]"| L
     class L core
     class C,G key

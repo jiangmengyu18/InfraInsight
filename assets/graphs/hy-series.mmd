@@ -1,25 +1,36 @@
 flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":84,"rankSpacing":80,"wrappingWidth":164}}}%%
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    P["PromptIDs"] -->|"PromptIDs: [1,L]"| A["PreparePrefix"]
+    P["PromptText"] -->|"PromptText: [1]"| A["PreparePrefix"]
+    P -.->|"PromptText: [1]"| AR["ARStage"]
+    AR -.->|"GeneratedTokenIDs: [1,Lg]"| A
+    AR -.->|"GeneratedText: [1]"| A
+    AR -.->|"ARCache: [2,1,Pa,8,128]"| TX["KVTransfer"]
+    TX -.->|"ARCache: [2,1,Pa,8,128]"| A
+    I["ReferenceRGB"] -.->|"ReferenceRGB: [1,3,H,W]"| A
+    A -.->|"PrefixCache: [2,1,Pkv,8,128]"| PC["PrefixCache"]
+    A -->|"PrefixStates: [1,Pq,4096]"| PS["PrefixStates"]
     subgraph Steps["逐步去噪"]
-    Z -->|"NoisyLatent: [1,32,64,64] (t)"| E
-    Z -->|"NoisyLatent: [1,32,64,64] (t)"| D
-    A -->|"PrefixStates: [1,P,4096]"| D["DistilledForward"]
-    A -->|"PrefixStates: [1,P,4096]"| B["BaseForward"]
+    PC -.->|"PrefixCache: [2,1,Pkv,8,128]"| B["BaseForward"]
+    PC -.->|"PrefixCache: [2,1,Pkv,8,128]"| D["DistilledForward"]
+    PS -->|"PrefixStates: [1,Pq,4096]"| B
+    PS -->|"PrefixStates: [1,Pq,4096]"| D
+    Z["NoisyLatent"] -->|"NoisyLatent: [1,32,64,64]"| D
+    Z -->|"NoisyLatent: [1,32,64,64]"| B
+    Z -->|"NoisyLatent: [1,32,64,64]"| E
     G -->|"GuidedPred: [1,32,64,64]"| E["EulerStep"]
     U["UncondPred"] -.->|"UncondPred: [1,32,64,64]"| G
-    Z["NoisyLatent"] -->|"NoisyLatent: [1,32,64,64] (t)"| B
     B -->|"CondPred: [1,32,64,64]"| G["StandardCFG"]
     D -->|"DistillPred: [1,32,64,64]"| E
     end
     subgraph Final["末步后 · 图像输出"]
-    E -->|"z_final: [1,32,64,64] (t=0)"| K["Rescale"]
-    K -->|"z: [1,32,64,64]"| X["Unsqueeze"]
+    E -->|"FinalLatent: [1,32,64,64] (t=0)"| K["Rescale"]
+    K -->|"ScaledLatent: [1,32,64,64]"| X["Unsqueeze"]
     X -->|"VAELatent: [1,32,1,64,64]"| V["VAEDecoder"]
     V -->|"DecodedRGB: [1,3,1,1024,1024]"| SQ["Squeeze"]
     SQ -->|"ImageRGB: [1,3,1024,1024]"| OUT["ImageRGB"]
     end
     class D,G core
-    class A,V key
+    class A,V,AR key

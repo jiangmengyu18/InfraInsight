@@ -244,7 +244,7 @@ function setupEditingTrace(panel) {
       historyStrip('读入', before, '', evicted),
       historyStrip('写回后', after, chunk, ''),
       make('div','math','目标 Q = 576　·　K（历史 + 目标 + 源 + 参考 + 文本）= '+kh+' + 576 + 576 + 576 + 128 = '+length),
-      make('p','','第一次前向构建 workspace [2,'+length+',8,128]。第二次只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源帧、参考图、文本和已有历史。')
+      make('p','','FirstForward 构建 ChunkKVWorkspace [2,'+length+',8,128]。SecondForward 只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源帧、参考图、文本和已有历史。')
     );
   }
   rows.forEach(([chunk], index) => {

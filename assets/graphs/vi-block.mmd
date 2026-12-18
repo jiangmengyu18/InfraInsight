@@ -7,40 +7,40 @@ flowchart TD
     AH["AudioHistory"] -.->|"AudioHistory: [2,Ka0,8,128]"| A
     TK["CaptionCache"] -.->|"CaptionCache: [2,T,8,128]"| A
     X["VideoTokens"] -->|"VideoTokens: [432,4096]"| N["RMSNorm"]
-    N -->|"h: [432,4096]"| S["Mul"]
+    N -->|"VideoNorm: [432,4096]"| S["Mul"]
     S -->|"VideoAttnIn: [432,4096]"| A["MoEAttention.avatar"]
     A -->|"VideoAttnOut: [432,4096]"| N2["RMSNorm"]
-    N2 -->|"norm: [432,4096]"| G["Mul"]
-    G -->|"delta: [432,4096]"| R["Add"]
+    N2 -->|"AttnNorm: [432,4096]"| G["Mul"]
+    G -->|"AttnDelta: [432,4096]"| R["Add"]
     X -.->|"VideoTokens: [432,4096]"| R
     end
     subgraph FFNResidual
-    R -->|"u: [432,4096]"| M["RMSNorm"]
-    M -->|"norm: [432,4096]"| L["Mul"]
-    L -->|"h0: [432,4096]"| D["DenseMLP"]
-    D -->|"y0: [432,4096]"| N3["RMSNorm"]
+    R -->|"VideoResidual: [432,4096]"| M["RMSNorm"]
+    M -->|"VideoFFNNorm: [432,4096]"| L["Mul"]
+    L -->|"DenseIn: [432,4096]"| D["DenseMLP"]
+    D -->|"DenseOut: [432,4096]"| N3["RMSNorm"]
     L -->|"MoEIn: [432,4096]"| MO["MoE"]
     MO -->|"MoEOut: [432,4096]"| N3
-    N3 -->|"norm: [432,4096]"| MG["Mul"]
-    MG -->|"delta: [432,4096]"| J["Add"]
+    N3 -->|"FFNOutNorm: [432,4096]"| MG["Mul"]
+    MG -->|"FFNDelta: [432,4096]"| J["Add"]
     J -->|"VideoStates: [432,4096]"| OUT["VideoStates"]
-    R -.->|"u: [432,4096]"| J
+    R -.->|"VideoResidual: [432,4096]"| J
     end
     subgraph AudioResidual
     AX["AudioTokens"] -->|"AudioTokens: [Na,4096]"| AN["RMSNorm"]
-    AN -->|"norm: [Na,4096]"| AM["Mul"]
+    AN -->|"AudioNorm: [Na,4096]"| AM["Mul"]
     AM -->|"AudioAttnIn: [Na,4096]"| A
     A -->|"AudioAttnOut: [Na,4096]"| AO["RMSNorm"]
-    AO -->|"norm: [Na,4096]"| AG["Mul"]
-    AG -->|"delta: [Na,4096]"| AR["Add"]
+    AO -->|"AudioAttnNorm: [Na,4096]"| AG["Mul"]
+    AG -->|"AudioAttnDelta: [Na,4096]"| AR["Add"]
     AX -.->|"AudioTokens: [Na,4096]"| AR
-    AR -->|"u: [Na,4096]"| AN2["RMSNorm"]
-    AN2 -->|"norm: [Na,4096]"| AM2["Mul"]
-    AM2 -->|"scaled: [Na,4096]"| AF["a_mlp"]
-    AF -->|"h: [Na,4096]"| AO2["RMSNorm"]
-    AO2 -->|"norm: [Na,4096]"| AG2["Mul"]
-    AG2 -->|"delta: [Na,4096]"| AJ["Add"]
-    AR -.->|"u: [Na,4096]"| AJ
+    AR -->|"AudioResidual: [Na,4096]"| AN2["RMSNorm"]
+    AN2 -->|"AudioFFNNorm: [Na,4096]"| AM2["Mul"]
+    AM2 -->|"AudioFFNIn: [Na,4096]"| AF["a_mlp"]
+    AF -->|"AudioFFNOut: [Na,4096]"| AO2["RMSNorm"]
+    AO2 -->|"AudioOutNorm: [Na,4096]"| AG2["Mul"]
+    AG2 -->|"AudioFFNDelta: [Na,4096]"| AJ["Add"]
+    AR -.->|"AudioResidual: [Na,4096]"| AJ
     AJ -->|"AudioStates: [Na,4096]"| AY["AudioStates"]
     end
     class A,MO,AF core

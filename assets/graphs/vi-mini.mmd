@@ -3,16 +3,16 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     X["MiniFFNIn"] -->|"MiniFFNIn: [N,4096]"| R["RMSNorm"]
-    R -->|"norm: [N,4096]"| S["Mul"]
-    S -->|"x_scaled: [N,4096]"| L["Int8Linear"]
-    L -->|"gu: [N,21760]"| P["Split"]
-    P -->|"gate: [N,10880]"| G["SiLU"]
-    G -->|"act: [N,10880]"| M["Mul"]
-    P -->|"up: [N,10880]"| M
-    M -->|"hidden: [N,10880]"| O["Int8Linear"]
-    O -->|"out: [N,4096]"| N["RMSNorm"]
-    N -->|"norm: [N,4096]"| W["Mul"]
-    W -->|"delta: [N,4096]"| J["Add"]
+    R -->|"MiniNorm: [N,4096]"| S["Mul"]
+    S -->|"MiniScaled: [N,4096]"| L["Int8Linear"]
+    L -->|"MiniGateUp: [N,21760]"| P["Split"]
+    P -->|"MiniGate: [N,10880]"| G["SiLU"]
+    G -->|"MiniSiLU: [N,10880]"| M["Mul"]
+    P -->|"MiniUp: [N,10880]"| M
+    M -->|"MiniHidden: [N,10880]"| O["Int8Linear"]
+    O -->|"MiniProjection: [N,4096]"| N["RMSNorm"]
+    N -->|"MiniOutNorm: [N,4096]"| W["Mul"]
+    W -->|"MiniDelta: [N,4096]"| J["Add"]
     J -->|"MiniFFNOut: [N,4096]"| Y["MiniFFNOut"]
     X -.->|"MiniFFNIn: [N,4096]"| J
     class L,O core

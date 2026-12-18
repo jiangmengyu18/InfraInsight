@@ -3,28 +3,28 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     X["VideoAttnIn"] -->|"VideoAttnIn: [432,4096]"| AG["AllGather"]
-    AG -->|"x: [1728,4096]"| QKV["x_qkv"]
-    QKV -->|"qkv: [1728,3072]"| RES["Reshape"]
-    RES -->|"qkv: [1728,8,3,128]"| SPL["Split"]
+    AG -->|"FullVideoTokens: [1728,4096]"| QKV["x_qkv"]
+    QKV -->|"VideoQKV: [1728,3072]"| RES["Reshape"]
+    RES -->|"VideoHeads: [1728,8,3,128]"| SPL["Split"]
     SPL -->|"VideoQ: [1728,8,128]"| QR["apply_rotary"]
     QR -->|"RotVideoQ: [1728,8,128]"| V["Add"]
     ID["Identity"] -.->|"Identity: [128]"| V
-    V -->|"q_v: [1728,8,128]"| VA["attend"]
+    V -->|"VideoQuery: [1728,8,128]"| VA["attend"]
     SPL -->|"VideoK: [1728,8,128]"| KR["apply_rotary"]
     KR -->|"RotVideoK: [1728,8,128]"| KA["Add"]
     ID2["Identity"] -.->|"Identity: [128]"| KA
-    KA -->|"key: [1728,8,128]"| VK["Stack"]
-    SPL -->|"value: [1728,8,128]"| VK
+    KA -->|"VideoKey: [1728,8,128]"| VK["Stack"]
+    SPL -->|"VideoV: [1728,8,128]"| VK
     VR["VideoHistory"] -->|"VideoHistory: [2,Kh,8,128]"| VU["Unbind"]
-    VU -->|"k: [Kh,8,128]"| VT["apply_rotary"]
-    VT -->|"rot: [Kh,8,128]"| VI["Add"]
+    VU -->|"HistoryVideoK: [Kh,8,128]"| VT["apply_rotary"]
+    VT -->|"RotHistoryVideoK: [Kh,8,128]"| VI["Add"]
     ID3["Identity"] -.->|"Identity: [128]"| VI
-    VI -->|"k: [Kh,8,128]"| VH["Stack"]
-    VU -->|"v: [Kh,8,128]"| VH
+    VI -->|"HistoryVideoKey: [Kh,8,128]"| VH["Stack"]
+    VU -->|"HistoryVideoV: [Kh,8,128]"| VH
     ARW["AudioHistory"] -->|"AudioHistory: [2,Ka0,8,128]"| AU["Unbind"]
-    AU -->|"ak: [Ka0,8,128]"| AT["apply_rotary"]
-    AT -->|"rot: [Ka0,8,128]"| AH["Stack"]
-    AU -->|"av: [Ka0,8,128]"| AH
+    AU -->|"HistoryAudioK: [Ka0,8,128]"| AT["apply_rotary"]
+    AT -->|"RotHistoryAudioK: [Ka0,8,128]"| AH["Stack"]
+    AU -->|"HistoryAudioV: [Ka0,8,128]"| AH
     AH -.->|"PastAudioKV: [2,Ka0,8,128]"| VC
     VK -->|"ChunkVideoKV: [2,1728,8,128]"| VC
     AK -->|"ChunkAudioKV: [2,25,8,128]"| AC
@@ -32,26 +32,26 @@ flowchart TD
     AK -.->|"ChunkAudioKV: [2,25,8,128]"| VC
     TK -.->|"CaptionCache: [2,T,8,128]"| AC
     VC -->|"VideoContext: [2,Kv,8,128]"| VA
-    VA -->|"out: [1728,8,128]"| H["AllToAll"]
-    H -->|"local: [432,32,128]"| F["Flatten"]
-    F -->|"x: [432,4096]"| O["x_proj"]
+    VA -->|"VideoContextOut: [1728,8,128]"| H["AllToAll"]
+    H -->|"LocalVideoHeads: [432,32,128]"| F["Flatten"]
+    F -->|"MergedVideoHeads: [432,4096]"| O["x_proj"]
     O -->|"VideoAttnOut: [432,4096]"| VO["VideoAttnOut"]
     AX["AudioAttnIn"] -->|"AudioAttnIn: [Na,4096]"| G["AllGather"]
     G -->|"FullAudioTokens: [25,4096]"| AL["a_qkv"]
     AL -->|"AudioQKV: [25,3072]"| AR["Reshape"]
-    AR -->|"qkv: [25,8,3,128]"| AS["Split"]
+    AR -->|"AudioHeads: [25,8,3,128]"| AS["Split"]
     AS -->|"AudioQ: [25,8,128]"| AQ["apply_rotary"]
     AS -->|"AudioK: [25,8,128]"| ARO["apply_rotary"]
     ARO -->|"RotAudioK: [25,8,128]"| AK["Stack"]
-    AS -->|"av: [25,8,128]"| AK
+    AS -->|"AudioV: [25,8,128]"| AK
     AQ -->|"RotAudioQ: [25,8,128]"| AA["attend"]
     AH -.->|"PastAudioKV: [2,Ka0,8,128]"| AC["Concat"]
     VH -.->|"PastVideoKV: [2,Kh,8,128]"| VC["Concat"]
     TK["CaptionCache"] -.->|"CaptionCache: [2,T,8,128]"| VC
     AC -->|"AudioContext: [2,Ka,8,128]"| AA
-    AA -->|"out: [25,8,128]"| AF["Flatten"]
-    AF -->|"a: [25,1024]"| AO["a_proj"]
-    AO -->|"partial: [25,4096]"| RS["ReduceScatter"]
+    AA -->|"AudioContextOut: [25,8,128]"| AF["Flatten"]
+    AF -->|"MergedAudioHeads: [25,1024]"| AO["a_proj"]
+    AO -->|"PartialAudio: [25,4096]"| RS["ReduceScatter"]
     RS -->|"AudioAttnOut: [Na,4096]"| AY["AudioAttnOut"]
     class VA,AA core
     class H,RS,AG,QKV,AL,G key

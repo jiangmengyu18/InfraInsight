@@ -3,25 +3,26 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     X["AttnIn"] -->|"AttnIn: [B,S,4096]"| L["QKVLinear"]
-    L -->|"qkv: [B,S,6144]"| F["Split"]
-    F -->|"q: [B,S,4096]"| QR["Reshape"]
-    QR -->|"q: [B,S,32,128]"| Q["RoPE2D"]
-    Q -->|"q_rot: [B,S,32,128]"| QN["RMSNorm"]
-    QN -->|"q_norm: [B,S,32,128]"| A["Attention"]
-    F -->|"k: [B,S,1024]"| KR["Reshape"]
-    KR -->|"k: [B,S,8,128]"| K["RoPE2D"]
-    K -->|"k_rot: [B,S,8,128]"| KN["RMSNorm"]
-    KN -->|"k_norm: [B,S,8,128]"| KC["Concat"]
-    KC -->|"k_all: [B,K,8,128]"| A
-    F -->|"v: [B,S,1024]"| VR["Reshape"]
-    VR -->|"v: [B,S,8,128]"| VC["Concat"]
-    VC -->|"v_all: [B,K,8,128]"| A
-    PK["PrefixKey"] -.->|"PrefixKey: [B,P,8,128]"| KC
-    PV["PrefixValue"] -.->|"PrefixValue: [B,P,8,128]"| VC
+    L -->|"ImageQKV: [B,S,6144]"| F["Split"]
+    F -->|"QFlat: [B,S,4096]"| QR["Reshape"]
+    QR -->|"ImageQ: [B,S,32,128]"| Q["RoPE2D"]
+    Q -->|"RotatedQ: [B,S,32,128]"| QN["RMSNorm"]
+    QN -->|"NormQ: [B,S,32,128]"| A["Attention"]
+    F -->|"KFlat: [B,S,1024]"| KR["Reshape"]
+    KR -->|"ImageK: [B,S,8,128]"| K["RoPE2D"]
+    K -->|"RotatedK: [B,S,8,128]"| KN["RMSNorm"]
+    KN -->|"NormK: [B,S,8,128]"| KC["Concat"]
+    KC -->|"VisibleKeys: [B,K,8,128]"| A
+    F -->|"VFlat: [B,S,1024]"| VR["Reshape"]
+    VR -->|"ImageV: [B,S,8,128]"| VC["Concat"]
+    VC -->|"VisibleValues: [B,K,8,128]"| A
+    PC["PrefixCache"] -.->|"PrefixCache: [2,B,Pkv,8,128]"| PK["Unbind"]
+    PK -.->|"PrefixKey: [B,Pkv,8,128]"| KC
+    PK -.->|"PrefixValue: [B,Pkv,8,128]"| VC
     M["Mask"] -.->|"Mask: [B,1,S,K]"| A
-    A -->|"out: [B,S,32,128]"| H["Reshape"]
-    H -->|"h: [B,S,4096]"| O["OutputLinear"]
+    A -->|"HeadOutput: [B,S,32,128]"| H["Reshape"]
+    H -->|"MergedHeads: [B,S,4096]"| O["OutputLinear"]
     O -->|"AttnOut: [B,S,4096]"| Y["AttnOut"]
     class A core
     class L,O key
-    class X,PK,PV,M,Y aux
+    class X,PC,M,Y aux

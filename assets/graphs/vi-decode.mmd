@@ -3,8 +3,8 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     Z["NoisyLatent"] -->|"NoisyLatent: [1,48,3,24,24]"| F["Flatten"]
-    F -->|"tokens: [1728,48]"| S["Split"]
-    S -->|"local: [432,48]"| X["patch_embed"]
+    F -->|"VideoRows: [1728,48]"| S["Split"]
+    S -->|"LocalVideoRows: [432,48]"| X["patch_embed"]
     A["ChunkAudioFeatures"] -->|"ChunkAudioFeatures: [1,832,25]"| T["Transpose"]
     T -->|"ChunkAudioRows: [25,832]"| AS["Split"]
     AS -->|"LocalChunkAudio: [Na,832]"| AE["a_embed"]
@@ -14,9 +14,9 @@ flowchart TD
     AH["AudioHistory"] -.->|"AudioHistory: [2,Ka0,8,128]"| B
     C["CaptionCache"] -.->|"CaptionCache: [2,T,8,128]"| B
     B -->|"VideoStates: [432,4096]"| O["FinalLayer"]
-    O -->|"local: [432,48]"| G["AllGather"]
-    G -->|"v: [1728,48]"| R["Reshape"]
-    R -->|"velocity: [1,48,3,24,24] (t=1 / 0.953125 / 0.75)"| D["EulerStep"]
+    O -->|"LocalVelocity: [432,48]"| G["AllGather"]
+    G -->|"VelocityRows: [1728,48]"| R["Reshape"]
+    R -->|"Velocity: [1,48,3,24,24] (t=1 / 0.953125 / 0.75)"| D["EulerStep"]
     Z -.->|"NoisyLatent: [1,48,3,24,24]"| D
     D -->|"BodyLatent: [1,48,3,24,24] (t=0)"| Y["BodyLatent"]
     class B core

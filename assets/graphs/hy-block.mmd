@@ -5,11 +5,12 @@ flowchart TD
     X["LayerIn"] -->|"LayerIn: [B,S,4096]"| N["RMSNorm"]
     N -->|"AttnIn: [B,S,4096]"| A["HunYuanAttention"]
     A -->|"AttnOut: [B,S,4096]"| R["Add"]
-    R -->|"u: [B,S,4096]"| M["RMSNorm"]
+    R -->|"AttnResidual: [B,S,4096]"| M["RMSNorm"]
     M -->|"MoEIn: [B,S,4096]"| F["SparseMoE"]
     F -->|"MoEOut: [B,S,4096]"| T["Add"]
     T -->|"LayerOut: [B,S,4096]"| Y["LayerOut"]
     X -.->|"LayerIn: [B,S,4096]"| R
-    R -.->|"u: [B,S,4096]"| T
+    R -.->|"AttnResidual: [B,S,4096]"| T
+    PC["PrefixCache"] -.->|"PrefixCache: [2,B,Pkv,8,128]"| A
     class A,F core
     class X,Y aux

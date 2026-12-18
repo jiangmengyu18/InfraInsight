@@ -3,29 +3,29 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     X["MoEIn"] -->|"MoEIn: [B,S,4096]"| F["Flatten"]
-    F -->|"x: [BS,4096]"| G["RouterLinear"]
-    G -->|"logits: [BS,64]"| A["Softmax"]
-    A -->|"scores: [BS,64]"| K["TopK"]
-    K -->|"indices: [BS,8]"| D["Dispatch"]
-    F -->|"x: [BS,4096]"| D
-    D -->|"x_e: [m,4096]"| E["GateUpLinear"]
-    E -->|"gu: [m,6144]"| P["Split"]
-    P -->|"gate: [m,3072]"| L["SiLU"]
-    L -->|"gated: [m,3072]"| M["Mul"]
-    P -->|"up: [m,3072]"| M
-    M -->|"act: [m,3072]"| O["DownLinear"]
-    O -->|"y_e: [m,4096]"| C["Combine"]
-    K -.->|"scores: [BS,8]"| N["Renormalize"]
-    N -.->|"weights: [BS,8]"| C
-    F -->|"x: [BS,4096]"| SG["SharedGateUpLinear"]
-    SG -->|"gu: [BS,6144]"| SP["Split"]
-    SP -->|"gate: [BS,3072]"| SL["SiLU"]
-    SL -->|"gated: [BS,3072]"| SM["Mul"]
-    SP -->|"up: [BS,3072]"| SM
-    SM -->|"act: [BS,3072]"| SO["SharedDownLinear"]
-    SO -->|"shared: [BS,4096]"| R["Add"]
-    C -->|"routed: [BS,4096]"| R
-    R -->|"y: [BS,4096]"| H["Reshape"]
+    F -->|"MoERows: [BS,4096]"| G["RouterLinear"]
+    G -->|"RouterLogits: [BS,64]"| A["Softmax"]
+    A -->|"RouterScores: [BS,64]"| K["TopK"]
+    K -->|"ExpertIDs: [BS,8]"| D["Dispatch"]
+    F -->|"MoERows: [BS,4096]"| D
+    D -->|"ExpertInput: [m,4096]"| E["GateUpLinear"]
+    E -->|"GateUp: [m,6144]"| P["Split"]
+    P -->|"Gate: [m,3072]"| L["SiLU"]
+    L -->|"SiLUGate: [m,3072]"| M["Mul"]
+    P -->|"Up: [m,3072]"| M
+    M -->|"ExpertHidden: [m,3072]"| O["DownLinear"]
+    O -->|"ExpertOutput: [m,4096]"| C["Combine"]
+    K -.->|"SelectedScores: [BS,8]"| N["Renormalize"]
+    N -.->|"ExpertWeights: [BS,8]"| C
+    F -->|"MoERows: [BS,4096]"| SG["SharedGateUpLinear"]
+    SG -->|"SharedGateUp: [BS,6144]"| SP["Split"]
+    SP -->|"SharedGate: [BS,3072]"| SL["SiLU"]
+    SL -->|"SharedSiLUGate: [BS,3072]"| SM["Mul"]
+    SP -->|"SharedUp: [BS,3072]"| SM
+    SM -->|"SharedHidden: [BS,3072]"| SO["SharedDownLinear"]
+    SO -->|"SharedOutput: [BS,4096]"| R["Add"]
+    C -->|"RoutedOutput: [BS,4096]"| R
+    R -->|"MoEResult: [BS,4096]"| H["Reshape"]
     H -->|"MoEOut: [B,S,4096]"| OUT["MoEOut"]
     class E,O core
     class G,SG,SO key

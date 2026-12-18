@@ -1,0 +1,31 @@
+flowchart TD
+    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    X["ARLayerIn"] -->|"ARLayerIn: [B,La,4096]"| N["RMSNorm"]
+    N -->|"ARAttnIn: [B,La,4096]"| Q["QKVLinear"]
+    Q -->|"ARQKV: [B,La,6144]"| S["Split"]
+    S -->|"ARQFlat: [B,La,4096]"| RQ["Reshape"]
+    RQ -->|"ARQ: [B,La,32,128]"| PQ["RoPE2D"]
+    PQ -->|"ARRotatedQ: [B,La,32,128]"| NQ["RMSNorm"]
+    NQ -->|"ARNormQ: [B,La,32,128]"| A["CausalAttention"]
+    S -->|"ARKFlat: [B,La,1024]"| RK["Reshape"]
+    RK -->|"ARK: [B,La,8,128]"| PK["RoPE2D"]
+    PK -->|"ARRotatedK: [B,La,8,128]"| NK["RMSNorm"]
+    NK -->|"ARNormK: [B,La,8,128]"| C["CacheAppend"]
+    S -->|"ARVFlat: [B,La,1024]"| RV["Reshape"]
+    RV -->|"ARV: [B,La,8,128]"| C
+    H["PastARCache"] -.->|"PastARCache: [2,B,Pa-La,8,128]"| C
+    C -->|"ARCache: [2,B,Pa,8,128]"| A
+    C -.->|"ARCache: [2,B,Pa,8,128]"| OUT["ARCache"]
+    A -->|"ARHeads: [B,La,32,128]"| M["Reshape"]
+    M -->|"ARMergedHeads: [B,La,4096]"| O["OutputLinear"]
+    O -->|"ARAttnOut: [B,La,4096]"| R["Add"]
+    X -.->|"ARLayerIn: [B,La,4096]"| R
+    R -->|"ARResidual: [B,La,4096]"| P["RMSNorm"]
+    P -->|"MoEIn: [B,La,4096]"| F["SparseMoE"]
+    F -->|"MoEOut: [B,La,4096]"| T["Add"]
+    R -.->|"ARResidual: [B,La,4096]"| T
+    T -->|"ARLayerOut: [B,La,4096]"| Y["ARLayerOut"]
+    class F,A core
+    class C,Q,O key

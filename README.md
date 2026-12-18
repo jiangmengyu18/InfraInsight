@@ -14,5 +14,5 @@
 
 | 更新日期 | 模型 | 分析内容 |
 | :--- | :--- | :--- |
-| 2026-12-16 | [Vidu S3](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3.html) | 对照 Avatar、Editing 的 Mini 与 Pro，逐图核算张量、专家权重和跨窗缓存 |
-| 2026-12-16 | [HunyuanImage 3.0](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0.html) | 对照 Base、Instruct 与 Instruct-Distil，核算条件序列和四卡分片，复核蒸馏版性能 |
+| 2026-12-18 | [Vidu S3](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3.html) | 统一图表张量名，前置核心权重，对比 Avatar 与 Editing 的跨 Chunk 缓存 |
+| 2026-12-18 | [HunyuanImage 3.0](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0.html) | 补充 AR 预填充、逐 token 解码及 AR → DiT 文本与 KV 交接，按图核对核心权重 |

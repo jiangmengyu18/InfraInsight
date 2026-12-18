@@ -32,8 +32,8 @@ flowchart TD
     HV -.->|"AnchorLatent: [1,48,1,48,48]"| M
     C -->|"RefinerDAC: [1,64,25]"| M
     M -->|"ChunkRGB: [1,3,f,768,768]"| K["Slice"]
-    K -->|"frames: [3,fa,768,768]"| Y["Permute"]
-    Y -->|"rgb: [fa,768,768,3]"| B["RGB24"]
+    K -->|"ValidFrames: [3,fa,768,768]"| Y["Permute"]
+    Y -->|"FrameRGB: [fa,768,768,3]"| B["RGB24"]
     B -->|"AvatarRGB: [fa,768,768,3]"| OUT["AvatarRGB"]
     end
     class P,D,M,CL core

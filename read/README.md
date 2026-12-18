@@ -4,7 +4,7 @@
 
 ## [HunyuanImage 3.0 →](HunyuanImage-3.0.md)
 
-从 Base 到 Instruct 和 Instruct-Distil，比较同一套 32 层 MoE 主干如何处理文本、参考图与不同的引导条件。
+沿 AR、前缀重建和 DiT 追踪文本、图像与逐层 KV，对照核心权重、四卡分片和蒸馏版性能。
 
 ## [Vidu S3 →](Vidu-S3.md)
 

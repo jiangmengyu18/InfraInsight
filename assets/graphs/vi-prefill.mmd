@@ -3,13 +3,13 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     I["PortraitLatent"] -->|"PortraitLatent: [1,48,1,24,24] (t=0)"| F["Flatten"]
-    F -->|"pixels: [576,48]"| X["Split"]
-    X -->|"local: [144,48]"| E["patch_embed"]
+    F -->|"PortraitRows: [576,48]"| X["Split"]
+    X -->|"LocalPortrait: [144,48]"| E["patch_embed"]
     A["PrefillAudioFeatures"] -->|"PrefillAudioFeatures: [1,832,8]"| T["Transpose"]
     T -->|"PrefillAudioRows: [8,832]"| S["Split"]
     S -->|"LocalHeadAudio: [2,832]"| U["a_embed"]
     P["TextFeatures"] -->|"TextFeatures: [T,3584]"| C["Split"]
-    C -->|"local: [Nt,3584]"| L["c_embed"]
+    C -->|"LocalText: [Nt,3584]"| L["c_embed"]
     E -->|"PortraitTokens: [144,4096]"| B["MoEBlock.avatar ×29"]
     U -->|"PrefillAudioTokens: [2,4096]"| B
     L -->|"TextTokens: [Nt,4096]"| B

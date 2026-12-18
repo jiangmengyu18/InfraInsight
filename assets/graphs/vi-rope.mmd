@@ -6,13 +6,13 @@ flowchart TD
     direction TB
     X["VideoQ"] -->|"VideoQ: [1728,8,128]"| N["RMSNorm"]
     KIN["VideoK"] -->|"VideoK: [1728,8,128]"| N
-    N -->|"norm: [1728,8,128]"| S["Split"]
-    S -->|"time: [1728,8,32]"| T["RoPE"]
-    T -->|"rot_t: [1728,8,32]"| J["Concat"]
-    S -->|"height: [1728,8,48]"| H["RoPE"]
-    H -->|"rot_h: [1728,8,48]"| J
-    S -->|"width: [1728,8,48]"| W["RoPE"]
-    W -->|"rot_w: [1728,8,48]"| J
+    N -->|"NormVideoQK: [1728,8,128]"| S["Split"]
+    S -->|"TimePart: [1728,8,32]"| T["RoPE"]
+    T -->|"RotTime: [1728,8,32]"| J["Concat"]
+    S -->|"HeightPart: [1728,8,48]"| H["RoPE"]
+    H -->|"RotHeight: [1728,8,48]"| J
+    S -->|"WidthPart: [1728,8,48]"| W["RoPE"]
+    W -->|"RotWidth: [1728,8,48]"| J
     J -->|"RotVideoK: [1728,8,128]"| KOUT["RotVideoK"]
     J -->|"RotVideoQ: [1728,8,128]"| Y["RotVideoQ"]
     end
@@ -20,7 +20,7 @@ flowchart TD
     direction TB
     A["AudioQ"] -->|"AudioQ: [25,8,128]"| AN["RMSNorm"]
     AKIN["AudioK"] -->|"AudioK: [25,8,128]"| AN
-    AN -->|"norm: [25,8,128]"| R["RoPE1D"]
+    AN -->|"NormAudioQK: [25,8,128]"| R["RoPE1D"]
     R -->|"RotAudioK: [25,8,128]"| AKOUT["RotAudioK"]
     R -->|"RotAudioQ: [25,8,128]"| AO["RotAudioQ"]
     end

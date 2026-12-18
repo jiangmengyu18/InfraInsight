@@ -238,7 +238,7 @@
       "a_mlp"
     ],
     "details": {
-      "QKV": ["x_qkv", "backbone-weights"],
+      "QKV": ["x_qkv", "core-pro"],
       "AL": ["a_qkv", "projections"]
     }
   },
@@ -249,13 +249,13 @@
     "caller": "apply_rotary"
   },
   "vi-moe": {
-    "title": "MoE · 路由与专家",
+    "title": "MoE · 路由、专家计算与 ReduceScatter",
     "note": "仅在 MoEBlock.avatar 第 1–28 层的第二条残差路径执行。每卡输入和输出均为 [432,4096]，第 0 层绕过该分支。",
     "links": [],
     "caller": "MoE",
     "details": {
       "K": ["TopK", "layer-spec"],
-      "E": ["GroupedLinear", "backbone-weights"]
+      "E": ["GroupedLinear", "core-pro"]
     }
   },
   "vi-refine": {
@@ -284,7 +284,8 @@
       "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
     },
     "details": {
-      "DA": ["a_embed", "audio-encoding"]
+      "DA": ["a_embed", "audio-encoding"],
+      "PE": ["patch_embed", "core-other"]
     }
   },
   "vi-refblock": {
@@ -333,7 +334,7 @@
     }
   },
   "vi-mini": {
-    "title": "DenseBlock · 视频 FFN",
+    "title": "DenseFFN · Mini 视频分支的 SwiGLU",
     "note": "Mini 的 24 层均使用稠密 FFN。MiniFFNIn 与 MiniFFNOut 同为 [N,4096]，这里 N 指本次送入 FFN 的视频位置数。门控变换后与输入残差相加。",
     "links": [],
     "caller": "DenseFFN"
@@ -415,7 +416,7 @@
     "requires": [
       "SinkVideoKV",
       "SinkAudioKV",
-      "CommittedKV",
+      "CommittedVideoKV",
       "CommittedAudioKV",
       "VideoHistory",
       "AudioHistory"
@@ -428,8 +429,14 @@
   },
   "hy-series": {
     "title": "HunyuanImage 3.0 · 版本选择和最终解码",
-    "note": "每步选择一种预测路径。标准 CFG 合并条件与无条件预测，蒸馏版执行单路预测。调度器更新 latent，只有末步完成后才解码图像。",
+    "note": "可选 ARStage 生成文本和画幅线索。PreparePrefix 组织尚需查询的 PrefixStates 与逐层 PrefixCache。标准 CFG 和蒸馏单路预测二选一，末步后解码。",
     "links": [
+      {
+        "id": "AR",
+        "op": "ARStage",
+        "to": "hy-ar",
+        "kind": "展开"
+      },
       {
         "id": "A",
         "op": "PreparePrefix",
@@ -459,7 +466,8 @@
       "E": ["EulerStep", "step-flow"],
       "V": ["VAEDecoder", "hy-vision"],
       "K": ["Rescale", "hy-vision"],
-      "SQ": ["Squeeze", "hy-vision"]
+      "SQ": ["Squeeze", "hy-vision"],
+      "TX": ["KVTransfer", "kv-handoff"]
     }
   },
   "hy-overview": {
@@ -487,7 +495,8 @@
     ],
     "caller": "DistilledForward",
     "shapes": {
-      "1,P,4096": "1,Pq,4096"
+      "1,Pq,4096": "1,Pq,4096",
+      "2,1,Pkv,8,128": "2,B,Pkv,8,128"
     },
     "requires": [
       "UNetDown",
@@ -508,7 +517,7 @@
     }
   },
   "hy-block": {
-    "title": "DecoderLayer · 单层",
+    "title": "DecoderLayer · 两处预归一化与残差",
     "note": "32 层中的每层读取 LayerIn [B,S,4096]，依次用注意力和专家网络更新每个位置的表示。两次残差相加都保持形状，LayerOut 交给下一层或图像行选择器。",
     "links": [
       {
@@ -533,32 +542,38 @@
     }
   },
   "hy-attn": {
-    "title": "HunYuanAttention",
+    "title": "HunYuanAttention · 图像 GQA 与前缀 KV",
     "note": "第一处 RMSNorm 输出 AttnIn [B,S,4096]。每个查询聚合可见键对应的内容，32 个查询头的结果合并并投影成同形的 AttnOut，送回第一条残差路径。",
     "links": [],
     "caller": "HunYuanAttention",
     "details": {
-      "L": ["QKVLinear", "projection-weights"],
+      "L": ["QKVLinear", "core-attn"],
       "M": ["Mask", "mask"],
-      "PK": ["PrefixKey", "step-flow"],
-      "PV": ["PrefixValue", "step-flow"],
+      "PK": ["Unbind", "kv-handoff"],
       "Q": ["RoPE2D", "image-position", "Q"],
       "K": ["RoPE2D", "image-position", "K"]
     }
   },
   "hy-moe": {
-    "title": "SparseMoE",
-    "note": "第二处 RMSNorm 输出 MoEIn [B,S,4096]。每个位置的共享专家输出与 8 个路由专家的加权结果相加，再还原批次与序列轴得到 MoEOut [B,S,4096]。",
+    "title": "SparseMoE · 路由专家与共享分支",
+    "note": "第二处 RMSNorm 输出 MoEIn [B,S,4096]。每个位置组合 8 个路由专家和 1 个共享专家的结果，得到同形状的 MoEOut。",
     "links": [],
     "caller": "SparseMoE",
     "details": {
       "K": ["TopK", "expert-size"],
-      "E": ["GateUpLinear", "projection-weights"],
-      "SG": ["SharedGateUpLinear", "projection-weights"]
+      "E": ["GateUpLinear", "core-moe"],
+      "SG": ["SharedGateUpLinear", "core-moe"]
+    },
+    "shapes": {
+      "B,La,4096": "B,S,4096"
+    },
+    "context": {
+      "hy-ar-layer": "AR 路径取 S = La。普通 Decode 时每个样本只路由 1 行。",
+      "hy-block": "DiT 路径取 S = Pq + 动态位置数。"
     }
   },
   "hy-sp": {
-    "title": "SP4 · 序列切分",
+    "title": "纯 SP4 · 首步保留前缀，动态段单独切分",
     "note": "从全局 LayerIn 分离前缀与动态段。DecoderLayer 两侧标注本卡 LayerIn 和 LayerOut，汇聚裁剪后的全局 LayerOut 返回 Select。",
     "links": [
       {
@@ -588,7 +603,7 @@
     }
   },
   "hy-cache": {
-    "title": "Cache-DiT · 跨步复用",
+    "title": "Cache-DiT · 完整步和复用步",
     "note": "前缀命中后，缓存残差 [1,4099,4096] 是完整步末层输出与首层输出之差。复用步将其加到当前首层输出上，近似当前末层表示，保留 3 个条件位置和 4096 个图像位置。",
     "links": [
       {
@@ -629,13 +644,17 @@
     }
   },
   "hy-bridge": {
-    "title": "PreparePrefix · 模板、可选 AR 与前缀重建",
-    "note": "直接文生图从模板进入 BuildLayout。需要改写时先生成文本，重建布局后仅保留对齐的前缀缓存。",
+    "title": "PreparePrefix · 文本重建与逐层 KV 注入",
+    "note": "AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独立通路注入，只有命中部分跳过查询。图中虚线表示可选输入或条件路径。",
     "links": [],
     "caller": "PreparePrefix",
     "shapes": {
-      "1,L": "B,L",
-      "1,P,4096": "B,P,4096"
+      "1": "B",
+      "1,Lg": "B,Lg",
+      "2,1,Pa,8,128": "2,B,Pa,8,128",
+      "1,Pq,4096": "B,Pq,4096",
+      "2,1,Pkv,8,128": "2,B,Pkv,8,128",
+      "1,3,H,W": "B,3,H,W"
     },
     "requires": [
       "BuildLayout",
@@ -645,10 +664,11 @@
       "UNetUp"
     ],
     "details": {
-      "A": ["Embedding", "projection-weights", "自回归"],
-      "E": ["Embedding", "projection-weights", "前缀"],
-      "O": ["LMHead", "projection-weights"],
-      "M": ["ImageCondition", "hy-vision"]
+      "E": ["Embedding", "core-text"],
+      "M": ["ImageCondition", "hy-vision"],
+      "INJ": ["InjectARCache", "kv-handoff"],
+      "LEN": ["ReuseLength", "kv-handoff"],
+      "R": ["BuildLayout", "bridge-fields"]
     }
   },
   "vi-editstep": {
@@ -665,7 +685,11 @@
     "excludes": [
       "PortraitPrefill",
       "CleanForward"
-    ]
+    ],
+    "details": {
+      "A": ["FirstForward", "edit-forward"],
+      "B": ["SecondForward", "edit-chunks"]
+    }
   },
   "vi-finish": {
     "title": "RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新",
@@ -719,6 +743,55 @@
     ],
     "details": {
       "A": ["ChunkAudioFeatures", "audio-encoding"]
+    }
+  },
+  "hy-ar": {
+    "title": "ARStage · Prefill 与逐 token Decode",
+    "note": "首次输入 Lp 个模板位置。随后每次只嵌入上轮采样的 NextTokenID，因果注意力读取此前各层 K/V。图示单样本常规采样路径。",
+    "caller": "ARStage",
+    "links": [
+      {
+        "id": "F",
+        "op": "CausalLayer",
+        "kind": "展开",
+        "to": "hy-ar-layer"
+      }
+    ],
+    "requires": [
+      "CausalLayer",
+      "LMHead",
+      "Sample",
+      "Append"
+    ],
+    "details": {
+      "A": ["Embedding", "core-text"],
+      "O": ["LMHead", "core-text"],
+      "K": ["ARCache", "kv-handoff"]
+    },
+    "shapes": {
+      "1": "B",
+      "1,Lg": "B,Lg",
+      "2,1,Pa,8,128": "2,B,Pa,8,128",
+      "1,Pq,4096": "B,Pq,4096",
+      "2,1,Pkv,8,128": "2,B,Pkv,8,128",
+      "1,3,H,W": "B,3,H,W"
+    }
+  },
+  "hy-ar-layer": {
+    "title": "CausalLayer · 单层自回归计算",
+    "note": "Prefill 与 Decode 共用此层。PastARCache 在冷启动时为空，Decode 时追加当前 token 的 K/V。图中按未分片的头数标注。",
+    "links": [
+      {
+        "id": "F",
+        "op": "SparseMoE",
+        "kind": "展开",
+        "to": "hy-moe"
+      }
+    ],
+    "caller": "CausalLayer",
+    "details": {
+      "Q": ["QKVLinear", "core-attn"],
+      "C": ["CacheAppend", "kv-handoff"]
     }
   }
 }

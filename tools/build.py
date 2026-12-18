@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import diagrams
+import core_weights
 from contents import contents
 
 class Meta(HTMLParser):
@@ -79,7 +80,20 @@ for p in sorted((root / "reports").glob("*.html")):
         graph_nodes = {link["id"] for link in diagrams.MAP[key]["links"]}
         for link in diagrams.detail_links(key):
             assert link["to"] in headings and link["id"] not in graph_nodes, (key, link)
+    captions = re.findall(r'<figcaption><b>图 (\d+)　(.*?)</b>', html)
+    assert captions == [(f"{index:02}", diagrams.MAP[key]["title"])
+                        for index, key in enumerate(graphs, 1)], p
     diagrams.validate(graphs)
+    assert core_weights.refresh(html) == html, "Run python tools/core_weights.py"
+    tensor_names = set()
+    for key in graphs:
+        code = (root / "assets/graphs" / (key + ".mmd")).read_text(encoding="utf8")
+        tensor_names.update(name for _, name, _, _ in diagrams.edges(code))
+    for label in re.findall(r'<td data-tensor="([^"]+)">', html):
+        assert label in tensor_names, (p, "unknown graph tensor", label)
+    for label, text in re.findall(r'<td data-tensor="([^"]+)">([^<]+)</td>', html):
+        assert text.startswith(label), (p, "tensor label differs from diagram", label, text)
+    assert not tensor_names.intersection({"x", "y", "out", "h", "kv", "local", "state", "workspace"}), p
     assert html.index("assets/diagram-index.js") < html.index("assets/report.js")
     roles = {key.split("-", 1)[-1] for key in graphs}
     assert {"series", "overview", "block", "attn"} <= roles, (p, roles)

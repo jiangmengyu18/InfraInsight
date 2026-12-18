@@ -7,16 +7,16 @@ flowchart TD
     T["EditTextKV"] -->|"EditTextKV: [2,T,8,128]"| A
     H["EditHistory"] -.->|"EditHistory: [2,Kh,8,128]"| A
     Z["EditNoise"] -->|"EditNoise: [1,48,1,h,w] (t=1)"| A
-    A -->|"v1: [1,48,1,h,w]"| E["EulerStep"]
+    A -->|"FirstVelocity: [1,48,1,h,w]"| E["EulerStep"]
     Z -->|"EditNoise: [1,48,1,h,w]"| E
-    E -->|"z_mid: [1,48,1,h,w] (t=0.75)"| B["SecondForward"]
-    A -->|"workspace: [2,K,8,128]"| B
-    B -->|"v2: [1,48,1,h,w]"| U["EulerStep"]
-    E -->|"z_mid: [1,48,1,h,w]"| U
+    E -->|"MidLatent: [1,48,1,h,w] (t=0.75)"| B["SecondForward"]
+    A -->|"ChunkKVWorkspace: [2,K,8,128]"| B
+    B -->|"SecondVelocity: [1,48,1,h,w]"| U["EulerStep"]
+    E -->|"MidLatent: [1,48,1,h,w]"| U
     U -->|"LowLatent: [1,48,1,h,w] (t=0)"| O["LowLatent"]
-    B -.->|"targetKV: [2,hw,8,128]"| J["Append"]
+    B -.->|"TargetKV: [2,hw,8,128]"| J["Append"]
     H -.->|"EditHistory: [2,Kh,8,128]"| J
-    J -.->|"pending: [2,Kh+hw,8,128]"| K["Slice"]
+    J -.->|"PendingEditKV: [2,Kh+hw,8,128]"| K["Slice"]
     K -.->|"NextEditHistory: [2,Kn,8,128]"| OUT["NextEditHistory"]
     class A,B core
     linkStyle 3 stroke:#b94b09,stroke-width:2px,stroke-dasharray:5 4

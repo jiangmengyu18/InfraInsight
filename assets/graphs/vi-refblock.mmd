@@ -3,35 +3,35 @@ flowchart TD
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     V["RefVideoTokens"] -->|"RefVideoTokens: [1,Sl,4096]"| N["RMSNorm"]
-    N -->|"norm: [1,Sl,4096]"| S["Mul"]
+    N -->|"RefVideoNorm: [1,Sl,4096]"| S["Mul"]
     S -->|"RefVideoAttnIn: [1,Sl,4096]"| A["RefinerAttention"]
     T["RefAudioTokens"] -->|"RefAudioTokens: [1,Ad,4096]"| AN["RMSNorm"]
-    AN -->|"norm: [1,Ad,4096]"| AS["Mul"]
+    AN -->|"RefAudioNorm: [1,Ad,4096]"| AS["Mul"]
     AS -.->|"RefAudioAttnIn: [1,Ad,4096]"| A
     A -->|"RefVideoAttnOut: [1,Sl,4096]"| R["RMSNorm"]
-    R -->|"norm: [1,Sl,4096]"| G["Mul"]
-    G -->|"delta: [1,Sl,4096]"| ADD["Add"]
+    R -->|"RefAttnNorm: [1,Sl,4096]"| G["Mul"]
+    G -->|"RefAttnDelta: [1,Sl,4096]"| ADD["Add"]
     V -.->|"RefVideoTokens: [1,Sl,4096]"| ADD
-    ADD -->|"u: [1,Sl,4096]"| M["RMSNorm"]
-    M -->|"norm: [1,Sl,4096]"| MS["Mul"]
-    MS -->|"h: [1,Sl,4096]"| ML["GatedMLP"]
-    ML -->|"out: [1,Sl,4096]"| MN["RMSNorm"]
-    MN -->|"norm: [1,Sl,4096]"| W["Mul"]
-    W -->|"delta: [1,Sl,4096]"| J["Add"]
+    ADD -->|"RefResidual: [1,Sl,4096]"| M["RMSNorm"]
+    M -->|"RefFFNNorm: [1,Sl,4096]"| MS["Mul"]
+    MS -->|"RefFFNIn: [1,Sl,4096]"| ML["GatedMLP"]
+    ML -->|"RefFFNOut: [1,Sl,4096]"| MN["RMSNorm"]
+    MN -->|"RefOutNorm: [1,Sl,4096]"| W["Mul"]
+    W -->|"RefFFNDelta: [1,Sl,4096]"| J["Add"]
     J -->|"RefVideoStates: [1,Sl,4096]"| OUT["RefVideoStates"]
-    ADD -.->|"u: [1,Sl,4096]"| J
+    ADD -.->|"RefResidual: [1,Sl,4096]"| J
     A -->|"RefAudioAttnOut: [1,Ad,4096]"| AR["RMSNorm"]
-    AR -->|"norm: [1,Ad,4096]"| AG["Mul"]
-    AG -->|"delta: [1,Ad,4096]"| AA["Add"]
+    AR -->|"RefAudioAttnNorm: [1,Ad,4096]"| AG["Mul"]
+    AG -->|"RefAudioDelta: [1,Ad,4096]"| AA["Add"]
     T -.->|"RefAudioTokens: [1,Ad,4096]"| AA
-    AA -->|"u: [1,Ad,4096]"| AM["RMSNorm"]
-    AM -->|"norm: [1,Ad,4096]"| AMS["Mul"]
-    AMS -->|"h: [1,Ad,4096]"| AML["GatedMLP"]
-    AML -->|"out: [1,Ad,4096]"| AMN["RMSNorm"]
-    AMN -->|"norm: [1,Ad,4096]"| AW["Mul"]
-    AW -->|"delta: [1,Ad,4096]"| AJ["Add"]
+    AA -->|"RefAudioResidual: [1,Ad,4096]"| AM["RMSNorm"]
+    AM -->|"RefAudioFFNNorm: [1,Ad,4096]"| AMS["Mul"]
+    AMS -->|"RefAudioFFNIn: [1,Ad,4096]"| AML["GatedMLP"]
+    AML -->|"RefAudioFFNOut: [1,Ad,4096]"| AMN["RMSNorm"]
+    AMN -->|"RefAudioOutNorm: [1,Ad,4096]"| AW["Mul"]
+    AW -->|"RefAudioFFNDelta: [1,Ad,4096]"| AJ["Add"]
     AJ -->|"RefAudioStates: [1,Ad,4096]"| AOUT["RefAudioStates"]
-    AA -.->|"u: [1,Ad,4096]"| AJ
+    AA -.->|"RefAudioResidual: [1,Ad,4096]"| AJ
     class A core
     class ML,AML key
     class V,T,OUT,AOUT aux

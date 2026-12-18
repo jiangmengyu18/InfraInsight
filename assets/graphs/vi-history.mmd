@@ -4,12 +4,12 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     subgraph Video
     V["SinkVideoKV"] -->|"SinkVideoKV: [2,2304,8,128]"| C["Concat"]
-    R["RollingKV"] -->|"RollingKV: [2,Kr,8,128]"| C
+    R["VideoRollingKV"] -->|"VideoRollingKV: [2,Kr,8,128]"| C
     C -->|"VideoHistory: [2,Kh,8,128]"| Y["VideoHistory"]
-    R -->|"RollingKV: [2,Kr,8,128]"| T["Concat"]
-    N["CommittedKV"] -.->|"CommittedKV: [2,1728,8,128] (t=0.75)"| T
-    T -->|"pending: [2,Kr+1728,8,128]"| E["Slice"]
-    E -.->|"NextHistory: [2,KrNext,8,128]"| O["NextHistory"]
+    R -->|"VideoRollingKV: [2,Kr,8,128]"| T["Concat"]
+    N["CommittedVideoKV"] -.->|"CommittedVideoKV: [2,1728,8,128] (t=0.75)"| T
+    T -->|"PendingVideoKV: [2,Kr+1728,8,128]"| E["Slice"]
+    E -.->|"NextVideoHistory: [2,KrNext,8,128]"| O["NextVideoHistory"]
     end
     subgraph Audio
     H["SinkAudioKV"] -->|"SinkAudioKV: [2,33,8,128]"| AC["Concat"]
@@ -17,7 +17,7 @@ flowchart TD
     AC -->|"AudioHistory: [2,Ka0,8,128]"| AY["AudioHistory"]
     AR -->|"AudioRollingKV: [2,Ka,8,128]"| AT["Concat"]
     AN["CommittedAudioKV"] -.->|"CommittedAudioKV: [2,25,8,128] (t=0.75)"| AT
-    AT -->|"pending: [2,Ka+25,8,128]"| AE["Slice"]
+    AT -->|"PendingAudioKV: [2,Ka+25,8,128]"| AE["Slice"]
     AE -.->|"NextAudioHistory: [2,KaNext,8,128]"| AO["NextAudioHistory"]
     end
     class C,AC,E,AE key

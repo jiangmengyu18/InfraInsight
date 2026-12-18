@@ -37,6 +37,7 @@ for report in sorted((root / "reports").glob("*.html")):
     desc = re.search(r'<meta name="description" content="([^"]+)"', html)[1]
     index.extend([f"## [{title} →]({report.stem}.md)", desc])
     assert number_headings(html) == html, "Run python tools/contents.py"
+    html = re.sub(r'<!-- core (?:hy|vi).*?-->|<!-- /core -->', '', html, flags=re.S)
     html = HEADING.sub(lambda m: m.group().replace("<span>", "").replace("</span>", ""), html)
     sections = re.findall(r'<section id="([^"]+)"><h2>(.*?)</h2>(.*?)</section>', html, re.S)
     headings = {key: label for _, key, label in HEADING.findall(html)}
@@ -75,7 +76,7 @@ for report in sorted((root / "reports").glob("*.html")):
                                          for j in range(6)) for i in range(6))
             body = re.sub(r'<div class="mask">.*?</div>', '\n\n<pre>'+matrix+'</pre>\n\n', body, flags=re.S)
         body = HEADING.sub(render_heading, body)
-        body = re.sub(r' (class|style|id)="[^"]*"', '', body)
+        body = re.sub(r' (class|style|id|data-tensor)="[^"]*"', '', body)
         body = re.sub(r'</(p|h[34]|details)>', r'</\1>\n\n', body)
         assert '<button' not in body and '<figure' not in body and '<script' not in body
         out.append(f'<a name="{key}"></a>\n\n## {heading}\n\n{body.strip()}')

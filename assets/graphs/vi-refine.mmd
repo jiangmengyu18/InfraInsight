@@ -4,20 +4,20 @@ flowchart TD
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
     Z["LowLatent"] -->|"LowLatent: [1,48,n,h,w]"| J["Concat"]
     P["PreviousLR"] -.->|"PreviousLR: [1,48,1,h,w] (i>1)"| J
-    J -->|"x: [1,48,m,h,w]"| U["LatentUpscaler"]
-    U -->|"up: [1,48,m,2h,2w]"| S["Scatter"]
+    J -->|"LowContext: [1,48,m,h,w]"| U["LatentUpscaler"]
+    U -->|"UpscaledLatent: [1,48,m,2h,2w]"| S["Scatter"]
     H["AnchorLatent"] -.->|"AnchorLatent: [1,48,1,2h,2w] (p=1)"| S
-    S -->|"state: [1,48,m,2h,2w]"| N["Slice"]
-    N -->|"new: [1,48,b,2h,2w]"| M["Mul"]
-    M -->|"half: [1,48,b,2h,2w]"| A["Add"]
+    S -->|"AnchoredLatent: [1,48,m,2h,2w]"| N["Slice"]
+    N -->|"NewLatent: [1,48,b,2h,2w]"| M["Mul"]
+    M -->|"HalfLatent: [1,48,b,2h,2w]"| A["Add"]
     R["RefinerNoise"] -->|"RefinerNoise: [1,48,b,2h,2w]"| E["Mul"]
-    E -->|"half: [1,48,b,2h,2w]"| A
-    A -->|"noisy: [1,48,b,2h,2w]"| C["Concat"]
+    E -->|"HalfNoise: [1,48,b,2h,2w]"| A
+    A -->|"NoisyDetail: [1,48,b,2h,2w]"| C["Concat"]
     H -.->|"AnchorLatent: [1,48,1,2h,2w] (p=1)"| C
-    C -->|"z_t: [1,48,m,2h,2w] (t=0.5)"| FL["Reshape"]
-    FL -->|"rows: [Sv,1,48]"| SP["Split"]
-    SP -->|"local: [Sl,1,48]"| TR["Transpose"]
-    TR -->|"x: [1,Sl,48]"| PE["patch_embed"]
+    C -->|"RefinerInput: [1,48,m,2h,2w] (t=0.5)"| FL["Reshape"]
+    FL -->|"RefRows: [Sv,1,48]"| SP["Split"]
+    SP -->|"LocalRefRows: [Sl,1,48]"| TR["Transpose"]
+    TR -->|"RefPatchIn: [1,Sl,48]"| PE["patch_embed"]
     PE -->|"RefVideoTokens: [1,Sl,4096]"| D["RefinerBlock ×24"]
     DAC["RefinerDAC"] -->|"RefinerDAC: [1,64,25] (Avatar)"| DC["Concat"]
     TAIL["DACTail"] -.->|"DACTail: [1,64,2] (i>1)"| DC
@@ -25,14 +25,14 @@ flowchart TD
     DT -->|"RefinerDACRows: [1,Ad,64]"| DA["a_embed"]
     DA -->|"RefAudioTokens: [1,Ad,4096]"| D
     D -->|"RefVideoStates: [1,Sl,4096]"| PROJ["FinalLayer"]
-    PROJ -->|"local: [1,Sl,48]"| TT["Transpose"]
-    TT -->|"v: [Sl,1,48]"| GG["AllGather"]
-    GG -->|"v: [Sv,1,48]"| RES["Reshape"]
-    RES -->|"v: [1,48,m,2h,2w]"| B["Slice"]
-    B -->|"v_new: [1,48,b,2h,2w]"| K["Mul"]
-    K -->|"delta: [1,48,b,2h,2w]"| F["Sub"]
-    A -.->|"noisy: [1,48,b,2h,2w]"| F
-    F -->|"clean: [1,48,b,2h,2w] (t=0)"| Q["Concat"]
+    PROJ -->|"LocalRefVelocity: [1,Sl,48]"| TT["Transpose"]
+    TT -->|"RefLocalRows: [Sl,1,48]"| GG["AllGather"]
+    GG -->|"RefVelocityRows: [Sv,1,48]"| RES["Reshape"]
+    RES -->|"RefVelocity: [1,48,m,2h,2w]"| B["Slice"]
+    B -->|"NewVelocity: [1,48,b,2h,2w]"| K["Mul"]
+    K -->|"RefDelta: [1,48,b,2h,2w]"| F["Sub"]
+    A -.->|"NoisyDetail: [1,48,b,2h,2w]"| F
+    F -->|"CleanDetail: [1,48,b,2h,2w] (t=0)"| Q["Concat"]
     H -.->|"AnchorLatent: [1,48,1,2h,2w] (Avatar i=1)"| Q
     Q -->|"RefinedLatent: [1,48,n,2h,2w]"| O["RefinedLatent"]
     class D core

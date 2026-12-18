@@ -13,7 +13,10 @@ flowchart TD
     subgraph ReuseStep
     V["LayerIn"] -->|"LayerIn: [1,4099,4096]"| D["DecoderLayer"]
     D -->|"LayerOut: [1,4099,4096]"| J["Add"]
-    S -.->|"residual: [1,4099,4096]"| J
+    S -.->|"CachedResidual: [1,4099,4096]"| J
     J -->|"LayerOut: [1,4099,4096]"| OUT["LayerOut"]
     end
+    PC["PrefixCache"] -.->|"PrefixCache: [2,B,Pkv,8,128]"| A
+    PC -.->|"PrefixCache: [2,B,Pkv,8,128]"| B
+    PC -.->|"PrefixCache: [2,B,Pkv,8,128]"| D
     class B,J core

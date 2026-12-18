@@ -2,18 +2,24 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    P["PromptIDs"] -->|"PromptIDs: [B,L]"| T["ApplyChatTemplate"]
-    T -->|"ids: [B,Lp]"| A["Embedding"]
-    A -->|"h: [B,Lp,4096]"| F["CausalLayer ×32"]
-    F -->|"h: [B,La,4096]"| O["LMHead"]
-    O -->|"logits: [B,La,133120]"| S["Sample"]
-    S -->|"token: [B,1]"| C["Append"]
-    C -->|"cot: [B,Lc]"| R["BuildLayout"]
-    T -.->|"ids: [B,Lp]"| R
-    R -->|"prefix_ids: [B,P]"| E["Embedding"]
-    E -->|"TextPrefix: [B,P,4096]"| M["ImageCondition"]
+    subgraph Fields["ar2diffusion · 可选 AR 结果"]
+    GT["GeneratedText"] -->|"GeneratedText: [B]"| C["TruncateCoT"]
+    ID["GeneratedTokenIDs"] -->|"GeneratedTokenIDs: [B,Lg]"| RI["ExtractRatio"]
+    RI -->|"RatioIndex: [B]"| SZ["ResolveSize"]
+    end
+    P["PromptText"] -->|"PromptText: [B]"| R["BuildLayout"]
+    C -.->|"CoTText: [B]"| R
+    SZ -.->|"TargetSize: [B,2]"| R
+    R -->|"PrefixIDs: [B,P]"| SL["Slice"]
+    R -->|"EndPosition: [B]"| LEN["ReuseLength"]
+    K["ARCache"] -.->|"ARCache: [2,B,Pa,8,128]"| INJ["InjectARCache"]
+    LEN -.->|"ReuseLength: [B]"| INJ
+    LEN -.->|"ReuseLength: [B]"| SL
+    INJ -.->|"PrefixCache: [2,B,Pkv,8,128]"| OUT["PrefixCache"]
+    SL -->|"QueryIDs: [B,Pq]"| E["Embedding"]
+    E -->|"PrefixStates: [B,Pq,4096]"| Y["PrefixStates"]
+    E -.->|"TextPrefix: [B,Pq,4096]"| M["ImageCondition"]
     I["ReferenceRGB"] -.->|"ReferenceRGB: [B,3,H,W]"| M
-    E -->|"PrefixStates: [B,P,4096]"| Y["PrefixStates"]
-    M -->|"PrefixStates: [B,P,4096]"| Y
-    F -.->|"PrefixCache: [2,B,Pkv,8,128]"| K["PrefixCache"]
-    class F,R,M core
+    M -->|"PrefixStates: [B,Pq,4096]"| Y
+    class R,INJ core
+    class E,M,SL key
