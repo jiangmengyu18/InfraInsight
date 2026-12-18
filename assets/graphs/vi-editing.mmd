@@ -2,7 +2,7 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    subgraph Prepare["源视频与编辑条件"]
+    subgraph Prepare["Source Video and Conditions"]
     S["SourceRGB"] -->|"SourceRGB: [1,3,N,Hs,Ws]"| R["Resize"]
     R -->|"ResizedRGB: [1,3,N,16h,16w]"| PAD["RepeatLastFrame"]
     PAD -->|"PaddedRGB: [1,3,Np,16h,16w]"| V["WanEncoder"]

@@ -71,8 +71,8 @@ for report in sorted((root / "reports").glob("*.html")):
                       '<p>第 1 至 8 步依次执行 32、32、32、32、1、32、1、32 层。第 5 步读第 4 步残差，第 7 步读第 6 步残差。</p>',
                       body, flags=re.S)
         body = re.sub(r'<div class="panel"><div class="line">.*?</p></div>',
-                      '<p>首 Chunk 的视频 K/V 长度为 2337 + T。后续 Chunk 从 4090 + T 增至 12855 + T。'
-                      '首 Chunk 额外执行 PortraitPrefill 和 CleanForward。</p>', body, flags=re.S)
+                      '<p>First Chunk 的视频 K/V 长度为 2337 + T。Subsequent Chunk 从 4090 + T 增至 12855 + T。'
+                      'First Chunk 额外执行 PortraitPrefill 和 CleanForward。</p>', body, flags=re.S)
         if 'class="mask"' in body:
             matrix = "\n".join(" ".join("🟩" if i >= 3 and j >= 3 else "🟦" if j <= i else "⬜"
                                          for j in range(6)) for i in range(6))

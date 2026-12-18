@@ -8,4 +8,4 @@
 
 ## [Vidu S3 →](Vidu-S3.md)
 
-Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异，以及跨 Chunk KV 缓存、专家权重分片和精修计算。
+Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的 Backbone 差异，以及跨 Chunk KV Cache、专家权重分片和 Refiner 计算。

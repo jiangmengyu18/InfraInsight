@@ -38,12 +38,12 @@ def summary(model, groups):
         add("LightVAE", 10, "FP32")
         add("Avatar Pro", 1, "BF16", 0, "W4A8")
         add("Avatar Mini", 2, "BF16", 3, "INT8")
-        add("Avatar 精修", None, None, 8, "INT8")
+        add("Avatar Refiner", None, None, 8, "INT8")
         add("Avatar · Wav2Vec2", 12, "FP32")
         add("Avatar · DAC", 13, "FP32")
         add("Editing Pro", 4, "BF16", 5, "W4A8")
         add("Editing Mini", 6, "BF16", 7, "INT8")
-        add("Editing 精修", None, None, 9, "INT8")
+        add("Editing Refiner", None, None, 9, "INT8")
     else:
         add("Base", 2, "BF16 + FP32")
         # Instruct has a published file index only, no local tensor inventory.
@@ -94,7 +94,7 @@ def render(model, listing, seen):
             # Identical layouts can share a row, even for independent checkpoints.
             peer = {0: (4, 5), 3: (6, 7), 8: (9,)}.get(group)
             if peer and all(r in groups[j]["rows"] for r, j in zip(records, peer)):
-                label = {0: "Pro", 3: "Mini", 8: "精修"}[group] + " · "
+                label = {0: "Pro", 3: "Mini", 8: "Refiner"}[group] + " · "
             else:
                 label = groups[group]["name"].split(" · ")[0] + " · "
         lines.append(f'<tr><td>{label}<a href="#{graph}">{op}</a></td><td><code>{escape(key)}</code></td>'

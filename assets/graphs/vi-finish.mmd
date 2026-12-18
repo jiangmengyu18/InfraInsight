@@ -2,14 +2,14 @@ flowchart TD
     classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
     classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    subgraph PerChunk["精修与解码"]
+    subgraph PerChunk["Refiner and Decoding"]
     Z["LowLatent"] -->|"LowLatent: [1,48,n,h,w] (0.5→0)"| M["Refiner"]
     H["AnchorLatent"] -.->|"AnchorLatent: [1,48,1,2h,2w] (Avatar)"| M
     A["RefinerDAC"] -->|"RefinerDAC: [1,64,25] (Avatar)"| M
     M -->|"RefinedLatent: [1,48,n,2h,2w]"| L["LightVAE"]
     L -->|"ChunkRGB: [1,3,f,32h,32w]"| OUT["ChunkRGB"]
     end
-    subgraph Next["非末 Chunk 回写"]
+    subgraph Next["Non-final Chunk Writeback"]
     L -.->|"ChunkRGB: [1,3,f,32h,32w]"| X["SelectLastFrame"]
     X -.->|"LastRGB: [1,3,1,32h,32w]"| V["WanEncoder"]
     V -.->|"AnchorLatent: [1,48,1,2h,2w] (i+1)"| M

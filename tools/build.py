@@ -14,6 +14,19 @@ import diagrams
 import core_weights
 from contents import contents
 
+# Check prose and UI labels without rewriting source identifiers or file names.
+TERM_ALIASES = re.compile(
+    r"(?:首个?|后续|非?末)\s*Chunk|视频帧|[Ll]atent\s*帧|预填充|时间步|精修器?|"
+    r"源视频|参考图像?|注意力|主干(?:网络)?|KV KV Cache|KV Cache Cache"
+)
+
+
+def check_terms(text, source):
+    match = TERM_ALIASES.search(text)
+    if match:
+        raise ValueError(f"{source} contains a terminology alias: {match[0]}")
+
+
 class Meta(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -51,6 +64,9 @@ if site.exists():
     shutil.rmtree(site)
 (site / "reports").mkdir(parents=True)
 shutil.copytree(root / "assets", site / "assets")
+for labels in [root / "assets/report.js", root / "tools/diagram-links.json", *sorted((root / "assets/graphs").glob("*.mmd"))]:
+    check_terms(labels.read_text(encoding="utf8"), labels)
+
 cards = []
 for data in (root / "assets/weights").glob("*.js"):
     if data.name == "explorer.js":
@@ -78,6 +94,7 @@ for data in (root / "assets/weights").glob("*.js"):
 for p in sorted((root / "reports").glob("*.html")):
     meta = Meta()
     html = p.read_text(encoding="utf8")
+    check_terms(html, p)
     meta.feed(html)
     assert meta.title and meta.desc and not meta.links - meta.ids, (p, meta.links - meta.ids)
     for asset in re.findall(r'(?:src|href)="(\.\./assets/[^"]+)"', html):

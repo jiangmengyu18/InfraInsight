@@ -234,17 +234,17 @@ function setupEditingTrace(panel) {
     const kh = Number(length) - 2 * 576 - 576 - 128;
     Array.from(choices.children).forEach((btn,i) => btn.setAttribute('aria-pressed', i === index));
     const steps = make('div','steps');
-    if (!index) steps.append(make('span','aux','静态预填充'));
-    steps.append(make('span','','1 → 0.75'), make('span','','0.75 → 0'), make('span','aux','精修 0.5 → 0'));
-    const phase = ['首 Chunk', '首次读取历史'][index] ||
-      (index === 6 ? '写满历史' : index === 7 ? '首次淘汰' : index === rows.length-1 ? '末 Chunk' : '后续 Chunk');
+    if (!index) steps.append(make('span','aux','静态 Prefill'));
+    steps.append(make('span','','1 → 0.75'), make('span','','0.75 → 0'), make('span','aux','Refiner 0.5 → 0'));
+    const phase = ['First Chunk', '首次读取历史'][index] ||
+      (index === 6 ? '写满历史' : index === 7 ? '首次淘汰' : index === rows.length-1 ? 'Last Chunk' : 'Subsequent Chunk');
     view.replaceChildren(
-      make('strong','',chunk+' · '+phase+'　输出第 '+frames+' 个视频帧'),
+      make('strong','',chunk+' · '+phase+'　输出第 '+frames+' 个 Video Frame'),
       steps,
       historyStrip('读入', before, '', evicted),
       historyStrip('写回后', after, chunk, ''),
       make('div','math','目标 Q = 576　·　K（历史 + 目标 + 源 + 参考 + 文本）= '+kh+' + 576 + 576 + 576 + 128 = '+length),
-      make('p','','FirstForward 构建 ChunkKVWorkspace [2,'+length+',8,128]。SecondForward 只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源 latent 帧、参考图、文本和已有历史。')
+      make('p','','FirstForward 构建 ChunkKVWorkspace [2,'+length+',8,128]。SecondForward 只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源 Latent Frame、Reference Image、文本和已有历史。')
     );
   }
   rows.forEach(([chunk], index) => {
