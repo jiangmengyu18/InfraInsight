@@ -96,7 +96,7 @@
       "EditingConditions"
     ],
     "details": {
-      "E": ["patch_embed", "backbone-weights"],
+      "E": ["patch_embed", "core-pro"],
       "U": ["a_embed", "audio-encoding"],
       "L": ["c_embed", "text-projection"]
     }
@@ -135,7 +135,7 @@
       "LightVAE"
     ],
     "details": {
-      "X": ["patch_embed", "backbone-weights"],
+      "X": ["patch_embed", "core-pro"],
       "AE": ["a_embed", "audio-encoding"],
       "O": ["FinalLayer", "tensor-layout"]
     }
@@ -172,7 +172,7 @@
       "x_qkv"
     ],
     "details": {
-      "D": ["DenseMLP", "layer-spec"]
+      "D": ["DenseMLP", "core-pro"]
     }
   },
   "vi-attn": {
@@ -238,8 +238,8 @@
       "a_mlp"
     ],
     "details": {
-      "QKV": ["x_qkv", "core-pro"],
-      "AL": ["a_qkv", "projections"]
+      "QKV": ["x_qkv", "attention-weights"],
+      "AL": ["a_qkv", "attention-weights"]
     }
   },
   "vi-rope": {
@@ -255,7 +255,10 @@
     "caller": "MoE",
     "details": {
       "K": ["TopK", "layer-spec"],
-      "E": ["GroupedLinear", "core-pro"]
+      "E": ["GroupedLinear", "backbone-weights", "FC1"],
+      "O": ["GroupedLinear", "backbone-weights", "FC2"],
+      "R": ["Linear", "backbone-weights", "路由投影"],
+      "L": ["Linear", "backbone-weights", "专家打分"]
     }
   },
   "vi-refine": {
@@ -405,7 +408,7 @@
     ],
     "details": {
       "C": ["c_embed", "text-projection"],
-      "PE": ["patch_embed", "backbone-weights"]
+      "PE": ["patch_embed", "core-pro"]
     }
   },
   "vi-history": {

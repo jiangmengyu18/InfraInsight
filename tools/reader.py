@@ -52,6 +52,8 @@ for report in sorted((root / "reports").glob("*.html")):
         sources = [f"[{captions[key]} {' / '.join(ops)}](#{key})"
                    for key, ops in backlinks.get(anchor, {}).items()]
         back = "\n\n返回关联图　" + " · ".join(sources) if sources else ""
+        if anchor == "weights":
+            back += f"\n\n[在线查询完整权重](https://jiangmengyu18.github.io/InfraInsight/reports/{report.name}#weights)"
         return f'\n\n<a name="{anchor}"></a>\n\n<h{level}>{title}</h{level}>{back}\n\n'
 
     entries = []

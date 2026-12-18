@@ -9,13 +9,18 @@
 - [0. 模型介绍与系列规格](#spec)
 - [1. 整体架构与张量流](#path)
   - [1.1　模型整体架构](#architecture)
-  - [1.2　模型参数与核心权重 Shape](#core-weights)
-    - [1.2.1　AR 与 DiT 的权重关系](#sharing)
-    - [1.2.2　Embedding 与 LMHead](#core-text)
-    - [1.2.3　HunYuanAttention · GQA 投影](#core-attn)
-    - [1.2.4　SparseMoE · 路由、路由专家与共享专家](#core-moe)
-    - [1.2.5　UNetDown、UNetUp 与时间条件](#core-image)
-    - [1.2.6　VAEDecoder · 输入与输出卷积](#core-vae)
+  - [1.2　模型参数与分模块权重分析](#core-weights)
+    - [1.2.1　系列模型参数量与权重大小](#weight-summary)
+    - [1.2.2　权重布局与逐层明细](#weights)
+    - [1.2.3　AR 与 DiT 的权重关系](#sharing)
+    - [1.2.4　Embedding 与 LMHead](#core-text)
+    - [1.2.5　HunYuanAttention · GQA 投影](#core-attn)
+    - [1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe)
+    - [1.2.7　MXFP8 分组与 scale](#projection-weights)
+    - [1.2.8　UNetDown、UNetUp 与时间条件](#core-image)
+    - [1.2.9　ImageCondition · SigLIP2 投影](#vision-weights)
+    - [1.2.10　VAE 编码与解码卷积权重](#core-vae)
+    - [1.2.11　AutoencoderKLConv3D · 通道与压缩率](#vae-config)
   - [1.3　符号与数值对照 · 1024² 单图](#shape-example)
     - [1.3.1　实例规格与符号](#symbols)
     - [1.3.2　端到端张量布局](#tensor-layout)
@@ -34,11 +39,8 @@
     - [2.1.2　专家路由 · 64 选 8，另有 1 个共享专家](#expert-routing)
   - [2.2　因果掩码与图像双向区间](#mask)
     - [2.2.1　二维位置编码与按头归一化](#image-position)
-- [3. 版本差异与权重布局](#variants)
+- [3. 版本差异与引导机制](#variants)
   - [3.1　标准 CFG 与蒸馏引导](#hy-guidance)
-  - [3.2　权重查询与蒸馏版逐层明细](#weights)
-    - [3.2.1　投影、MoE 和量化 scale](#projection-weights)
-    - [3.2.2　AutoencoderKLConv3D · 配置与卷积](#vae-config)
 - [4. 推理优化](#optimization)
   - [4.1　蒸馏版计算量与算术强度](#cost)
   - [4.2　四卡并行和解码](#parallel)
@@ -105,19 +107,46 @@
 
 <a name="core-weights"></a>
 
-<h3>1.2　模型参数与核心权重 Shape</h3>
+<h3>1.2　模型参数与分模块权重分析</h3>
 
 
 
 
-<p>以下使用 Instruct-Distil 原始检查点。线性权重按 [输出维,输入维]，卷积按 [输出通道,输入通道,核维度…]。星号匹配清单中的层号或专家号。数量按整个检查点统计，大小只计单个权重的数据区。点击算子返回调用图。<a href="#weights">完整查询</a> · <a href="#projection-weights">MXFP8 打包与 scale</a></p>
+
+
+<a name="weight-summary"></a>
+
+<h4>1.2.1　系列模型参数量与权重大小</h4>
+
+
+
+
+<div><table>
+<tr><th>检查点</th><th>分片 / 张量</th><th>文件总字节</th><th>权重核对方式</th></tr>
+<tr><td>Base</td><td>32 / 5161</td><td>168,540,402,060</td><td>本地 safetensors 文件头</td></tr>
+<tr><td>Instruct</td><td>32 / 5161</td><td>168,540,402,060</td><td>固定版本远端文件清单与索引</td></tr>
+<tr><td>Instruct-Distil</td><td>32 / 5169</td><td>168,611,738,812</td><td>本地 safetensors 文件头</td></tr>
+<tr><td>Instruct-Distil MXFP8</td><td>21 / 9425</td><td>88,718,895,230</td><td>含量化 scale 的本地文件头</td></tr></table></div>
+<p>Instruct-Distil 原始文件共 83,044,867,427 个元素，包含视觉编码器和 VAE。Instruct 仅核对远端索引，投影规格按配置推导，未纳入逐张量查询。与 Base 文件等大不代表权重值相同。</p>
+
+
+
+
+<a name="weights"></a>
+
+<h4>1.2.2　权重布局与逐层明细</h4>
+
+
+
+[在线查询完整权重](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0.html#weights)
+
 
 
 
 
 <a name="sharing"></a>
 
-<h4>1.2.1　AR 与 DiT 的权重关系</h4>
+<h4>1.2.3　AR 与 DiT 的权重关系</h4>
 
 
 
@@ -130,16 +159,19 @@
 
 <a name="core-text"></a>
 
-<h4>1.2.2　Embedding 与 LMHead</h4>
+<h4>1.2.4　Embedding 与 LMHead</h4>
 
 
 
 返回关联图　[图 02 Embedding / LMHead](#hy-ar) · [图 04 Embedding](#hy-bridge)
 
+<p>以下各表对照 Instruct-Distil 原始与 MXFP8 检查点。文件列依次为物理 Shape、类型和单张量大小，相同规格合并显示。星号匹配层号或专家号，数量按整个检查点统计。线性层按 [输出维,输入维] 排列。</p>
 
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#hy-ar">Embedding</a></td><td><code>model.wte.weight</code></td><td>[133120,4096]</td><td>[133120,4096] · BF16</td><td>1,040 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-ar">LMHead</a></td><td><code>lm_head.weight</code></td><td>[133120,4096]</td><td>[133120,4096] · BF16</td><td>1,040 MiB</td><td>1</td></tr>
+
+
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#hy-ar">Embedding</a></td><td><code>model.wte.weight</code></td><td>[133120,4096]</td><td colspan="2">[133120,4096] · BF16 · 1,040 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-ar">LMHead</a></td><td><code>lm_head.weight</code></td><td>[133120,4096]</td><td colspan="2">[133120,4096] · BF16 · 1,040 MiB</td><td>1</td></tr>
 </tbody></table></div>
 
 
@@ -147,7 +179,7 @@
 
 <a name="core-attn"></a>
 
-<h4>1.2.3　HunYuanAttention · GQA 投影</h4>
+<h4>1.2.5　HunYuanAttention · GQA 投影</h4>
 
 
 
@@ -157,9 +189,11 @@
 <p>QKVLinear 的 6144 行由 Q 的 4096 行、K 和 V 各 1024 行组成。下表为分卡前的全局权重。</p>
 
 
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#hy-attn">QKVLinear</a></td><td><code>model.layers.*.self_attn.qkv_proj.weight</code></td><td>[6144,4096]</td><td>[6144,4096] · BF16</td><td>48 MiB</td><td>32</td></tr>
-<tr><td><a href="#hy-attn">OutputLinear</a></td><td><code>model.layers.*.self_attn.o_proj.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16</td><td>32 MiB</td><td>32</td></tr>
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#hy-attn">QKVLinear</a></td><td><code>model.layers.*.self_attn.qkv_proj.weight</code></td><td>[6144,4096]</td><td>[6144,4096] · BF16 · 48 MiB</td><td>[6144,4096] · F8_E4M3 · 24 MiB</td><td>32</td></tr>
+<tr><td><a href="#hy-attn">RMSNorm</a></td><td><code>model.layers.*.self_attn.query_layernorm.weight</code></td><td>[128]</td><td colspan="2">[128] · BF16 · 256 B</td><td>32</td></tr>
+<tr><td><a href="#hy-attn">RMSNorm</a></td><td><code>model.layers.*.self_attn.key_layernorm.weight</code></td><td>[128]</td><td colspan="2">[128] · BF16 · 256 B</td><td>32</td></tr>
+<tr><td><a href="#hy-attn">OutputLinear</a></td><td><code>model.layers.*.self_attn.o_proj.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16 · 32 MiB</td><td>[4096,4096] · F8_E4M3 · 16 MiB</td><td>32</td></tr>
 </tbody></table></div>
 
 
@@ -167,7 +201,7 @@
 
 <a name="core-moe"></a>
 
-<h4>1.2.4　SparseMoE · 路由、路由专家与共享专家</h4>
+<h4>1.2.6　SparseMoE · 路由、路由专家与共享专家</h4>
 
 
 
@@ -177,20 +211,32 @@
 <p>每层 64 个路由专家中选 8 个，另有 1 个共享专家。GateUpLinear 合并门控和上投影，沿输出轴各占 3072 行。</p>
 
 
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#hy-moe">RouterLinear</a></td><td><code>model.layers.*.mlp.gate.wg.weight</code></td><td>[64,4096]</td><td>[64,4096] · BF16</td><td>512 KiB</td><td>32</td></tr>
-<tr><td><a href="#hy-moe">GateUpLinear</a></td><td><code>model.layers.*.mlp.experts.*.gate_and_up_proj.weight</code></td><td>[6144,4096]</td><td>[6144,4096] · BF16</td><td>48 MiB</td><td>2048</td></tr>
-<tr><td><a href="#hy-moe">DownLinear</a></td><td><code>model.layers.*.mlp.experts.*.down_proj.weight</code></td><td>[4096,3072]</td><td>[4096,3072] · BF16</td><td>24 MiB</td><td>2048</td></tr>
-<tr><td><a href="#hy-moe">SharedGateUpLinear</a></td><td><code>model.layers.*.mlp.shared_mlp.gate_and_up_proj.weight</code></td><td>[6144,4096]</td><td>[6144,4096] · BF16</td><td>48 MiB</td><td>32</td></tr>
-<tr><td><a href="#hy-moe">SharedDownLinear</a></td><td><code>model.layers.*.mlp.shared_mlp.down_proj.weight</code></td><td>[4096,3072]</td><td>[4096,3072] · BF16</td><td>24 MiB</td><td>32</td></tr>
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#hy-moe">RouterLinear</a></td><td><code>model.layers.*.mlp.gate.wg.weight</code></td><td>[64,4096]</td><td>[64,4096] · BF16 · 512 KiB</td><td>[64,4096] · F8_E4M3 · 256 KiB</td><td>32</td></tr>
+<tr><td><a href="#hy-moe">GateUpLinear</a></td><td><code>model.layers.*.mlp.experts.*.gate_and_up_proj.weight</code></td><td>[6144,4096]</td><td>[6144,4096] · BF16 · 48 MiB</td><td>[6144,4096] · F8_E4M3 · 24 MiB</td><td>2048</td></tr>
+<tr><td><a href="#hy-moe">DownLinear</a></td><td><code>model.layers.*.mlp.experts.*.down_proj.weight</code></td><td>[4096,3072]</td><td>[4096,3072] · BF16 · 24 MiB</td><td>[4096,3072] · F8_E4M3 · 12 MiB</td><td>2048</td></tr>
+<tr><td><a href="#hy-moe">SharedGateUpLinear</a></td><td><code>model.layers.*.mlp.shared_mlp.gate_and_up_proj.weight</code></td><td>[6144,4096]</td><td>[6144,4096] · BF16 · 48 MiB</td><td>[6144,4096] · F8_E4M3 · 24 MiB</td><td>32</td></tr>
+<tr><td><a href="#hy-moe">SharedDownLinear</a></td><td><code>model.layers.*.mlp.shared_mlp.down_proj.weight</code></td><td>[4096,3072]</td><td>[4096,3072] · BF16 · 24 MiB</td><td>[4096,3072] · F8_E4M3 · 12 MiB</td><td>32</td></tr>
 </tbody></table></div>
+
+
+
+
+<a name="projection-weights"></a>
+
+<h4>1.2.7　MXFP8 分组与 scale</h4>
+
+
+
+
+<p>F8_E4M3 矩阵沿输入维每 32 个元素配一个 U8 scale。每个专家的 GateUpLinear 与 DownLinear 分别使用 [6144,128] 和 [4096,96] 的 scale，大小为 768 KiB 和 384 KiB。单个专家的矩阵从 72 MiB 降至 36 MiB，另计 1.125 MiB 的 scale。</p>
 
 
 
 
 <a name="core-image"></a>
 
-<h4>1.2.5　UNetDown、UNetUp 与时间条件</h4>
+<h4>1.2.8　UNetDown、UNetUp 与时间条件</h4>
 
 
 
@@ -198,34 +244,73 @@
 <p>选列首尾卷积及三组条件 MLP。每组 MLP 先将 256 维特征映射至 4096 维，再保持宽度。两个 TimestepEmbedder 分别接收当前时间 t 和目标时间 r。</p>
 
 
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#hy-overview">UNetDown</a></td><td><code>patch_embed.model.*.weight</code></td><td>[1024,32,3,3]</td><td>[1024,32,3,3] · BF16</td><td>576 KiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">UNetUp</a></td><td><code>final_layer.model.*.*.weight</code></td><td>[32,1024,3,3]</td><td>[32,1024,3,3] · BF16</td><td>576 KiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_emb.mlp.*.weight</code></td><td>[4096,256]</td><td>[4096,256] · BF16</td><td>2 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_emb.mlp.*.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16</td><td>32 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_r_emb.mlp.*.weight</code></td><td>[4096,256]</td><td>[4096,256] · BF16</td><td>2 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_r_emb.mlp.*.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16</td><td>32 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">GuidanceEmbedder</a></td><td><code>guidance_emb.mlp.*.weight</code></td><td>[4096,256]</td><td>[4096,256] · BF16</td><td>2 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-overview">GuidanceEmbedder</a></td><td><code>guidance_emb.mlp.*.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16</td><td>32 MiB</td><td>1</td></tr>
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#hy-overview">UNetDown</a></td><td><code>patch_embed.model.*.weight</code></td><td>[1024,32,3,3]</td><td colspan="2">[1024,32,3,3] · BF16 · 576 KiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">UNetUp</a></td><td><code>final_layer.model.*.*.weight</code></td><td>[32,1024,3,3]</td><td colspan="2">[32,1024,3,3] · BF16 · 576 KiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_emb.mlp.*.weight</code></td><td>[4096,256]</td><td colspan="2">[4096,256] · BF16 · 2 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_emb.mlp.*.weight</code></td><td>[4096,4096]</td><td colspan="2">[4096,4096] · BF16 · 32 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_r_emb.mlp.*.weight</code></td><td>[4096,256]</td><td colspan="2">[4096,256] · BF16 · 2 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">TimestepEmbedder</a></td><td><code>timestep_r_emb.mlp.*.weight</code></td><td>[4096,4096]</td><td colspan="2">[4096,4096] · BF16 · 32 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">GuidanceEmbedder</a></td><td><code>guidance_emb.mlp.*.weight</code></td><td>[4096,256]</td><td colspan="2">[4096,256] · BF16 · 2 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-overview">GuidanceEmbedder</a></td><td><code>guidance_emb.mlp.*.weight</code></td><td>[4096,4096]</td><td colspan="2">[4096,4096] · BF16 · 32 MiB</td><td>1</td></tr>
 </tbody></table></div>
 
+
+
+
+<a name="vision-weights"></a>
+
+<h4>1.2.9　ImageCondition · SigLIP2 投影</h4>
+
+
+
+
+<p>参考图语义分支使用 27 层 SigLIP2，隐藏宽度 1152，MLP 中间维 4304。</p>
+
+
+
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#hy-bridge">ImageCondition</a></td><td><code>vision_model.embeddings.patch_embedding.weight</code></td><td>[1152,768]</td><td colspan="2">[1152,768] · BF16 · 1.6875 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-bridge">ImageCondition</a></td><td><code>vision_model.encoder.layers.*.self_attn.q_proj.weight</code></td><td>[1152,1152]</td><td colspan="2">[1152,1152] · BF16 · 2.53125 MiB</td><td>27</td></tr>
+</tbody></table></div>
 
 
 
 <a name="core-vae"></a>
 
-<h4>1.2.6　VAEDecoder · 输入与输出卷积</h4>
+<h4>1.2.10　VAE 编码与解码卷积权重</h4>
 
 
 
 
-<p>解码器从 32 个潜通道恢复 RGB。核的后三轴依次为时间、高、宽。<a href="#vae-config">分级通道与卷积配置</a></p>
 
-
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#hy-series">VAEDecoder</a></td><td><code>vae.decoder.conv_in.weight</code></td><td>[1024,32,3,3,3]</td><td>[1024,32,3,3,3] · F32</td><td>3.375 MiB</td><td>1</td></tr>
-<tr><td><a href="#hy-series">VAEDecoder</a></td><td><code>vae.decoder.conv_out.weight</code></td><td>[3,128,3,3,3]</td><td>[3,128,3,3,3] · F32</td><td>40.5 KiB</td><td>1</td></tr>
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#hy-bridge">ImageCondition</a></td><td><code>vae.encoder.conv_in.weight</code></td><td>[128,3,3,3,3]</td><td>[128,3,3,3,3] · F32 · 40.5 KiB</td><td>[128,3,3,3,3] · BF16 · 20.25 KiB</td><td>1</td></tr>
+<tr><td><a href="#hy-bridge">ImageCondition</a></td><td><code>vae.encoder.conv_out.weight</code></td><td>[64,1024,3,3,3]</td><td>[64,1024,3,3,3] · F32 · 6.75 MiB</td><td>[64,1024,3,3,3] · BF16 · 3.375 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-series">VAEDecoder</a></td><td><code>vae.decoder.conv_in.weight</code></td><td>[1024,32,3,3,3]</td><td>[1024,32,3,3,3] · F32 · 3.375 MiB</td><td>[1024,32,3,3,3] · BF16 · 1.6875 MiB</td><td>1</td></tr>
+<tr><td><a href="#hy-series">VAEDecoder</a></td><td><code>vae.decoder.conv_out.weight</code></td><td>[3,128,3,3,3]</td><td>[3,128,3,3,3] · F32 · 40.5 KiB</td><td>[3,128,3,3,3] · BF16 · 20.25 KiB</td><td>1</td></tr>
 </tbody></table></div>
+
+
+
+<a name="vae-config"></a>
+
+<h4>1.2.11　AutoencoderKLConv3D · 通道与压缩率</h4>
+
+
+
+
+
+<div><table>
+<tr><th>参数</th><th>编码端</th><th>解码端</th></tr>
+<tr><td>空间及时间比例</td><td>空间 16 × 16、时间 4</td><td>单图时间维固定为 1</td></tr>
+<tr><td>五级通道</td><td>128 → 256 → 512 → 1024 → 1024</td><td>1024 → 1024 → 512 → 256 → 128</td></tr>
+<tr><td>各级残差块</td><td>每级 2 个，另有中间 2 个</td><td>每级 3 个，另有中间 2 个</td></tr>
+<tr><td>latent</td><td>64 个分布通道 → 32 个 latent 通道</td><td>解码前除以 scaling_factor ≈ 0.56267918</td></tr>
+</table></div>
+<p>卷积核轴序为 [输出通道,输入通道,时间,高,宽]。原始检查点中 vae.* 数据区合计 5,042,699,788 字节。文件 dtype 与推理时自动混合精度分开统计。</p>
+
+
 
 
 
@@ -336,7 +421,7 @@
 
 下层与关联图　[CausalLayer · 展开 → CausalLayer · 单层自回归计算](#hy-ar-layer)
 
-正文与表格　[Embedding → 1.2.2　Embedding 与 LMHead](#core-text) · [LMHead → 1.2.2　Embedding 与 LMHead](#core-text) · [ARCache → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
+正文与表格　[Embedding → 1.2.4　Embedding 与 LMHead](#core-text) · [LMHead → 1.2.4　Embedding 与 LMHead](#core-text) · [ARCache → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
 
 [![图 02　ARStage · Prefill 与逐 token Decode](../assets/graphs/hy-ar.svg)](../assets/graphs/hy-ar.svg)
 
@@ -372,7 +457,7 @@ Prefill 与 Decode 共用此层。PastARCache 在冷启动时为空，Decode 时
 
 下层与关联图　[SparseMoE · 展开 → SparseMoE · 路由专家与共享分支](#hy-moe)
 
-正文与表格　[QKVLinear → 1.2.3　HunYuanAttention · GQA 投影](#core-attn) · [CacheAppend → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
+正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [CacheAppend → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
 
 [![图 03　CausalLayer · 单层自回归计算](../assets/graphs/hy-ar-layer.svg)](../assets/graphs/hy-ar-layer.svg)
 
@@ -408,7 +493,7 @@ AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独�
 
 上层　[HunyuanImage 3.0 · 版本选择和最终解码 / PreparePrefix](#hy-series)
 
-正文与表格　[Embedding → 1.2.2　Embedding 与 LMHead](#core-text) · [ImageCondition → 1.7　参考图条件与 VAE 解码](#hy-vision) · [InjectARCache → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [ReuseLength → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [BuildLayout → 1.5.1　ar2diffusion · 交接字段与用途](#bridge-fields)
+正文与表格　[Embedding → 1.2.4　Embedding 与 LMHead](#core-text) · [ImageCondition → 1.7　参考图条件与 VAE 解码](#hy-vision) · [InjectARCache → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [ReuseLength → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [BuildLayout → 1.5.1　ar2diffusion · 交接字段与用途](#bridge-fields)
 
 [![图 04　PreparePrefix · 文本重建与逐层 KV 注入](../assets/graphs/hy-bridge.svg)](../assets/graphs/hy-bridge.svg)
 
@@ -599,7 +684,7 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 
 上层　[DecoderLayer · 两处预归一化与残差 / HunYuanAttention](#hy-block)
 
-正文与表格　[QKVLinear → 1.2.3　HunYuanAttention · GQA 投影](#core-attn) · [Mask → 2.2　因果掩码与图像双向区间](#mask) · [Unbind → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [Q / RoPE2D → 2.2.1　二维位置编码与按头归一化](#image-position) · [K / RoPE2D → 2.2.1　二维位置编码与按头归一化](#image-position)
+正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [Mask → 2.2　因果掩码与图像双向区间](#mask) · [Unbind → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [Q / RoPE2D → 2.2.1　二维位置编码与按头归一化](#image-position) · [K / RoPE2D → 2.2.1　二维位置编码与按头归一化](#image-position)
 
 [![图 07　HunYuanAttention · 图像 GQA 与前缀 KV](../assets/graphs/hy-attn.svg)](../assets/graphs/hy-attn.svg)
 
@@ -630,7 +715,7 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 
 上层　[DecoderLayer · 两处预归一化与残差 / SparseMoE](#hy-block) · [CausalLayer · 单层自回归计算 / SparseMoE](#hy-ar-layer)
 
-正文与表格　[TopK → 1.3.3　MoE 参数与逻辑容量](#expert-size) · [GateUpLinear → 1.2.4　SparseMoE · 路由、路由专家与共享专家](#core-moe) · [SharedGateUpLinear → 1.2.4　SparseMoE · 路由、路由专家与共享专家](#core-moe)
+正文与表格　[TopK → 1.3.3　MoE 参数与逻辑容量](#expert-size) · [GateUpLinear → 1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe) · [SharedGateUpLinear → 1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe)
 
 [![图 08　SparseMoE · 路由专家与共享分支](../assets/graphs/hy-moe.svg)](../assets/graphs/hy-moe.svg)
 
@@ -687,7 +772,7 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 
 <a name="variants"></a>
 
-## 3. 版本差异与权重布局
+## 3. 版本差异与引导机制
 
 <a name="hy-guidance"></a>
 
@@ -704,77 +789,7 @@ B 为批量，S 为查询长度。所有主干残差边保持 [B,S,4096]，先�
 <p>在当前 Omni 请求布局中，Base 和 Instruct 的生成段只有一个时间标记。标准 CFG 在引导强度大于 1 时构造条件和无条件两路，分别预测后再组合。引导强度不超过 1 时只走单路。Instruct 的视觉与指令条件改变前缀，图像网格大小不随提示长度改变。</p>
 
 
-<p>Instruct-Distil 增加 guidance_emb 和 timestep_r_emb。两组双层 MLP 各有 [4096,256]、[4096,4096] 权重及对应偏置，合计新增 35,667,968 个元素。蒸馏版以单路运行，官方推荐 8 步。8 步与后文 Cache-DiT 是两个独立选择。</p>
-
-<div><table>
-<tr><th>检查点</th><th>分片 / 张量</th><th>文件总字节</th><th>权重核对方式</th></tr>
-<tr><td>Base</td><td>32 / 5161</td><td>168,540,402,060</td><td>本地 safetensors 文件头</td></tr>
-<tr><td>Instruct</td><td>32 / 5161</td><td>168,540,402,060</td><td>固定版本远端文件清单与索引</td></tr>
-<tr><td>Instruct-Distil</td><td>32 / 5169</td><td>168,611,738,812</td><td>本地 safetensors 文件头</td></tr>
-<tr><td>Instruct-Distil MXFP8</td><td>21 / 9425</td><td>88,718,895,230</td><td>含量化 scale 的本地文件头</td></tr></table></div>
-<p>Base 和 Instruct 的文件大小相同，无法据此判断权重数值相同。两者均为 32 层、32 个 Q 头与 8 个 KV 头。Instruct 按配置推导 QKV [6144,4096]、每个GateUpLinear / SharedGateUpLinear [6144,4096] 和 down [4096,3072]。其索引中存在对应键，未逐张量读取远端数据头，因此查询器只列实际扫描的检查点。</p>
-
-
-
-<a name="weights"></a>
-
-<h3>3.2　权重查询与蒸馏版逐层明细</h3>
-
-
-
-
-<p>对照原始权重与实际生成的 MXFP8 权重。总大小包含全部分片的头部、视觉编码、VAE 和其他模块，覆盖的范围大于纯 DiT。原始文件含 83,044,867,427 个存储元素。量化后的 scale 有单独的存储开销。</p>
-
-
-<div><table>
-<tr><th>模块与检查点</th><th>分片数</th><th>张量数</th><th>文件大小（GiB）</th><th>文件字节数</th></tr>
-<tr><td>Instruct-Distil · 原始</td><td>32</td><td>5169</td><td>157.032</td><td>168,611,738,812</td></tr>
-<tr><td>Instruct-Distil · MXFP8</td><td>21</td><td>9425</td><td>82.626</td><td>88,718,895,230</td></tr>
-</table></div>
-
-
-<a name="projection-weights"></a>
-
-<h4>3.2.1　投影、MoE 和量化 scale</h4>
-
-
-
-
-<div><table>
-<tr><th>张量</th><th>权重 shape</th><th>原始 → MXFP8 文件中的单张量大小</th><th>重复次数</th></tr>
-<tr><td>Embedding 和 LMHead</td><td>各 [133120,4096]</td><td>各 1040 MiB → 1040 MiB，均为 BF16</td><td>各 1</td></tr>
-<tr><td>QKVLinear</td><td>[6144,4096]</td><td>48 → 24 MiB</td><td>32</td></tr>
-<tr><td>OutputLinear</td><td>[4096,4096]</td><td>32 → 16 MiB</td><td>32</td></tr>
-<tr><td>Q / K RMSNorm</td><td>各 [128]</td><td>原始 BF16 各 256 B</td><td>各 32</td></tr>
-<tr><td>RouterLinear · gate.wg</td><td>[64,4096]</td><td>512 → 256 KiB</td><td>32</td></tr>
-<tr><td>GateUpLinear / SharedGateUpLinear</td><td>[6144,4096]</td><td>48 → 24 MiB</td><td>2048 路由 + 32 共享</td></tr>
-<tr><td>DownLinear / SharedDownLinear</td><td>[4096,3072]</td><td>24 → 12 MiB</td><td>2048 路由 + 32 共享</td></tr>
-<tr><td>MXFP8 scale</td><td>gate_and_up [6144,128]，down [4096,96]</td><td>U8 各 768 KiB 和 384 KiB</td><td>每组专家各 1</td></tr>
-<tr><td>UNetDown / UNetUp 首尾卷积</td><td>[1024,32,3,3] 和 [32,1024,3,3]</td><td>原始 BF16 各 0.5625 MiB</td><td>各 1</td></tr>
-<tr><td>SigLIP2 · 27 层</td><td>patch 投影 [1152,768]，Q [1152,1152]</td><td>视觉宽度 1152，MLP 4304</td><td>仅条件图像分支</td></tr>
-</table></div>
-<p>量化矩阵数据区为 F8_E4M3，沿输入维每 32 个元素对应一个 U8 scale。以单个专家为例，原始矩阵共 72 MiB，量化数据 36 MiB，另有 1.125 MiB 的 scale。原始 VAE 卷积以 F32 保存，量化目录的对应卷积以 BF16 保存。</p>
-
-
-
-
-<a name="vae-config"></a>
-
-<h4>3.2.2　AutoencoderKLConv3D · 配置与卷积</h4>
-
-
-
-
-<div><table>
-<tr><th>参数</th><th>编码端</th><th>解码端</th></tr>
-<tr><td>空间及时间比例</td><td>空间 16 × 16、时间 4</td><td>单图时间维固定为 1</td></tr>
-<tr><td>五级通道</td><td>128 → 256 → 512 → 1024 → 1024</td><td>1024 → 1024 → 512 → 256 → 128</td></tr>
-<tr><td>各级残差块</td><td>每级 2 个，另有中间 2 个</td><td>每级 3 个，另有中间 2 个</td></tr>
-<tr><td>入口 Conv3d</td><td>[128,3,3,3,3]</td><td>[1024,32,3,3,3]</td></tr>
-<tr><td>出口 Conv3d</td><td>[64,1024,3,3,3]</td><td>[3,128,3,3,3]</td></tr>
-<tr><td>latent</td><td>64 个分布通道 → 32 个 latent 通道</td><td>解码前除以 scaling_factor ≈ 0.56267918</td></tr>
-</table></div>
-<p>卷积核轴序为 [输出通道,输入通道,时间,高,宽]。原始检查点中 vae.* 数据区合计 5,042,699,788 字节。文件 dtype 与推理时自动混合精度分开统计。</p>
+<p>Instruct-Distil 增加 guidance_emb 和 timestep_r_emb。<a href="#core-image">两组条件 MLP</a> 含偏置合计新增 35,667,968 个元素。蒸馏版以单路运行，官方推荐 8 步。8 步与后文 Cache-DiT 是两个独立选择。</p>
 
 <a name="optimization"></a>
 

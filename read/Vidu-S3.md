@@ -10,9 +10,14 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
   - [0.1　视频与音频输出规格](#output-spec)
 - [1. 整体架构与张量流](#path)
   - [1.1　模型整体架构](#architecture)
-  - [1.2　模型参数与核心权重 Shape](#core-weights)
-    - [1.2.1　Avatar Pro · W4A8 主干](#core-pro)
-    - [1.2.2　Editing、Mini、精修与解码](#core-other)
+  - [1.2　模型参数与分模块权重分析](#core-weights)
+    - [1.2.1　系列模型参数量与权重大小](#weight-summary)
+    - [1.2.2　权重布局与逐层明细](#weights)
+    - [1.2.3　主干网络权重 Shape](#core-pro)
+    - [1.2.4　Attention 权重 Shape](#attention-weights)
+    - [1.2.5　MoE 路由与专家权重 Shape](#backbone-weights)
+    - [1.2.6　Refiner 权重 Shape](#core-other)
+    - [1.2.7　VAE 权重 Shape 与卷积参数](#video-vae)
   - [1.3　符号与数值对照 · 5 秒 Avatar Pro](#shape-example)
   - [1.4　流式与离线调度](#schedule)
   - [1.5　Avatar Pro · 首 Chunk 与后续 Chunk](#avatar-stream)
@@ -44,9 +49,6 @@ Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的主干差异
     - [3.3.2　静态条件预计算](#edit-conditions)
     - [3.3.3　Chunk 索引 · 源码推演](#edit-chunks)
   - [3.4　Avatar 与 Editing · 推理机制对比](#inference-comparison)
-  - [3.5　权重布局与逐层明细](#weights)
-    - [3.5.1　主干投影、专家和精修权重](#backbone-weights)
-    - [3.5.2　视频 VAE · 通道、卷积与压缩率](#video-vae)
 - [4. 推理优化](#optimization)
   - [4.1　计算量与显存分析](#cost)
   - [4.2　并行策略与通信分析](#parallel-communication)
@@ -133,66 +135,161 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 <a name="core-weights"></a>
 
-<h3>1.2　模型参数与核心权重 Shape</h3>
+<h3>1.2　模型参数与分模块权重分析</h3>
 
 
 
 
-<p>线性权重的逻辑轴序为 [输出维,输入维]，文件 Shape 保留并行、专家、对齐与打包维度。星号对应检查点清单中的编号。数量按选定文件组统计，单张量大小不包含独立量化参数。<a href="#weights">全部变体查询</a> · <a href="#backbone-weights">量化与逐层明细</a></p>
+
+
+<a name="weight-summary"></a>
+
+<h4>1.2.1　系列模型参数量与权重大小</h4>
+
+
+
+
+<div><table>
+<tr><th>模块</th><th>原始主干元素数</th><th>原始文件</th><th>量化文件</th></tr>
+<tr><td>Avatar Pro</td><td>132,793,313,072</td><td>BF16 56 片 / 823 张量 / 265,616,101,496 B</td><td>W4A8 12 片 / 1858 张量 / 88,908,769,576 B</td></tr>
+<tr><td>Avatar Mini</td><td>19,208,153,136</td><td>BF16 5 片 / 614 张量 / 38,416,379,736 B</td><td>INT8 4 片 / 852 张量 / 26,299,784,112 B</td></tr>
+<tr><td>Editing Pro</td><td>125,019,960,880</td><td>BF16 56 片 / 559 张量 / 250,069,365,216 B</td><td>W4A8 12 片 / 1246 张量 / 81,712,507,912 B</td></tr>
+<tr><td>Editing Mini</td><td>12,774,445,104</td><td>BF16 4 片 / 395 张量 / 25,548,937,392 B</td><td>INT8 3 片 / 537 张量 / 18,017,229,088 B</td></tr>
+<tr><td>Avatar 精修</td><td>—</td><td>—</td><td>INT8 3 片 / 662 张量 / 16,747,318,760 B</td></tr>
+<tr><td>Editing 精修</td><td>—</td><td>—</td><td>INT8 2 片 / 371 张量 / 8,471,107,200 B</td></tr>
+<tr><td>LightVAE</td><td>—</td><td>1 片 / 220 张量 / 279,772,064 B</td><td>—</td></tr>
+<tr><td>T5Gemma 完整文件</td><td>—</td><td>9 片 / 1180 张量 / 40,666,951,336 B</td><td>—</td></tr>
+<tr><td>Wav2Vec2</td><td>—</td><td>1 片 / 212 张量 / 377,607,901 B</td><td>—</td></tr>
+<tr><td>DAC</td><td>—</td><td>1 片 / 240 张量 / 522,284,624 B</td><td>—</td></tr>
+</table></div>
+<p>主干按任务独立统计，原始与量化文件二选一。Wan2.2 教师文件另占 2,818,839,170 B，推理只取编码端。T5Gemma 与 DAC 文件均含解码参数，文件大小不等于运行显存。</p>
+
+
+
+
+<a name="weights"></a>
+
+<h4>1.2.2　权重布局与逐层明细</h4>
+
+
+
+[在线查询完整权重](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3.html#weights)
 
 
 
 
 <a name="core-pro"></a>
 
-<h4>1.2.1　Avatar Pro · W4A8 主干</h4>
+<h4>1.2.3　主干网络权重 Shape</h4>
 
 
 
-返回关联图　[图 08 x_qkv](#vi-attn) · [图 10 GroupedLinear](#vi-moe)
+返回关联图　[图 05 patch_embed](#vi-prefill) · [图 06 patch_embed](#vi-decode) · [图 07 DenseMLP](#vi-block) · [图 18 patch_embed](#vi-static)
 
 
-<p>patch_embed、a_embed 和 c_embed 分别将 48 维视频、832 维音频和 3584 维文本映射至 4096 维。x_qkv 和 a_qkv 的文件首轴是 4 个分片。专家矩阵的逻辑 Shape 含 256 个专家，1920 维中间层按四卡切分，每卡从 480 补齐到 512，两个 4 bit 值打包为一个 U8。</p>
+<p>线性层按 [输出维,输入维] 表示逻辑 Shape。文件列依次给出物理 Shape、类型和单张量大小，相同规格合并显示。数量按检查点统计，星号匹配编号。<a href="#vi-static">Editing Pro 的 patch_embed</a> 与 Avatar Pro 规格相同。两者第 0 层 DenseMLP 的 FC1 在 Avatar 中按四份存储，在 Editing 中保留全局输出轴。</p>
 
 
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#vi-decode">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td>[4096,48] · BF16</td><td>384 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-decode">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,832]</td><td>[4096,832] · BF16</td><td>6.5 MiB</td><td>1</td></tr>
-<tr><td><a href="#vi-prefill">c_embed</a></td><td><code>c_embed.y_proj.weight</code></td><td>[4096,3584]</td><td>[4096,3584] · BF16</td><td>28 MiB</td><td>1</td></tr>
-<tr><td><a href="#vi-attn">x_qkv</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,2048] · U8</td><td>24 MiB</td><td>29</td></tr>
-<tr><td><a href="#vi-attn">a_qkv</a></td><td><code>vidu_blocks.*.self_attention.a_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,2048] · U8</td><td>24 MiB</td><td>29</td></tr>
-<tr><td><a href="#vi-attn">x_proj</a></td><td><code>vidu_blocks.*.self_attention.x_proj.weight</code></td><td>[4096,4096]</td><td>[4096,2048] · U8</td><td>8 MiB</td><td>29</td></tr>
-<tr><td><a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[4,6144,2048] · U8</td><td>48 MiB</td><td>1</td></tr>
-<tr><td><a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.gate.weight</code></td><td>[256,4096]</td><td>[4,256,1024] · BF16</td><td>2 MiB</td><td>28</td></tr>
-<tr><td><a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc1.weight</code></td><td>[256,1920,4096]</td><td>[4,256,512,2048] · U8</td><td>1,024 MiB</td><td>28</td></tr>
-<tr><td><a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc2.weight</code></td><td>[256,4096,1920]</td><td>[4,256,4096,256] · U8</td><td>1,024 MiB</td><td>28</td></tr>
-<tr><td><a href="#vi-decode">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td>[48,4096] · BF16</td><td>384 KiB</td><td>1</td></tr>
+
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td>Avatar Pro · <a href="#vi-decode">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td colspan="2">[4096,48] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-decode">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,832]</td><td colspan="2">[4096,832] · BF16 · 6.5 MiB</td><td>1</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-prefill">c_embed</a></td><td><code>c_embed.y_proj.weight</code></td><td>[4096,3584]</td><td colspan="2">[4096,3584] · BF16 · 28 MiB</td><td>1</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-decode">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td colspan="2">[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[4,6144,4096] · BF16 · 192 MiB</td><td>[4,6144,2048] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[24576,4096] · BF16 · 192 MiB</td><td>[24576,2048] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Avatar Mini · <a href="#vi-mini">Int8Linear</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · BF16 · 170 MiB</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
 </tbody></table></div>
 
+
+
+<a name="attention-weights"></a>
+
+<h4>1.2.4　Attention 权重 Shape</h4>
+
+
+
+返回关联图　[图 08 x_qkv / a_qkv](#vi-attn)
+
+
+<p>x_qkv 与 a_qkv 的首轴对应四个分片。W4A8 将两个 4 bit 权重打包为一个 U8。</p>
+
+
+
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td>Avatar Pro · <a href="#vi-attn">x_qkv</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,4096] · BF16 · 96 MiB</td><td>[4,3072,2048] · U8 · 24 MiB</td><td>29</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-attn">a_qkv</a></td><td><code>vidu_blocks.*.self_attention.a_qkv.weight</code></td><td>[12288,4096]</td><td>[4,3072,4096] · BF16 · 96 MiB</td><td>[4,3072,2048] · U8 · 24 MiB</td><td>29</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-attn">x_proj</a></td><td><code>vidu_blocks.*.self_attention.x_proj.weight</code></td><td>[4096,4096]</td><td>[4096,4096] · BF16 · 32 MiB</td><td>[4096,2048] · U8 · 8 MiB</td><td>29</td></tr>
+</tbody></table></div>
+
+
+
+<a name="backbone-weights"></a>
+
+<h4>1.2.5　MoE 路由与专家权重 Shape</h4>
+
+
+
+返回关联图　[图 10 FC1 / GroupedLinear / FC2 / GroupedLinear / 路由投影 / Linear / 专家打分 / Linear](#vi-moe)
+
+
+<p>每层专家矩阵包含 256 个专家。中间维 1920 按四卡切分，每卡 480，量化前补齐至 512。原始与量化文件中矩阵末两轴顺序相反。表中大小不含 group_scale、channel_scale 和 inv_smooth。FC1 的 group_scale 为 U8 [4,256,512,256]，另占 128 MiB。</p>
+
+
+
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
+<tr><td>Avatar Pro · <a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.proj.weight</code></td><td>[4096,4096]</td><td colspan="2">[4,1024,4096] · BF16 · 32 MiB</td><td>28</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-moe">Linear</a></td><td><code>vidu_blocks.*.x_mlp.router.gate.weight</code></td><td>[256,4096]</td><td colspan="2">[4,256,1024] · BF16 · 2 MiB</td><td>28</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc1.weight</code></td><td>[256,1920,4096]</td><td>[4,256,4096,480] · BF16 · 3,840 MiB</td><td>[4,256,512,2048] · U8 · 1,024 MiB</td><td>28</td></tr>
+<tr><td>Avatar Pro · <a href="#vi-moe">GroupedLinear</a></td><td><code>vidu_blocks.*.x_mlp.experts.linear_fc2.weight</code></td><td>[256,4096,1920]</td><td>[4,256,480,4096] · BF16 · 3,840 MiB</td><td>[4,256,4096,256] · U8 · 1,024 MiB</td><td>28</td></tr>
+</tbody></table></div>
 
 
 
 <a name="core-other"></a>
 
-<h4>1.2.2　Editing、Mini、精修与解码</h4>
+<h4>1.2.6　Refiner 权重 Shape</h4>
 
 
 
 返回关联图　[图 11 patch_embed](#vi-refine)
 
 
-<p>前两行分别取 Editing Pro W4A8 和 Avatar Mini INT8，随后为 Avatar 精修器及 LightVAE。主干和精修器的 a_embed 输入宽度分别为 832 和 64，后者只读取 DAC。<a href="#video-vae">视频 VAE 通道与压缩率</a></p>
+<p>以下为 Avatar 精修器的 INT8 检查点。a_embed 仅读取 DAC 特征，Editing 精修器没有音频分支。</p>
 
 
-<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型</th><th>单张量</th><th>数量</th></tr></thead><tbody>
-<tr><td><a href="#vi-static">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td>[4096,48] · BF16</td><td>384 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-mini">Int8Linear</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · I8</td><td>85 MiB</td><td>24</td></tr>
-<tr><td><a href="#vi-refine">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td>[4096,48] · BF16</td><td>384 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-refine">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,64]</td><td>[4096,64] · BF16</td><td>512 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-refine">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td>[48,4096] · BF16</td><td>384 KiB</td><td>1</td></tr>
-<tr><td><a href="#vi-finish">LightVAE</a></td><td><code>ae.student.decoder.conv1.weight</code></td><td>[256,48,3,3,3]</td><td>[256,48,3,3,3] · F32</td><td>1.26562 MiB</td><td>1</td></tr>
-<tr><td><a href="#vi-finish">LightVAE</a></td><td><code>ae.student.decoder.head.*.weight</code></td><td>[12,64,3,3,3]</td><td>[12,64,3,3,3] · F32</td><td>81 KiB</td><td>1</td></tr>
+
+<div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>文件 Shape · 类型 · 大小</th><th>数量</th></tr></thead><tbody>
+<tr><td><a href="#vi-refine">patch_embed</a></td><td><code>patch_embed.*.weight</code></td><td>[4096,48]</td><td>[4096,48] · BF16 · 384 KiB</td><td>1</td></tr>
+<tr><td><a href="#vi-refine">a_embed</a></td><td><code>a_embed.*.weight</code></td><td>[4096,64]</td><td>[4096,64] · BF16 · 512 KiB</td><td>1</td></tr>
+<tr><td><a href="#vi-joint">QKVLinear</a></td><td><code>vidu_blocks.*.self_attention.x_qkv.weight</code></td><td>[12288,4096]</td><td>[12288,4096] · I8 · 48 MiB</td><td>24</td></tr>
+<tr><td><a href="#vi-refblock">GatedMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
+<tr><td><a href="#vi-refblock">GatedMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,10880]</td><td>[4096,10880] · I8 · 42.5 MiB</td><td>24</td></tr>
+<tr><td><a href="#vi-refine">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td>[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
 </tbody></table></div>
+
+
+
+<a name="video-vae"></a>
+
+<h4>1.2.7　VAE 权重 Shape 与卷积参数</h4>
+
+
+
+
+
+<div><table>
+<tr><th>参数</th><th>Wan2.2 编码端</th><th>LightVAE 解码端</th></tr>
+<tr><td>基础通道与倍数</td><td>160 × [1,2,4,4]</td><td>64 × [1,2,4,4]，逆序恢复</td></tr>
+<tr><td>结构</td><td>配置 num_res_blocks = 2，patch = 2</td><td>保留因果特征缓存，逐 Chunk 解码</td></tr>
+<tr><td>时间与空间</td><td>时间压缩 4，空间各 16，时间下采样 [否,是,是]</td><td>首 Chunk 1 + 3 × 4，后续 Chunk 3 × 4</td></tr>
+<tr><td>入口卷积</td><td>F32 [160,12,3,3,3]</td><td>F32 [256,48,3,3,3]</td></tr>
+<tr><td>出口卷积</td><td>F32 [96,640,3,3,3]</td><td>F32 [12,64,3,3,3]</td></tr>
+<tr><td>物理通道含义</td><td>RGB 经 2 × 2 空间重排得到 12 通道，96 = 2 × 48</td><td>48 通道 latent，末端 12 通道还原 RGB</td></tr>
+</table></div>
+<p>教师编码器的 encoder.* 项合计 149,627,776 个元素。卷积形状通过只读加载教师文件的 meta 张量与学生文件头核对。<a href="#weights">完整查询</a>仅覆盖 safetensors。</p>
+
+
 
 
 
@@ -290,8 +387,6 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 
 
-返回关联图　[图 08 a_qkv](#vi-attn)
-
 
 <div><table><tr><th>输入</th><th>本例形状与投影</th><th>下游</th></tr><tr><td>PortraitRGB</td><td>低分辨率 [1,48,1,24,24]，高分辨率 [1,48,1,48,48]</td><td>低分辨率送主干 prefill，高分辨率锚定首 Chunk 精修</td></tr><tr><td>Waveform</td><td>DAC [1,64,A]，Wav2Vec2 [1,768,A]</td><td>主干按通道拼接 832 → 4096，精修仅接收 DAC。TP4 每卡 a_qkv 将 [25,4096] 投影为 [25,3072]，分别为 Q、K、V 分配 8 个 128 维头</td></tr><tr><td>PromptIDs</td><td>去掉 mask 后 [T,3584] → [T,4096]</td><td>按层缓存文本 K/V。4096 是配置容量，T 取实际有效长度</td></tr></table></div>
 <p>视频 latent 轴序为 B、C、F、H、W。输入及输出形状来自运行日志，投影与调用次数由固定版本源码推导。</p>
@@ -336,7 +431,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示源视频请求帧数�
 
 
 
-返回关联图　[图 07 DenseMLP](#vi-block) · [图 10 TopK](#vi-moe) · [图 12 视频 / GatedMLP / 音频 / GatedMLP](#vi-refblock)
+返回关联图　[图 10 TopK](#vi-moe) · [图 12 视频 / GatedMLP / 音频 / GatedMLP](#vi-refblock)
 
 
 <div><table>
@@ -532,7 +627,7 @@ t = 0 时，肖像的 576 个空间位置、起始 8 个音频位置和 T 个文
 
 上层　[Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理 / PortraitPrefill](#vi-overview)
 
-正文与表格　[patch_embed → 3.5.1　主干投影、专家和精修权重](#backbone-weights) · [a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection)
+正文与表格　[patch_embed → 1.2.3　主干网络权重 Shape](#core-pro) · [a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection)
 
 [![图 05　PortraitPrefill · 肖像前向与每层缓存写入](../assets/graphs/vi-prefill.svg)](../assets/graphs/vi-prefill.svg)
 
@@ -553,7 +648,7 @@ TP4 将 576 个视频位置和 8 个音频位置分别切为每卡 144 行和 2 
 
 下层与关联图　[MoEBlock.avatar · 展开 → MoEBlock.avatar · Chunk 的单层残差](#vi-block) · [VideoHistory · 缓存来源 → VideoHistory · 后续 Chunk 的音视频 KV 淘汰](#vi-history)
 
-正文与表格　[patch_embed → 3.5.1　主干投影、专家和精修权重](#backbone-weights) · [a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [FinalLayer → 1.5.2　首 Chunk 与后续 Chunk 的张量布局](#tensor-layout)
+正文与表格　[patch_embed → 1.2.3　主干网络权重 Shape](#core-pro) · [a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [FinalLayer → 1.5.2　首 Chunk 与后续 Chunk 的张量布局](#tensor-layout)
 
 [![图 06　DecodeChunk · 单次速度预测与 Euler 更新](../assets/graphs/vi-decode.svg)](../assets/graphs/vi-decode.svg)
 
@@ -574,7 +669,7 @@ TP4 每卡 432 行视频和 Na 行音频，四卡的 Na 合计为 25。Kh、Ka0 
 
 下层与关联图　[MoEAttention.avatar · 展开 → MoEAttention.avatar · 视频与音频 Query](#vi-attn) · [MoE · 展开 → MoE · 路由、专家计算与 ReduceScatter](#vi-moe)
 
-正文与表格　[DenseMLP → 1.5.3　层数与专家规格](#layer-spec)
+正文与表格　[DenseMLP → 1.2.3　主干网络权重 Shape](#core-pro)
 
 [![图 07　MoEBlock.avatar · Chunk 的单层残差](../assets/graphs/vi-block.svg)](../assets/graphs/vi-block.svg)
 
@@ -606,7 +701,7 @@ TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 
 
 下层与关联图　[VideoQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [VideoK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope)
 
-正文与表格　[x_qkv → 1.2.1　Avatar Pro · W4A8 主干](#core-pro) · [a_qkv → 1.5.1　条件张量与投影](#projections)
+正文与表格　[x_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [a_qkv → 1.2.4　Attention 权重 Shape](#attention-weights)
 
 [![图 08　MoEAttention.avatar · 视频与音频 Query](../assets/graphs/vi-attn.svg)](../assets/graphs/vi-attn.svg)
 
@@ -690,7 +785,7 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 上层　[MoEBlock.avatar · Chunk 的单层残差 / MoE](#vi-block)
 
-正文与表格　[TopK → 1.5.3　层数与专家规格](#layer-spec) · [GroupedLinear → 1.2.1　Avatar Pro · W4A8 主干](#core-pro)
+正文与表格　[TopK → 1.5.3　层数与专家规格](#layer-spec) · [FC1 / GroupedLinear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [FC2 / GroupedLinear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [路由投影 / Linear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [专家打分 / Linear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights)
 
 [![图 10　MoE · 路由、专家计算与 ReduceScatter](../assets/graphs/vi-moe.svg)](../assets/graphs/vi-moe.svg)
 
@@ -732,7 +827,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 下层与关联图　[RefinerBlock · 展开 → RefinerBlock · 共享视频分支与可选音频分支](#vi-refblock)
 
-正文与表格　[a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [patch_embed → 1.2.2　Editing、Mini、精修与解码](#core-other)
+正文与表格　[a_embed → 2.1.2　DAC 与 Wav2Vec2](#audio-encoding) · [patch_embed → 1.2.6　Refiner 权重 Shape](#core-other)
 
 [![图 11　Refiner · 单步精修与前缀处理](../assets/graphs/vi-refine.svg)](../assets/graphs/vi-refine.svg)
 
@@ -986,7 +1081,7 @@ VideoHistory 与 AudioHistory 在此图的输入侧仅含肖像与起始音频�
 
 上层　[Editing Pro · 首 Chunk 与后续 Chunk 的流式推理 / prefill_editing](#vi-editing)
 
-正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 3.5.1　主干投影、专家和精修权重](#backbone-weights)
+正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 1.2.3　主干网络权重 Shape](#core-pro)
 
 [![图 18　prefill_editing · 静态条件预计算](../assets/graphs/vi-static.svg)](../assets/graphs/vi-static.svg)
 
@@ -1059,90 +1154,6 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 <tr><td>逐 Chunk 推演</td><td><a href="#avatar-chunks">查看音视频历史与调用次数</a></td><td><a href="#edit-chunks">查看工作区与目标历史淘汰</a></td></tr>
 </tbody></table></div>
 
-
-<a name="weights"></a>
-
-<h3>3.5　权重布局与逐层明细</h3>
-
-
-
-
-<div><table>
-<tr><th>主干</th><th>BF16 元素数</th><th>BF16 分片与磁盘大小</th><th>量化分片与磁盘大小</th></tr>
-<tr><td>Avatar Mini</td><td>19,208,153,136</td><td>5 片 · 38,416,379,736 B</td><td>4 片 · 26,299,784,112 B</td></tr>
-<tr><td>Avatar Pro</td><td>132,793,313,072</td><td>56 片 · 265,616,101,496 B</td><td>12 片 · 88,908,769,576 B</td></tr>
-<tr><td>Editing Mini</td><td>12,774,445,104</td><td>4 片 · 25,548,937,392 B</td><td>3 片 · 18,017,229,088 B</td></tr>
-<tr><td>Editing Pro</td><td>125,019,960,880</td><td>56 片 · 250,069,365,216 B</td><td>12 片 · 81,712,507,912 B</td></tr></table></div>
-<p>表中为各自 backbone 目录下实际文件的统计，未合并同任务精修器。Editing 不包含 Avatar 的整条音频分支。同为 Pro，两种任务的第 0 层 FC1 存储轴也不同，Avatar W4 用 [4,6144,2048]，Editing W4 用 [24576,2048]，还原的全局逻辑权重均为 [24576,4096]。</p>
-
-
-<p>文件来自同一权重目录，按模块分别统计。主干行不包括精修器和条件编码器。原始和量化主干是替代配置，不能相加估算运行显存。</p>
-
-
-<div><table>
-<tr><th>模块与检查点</th><th>分片数</th><th>张量数</th><th>文件大小（GiB）</th><th>文件字节数</th></tr>
-<tr><td>Avatar Pro · BF16</td><td>56</td><td>823</td><td>247.374</td><td>265,616,101,496</td></tr>
-<tr><td>Avatar Pro · W4A8</td><td>12</td><td>1858</td><td>82.803</td><td>88,908,769,576</td></tr>
-<tr><td>Avatar 精修 · INT8</td><td>3</td><td>662</td><td>15.597</td><td>16,747,318,760</td></tr>
-<tr><td>LightVAE</td><td>1</td><td>220</td><td>0.261</td><td>279,772,064</td></tr>
-<tr><td>T5Gemma 完整文件</td><td>9</td><td>1180</td><td>37.874</td><td>40,666,951,336</td></tr>
-<tr><td>Wav2Vec2</td><td>1</td><td>212</td><td>0.352</td><td>377,607,901</td></tr>
-<tr><td>DAC</td><td>1</td><td>240</td><td>0.486</td><td>522,284,624</td></tr>
-<tr><td>Avatar Mini · INT8</td><td>4</td><td>852</td><td>24.494</td><td>26,299,784,112</td></tr>
-<tr><td>Editing Pro · W4A8</td><td>12</td><td>1246</td><td>76.101</td><td>81,712,507,912</td></tr>
-<tr><td>Editing Mini · INT8</td><td>3</td><td>537</td><td>16.780</td><td>18,017,229,088</td></tr>
-<tr><td>Editing 精修 · INT8</td><td>2</td><td>371</td><td>7.889</td><td>8,471,107,200</td></tr>
-</table></div>
-<p>另有 Wan2.2 教师文件 2,818,839,170 字节，包含原解码器。实际选取教师编码端和 LightVAE 学生解码端。T5Gemma 文件同时含文本解码端，语音 DAC 文件也含解码参数。以上为磁盘体积，不代表常驻参数量。</p>
-
-
-
-
-<a name="backbone-weights"></a>
-
-<h4>3.5.1　主干投影、专家和精修权重</h4>
-
-
-
-返回关联图　[图 05 patch_embed](#vi-prefill) · [图 06 patch_embed](#vi-decode) · [图 18 patch_embed](#vi-static)
-
-
-<div><table>
-<tr><th>张量</th><th>逻辑 shape</th><th>文件物理 shape</th><th>单个张量大小</th></tr>
-<tr><td>patch_embed / a_embed / c_embed</td><td>[4096,48] / [4096,832] / [4096,3584]</td><td>BF16，同逻辑形状</td><td>0.375 / 6.5 / 28 MiB</td></tr>
-<tr><td>主干 x_qkv</td><td>[12288,4096]</td><td>BF16 [4,3072,4096] → U8 [4,3072,2048]</td><td>96 → 24 MiB</td></tr>
-<tr><td>主干 x_proj</td><td>[4096,4096]</td><td>U8 [4096,2048]</td><td>8 MiB</td></tr>
-<tr><td>第 0 层 FC1</td><td>[24576,4096]</td><td>U8 [4,6144,2048]</td><td>48 MiB</td></tr>
-<tr><td>路由投影与打分</td><td>[4096,4096] 和 [256,4096]</td><td>BF16 [4,1024,4096] 和 [4,256,1024]</td><td>32 和 2 MiB</td></tr>
-<tr><td>专家 FC1 · 全部专家</td><td>[256,1920,4096]</td><td>BF16 [4,256,4096,480] → U8 [4,256,512,2048]</td><td>3840 → 1024 MiB</td></tr>
-<tr><td>专家 FC2 · 全部专家</td><td>[256,4096,1920]</td><td>BF16 [4,256,480,4096] → U8 [4,256,4096,256]</td><td>3840 → 1024 MiB</td></tr>
-<tr><td>精修视频 QKV</td><td>[12288,4096]</td><td>I8 [12288,4096]</td><td>48 MiB</td></tr>
-<tr><td>精修门控 FC1 / FC2</td><td>[21760,4096] / [4096,10880]</td><td>I8，同逻辑形状</td><td>85 / 42.5 MiB</td></tr>
-<tr><td>视频输出头</td><td>[48,4096]</td><td>BF16 [48,4096]</td><td>0.375 MiB</td></tr>
-</table></div>
-<p>权重头中的首维 4 表示已切片的布局。原始专家矩阵与量化矩阵的末两轴次序不同。按每层每组矩阵计算，BF16 为 4 × 256 × 4096 × 480 × 2 字节，W4A8 为 4 × 256 × 512 × 2048 字节。另有 group_scale、channel_scale 和 inv_smooth。FC1 的 U8 group_scale 为 [4,256,512,256]，占 128 MiB。</p>
-
-
-
-
-<a name="video-vae"></a>
-
-<h4>3.5.2　视频 VAE · 通道、卷积与压缩率</h4>
-
-
-
-
-<div><table>
-<tr><th>参数</th><th>Wan2.2 编码端</th><th>LightVAE 解码端</th></tr>
-<tr><td>基础通道与倍数</td><td>160 × [1,2,4,4]</td><td>64 × [1,2,4,4]，逆序恢复</td></tr>
-<tr><td>结构</td><td>配置 num_res_blocks = 2，patch = 2</td><td>保留因果特征缓存，逐 Chunk 解码</td></tr>
-<tr><td>时间与空间</td><td>时间压缩 4，空间各 16，时间下采样 [否,是,是]</td><td>首 Chunk 1 + 3 × 4，后续 Chunk 3 × 4</td></tr>
-<tr><td>入口卷积</td><td>F32 [160,12,3,3,3]</td><td>F32 [256,48,3,3,3]</td></tr>
-<tr><td>出口卷积</td><td>F32 [96,640,3,3,3]</td><td>F32 [12,64,3,3,3]</td></tr>
-<tr><td>物理通道含义</td><td>RGB 经 2 × 2 空间重排得到 12 通道，96 = 2 × 48</td><td>48 通道 latent，末端 12 通道还原 RGB</td></tr>
-</table></div>
-<p>教师编码器的 encoder.* 项合计 149,627,776 个元素。卷积形状通过只读加载教师文件的 meta 张量与学生文件头核对。下方查询覆盖 safetensors，不包含教师 PTH 文件。</p>
-
 <a name="optimization"></a>
 
 ## 4. 推理优化
@@ -1195,7 +1206,7 @@ R 为所有参考图网格行数之和。层内先汇聚 32 头，参考 Q/K 先
 
 
 <div><table><tr><th>方向</th><th>固定版本中的实现</th><th>证据边界</th></tr>
-<tr><td><a href="#backbone-weights">权重量化</a></td><td>Pro 主干 W4A8，K 轴按 128 对齐，低高半字节打包。精修 Dense 使用 INT8</td><td>部分投影保留 BF16，文件压缩比例不能直接换算为推理加速比</td></tr>
+<tr><td><a href="#core-weights">权重量化</a></td><td>Pro 主干 W4A8，K 轴按 128 对齐，低高半字节打包。精修 Dense 使用 INT8</td><td>部分投影保留 BF16，文件压缩比例不能直接换算为推理加速比</td></tr>
 <tr><td><a href="#vi-attn">注意力</a></td><td>按模态组装可见 K/V，NPU 路径调用 SDPA</td><td>缺少内核跟踪数据，无法据此确定实际 FA 后端或块稀疏收益</td></tr>
 <tr><td><a href="#vi-rope">位置编码与归一化</a></td><td>旋转位置编码与归一化存在融合路径</td><td>图中保留逻辑算子，融合收益需在相同输入下单独测量</td></tr></table></div>
 

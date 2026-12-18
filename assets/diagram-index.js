@@ -176,7 +176,7 @@ const diagramIndex = {
       {
         "id": "E",
         "op": "patch_embed",
-        "to": "backbone-weights",
+        "to": "core-pro",
         "kind": "说明",
         "box": [
           5.73398,
@@ -242,7 +242,7 @@ const diagramIndex = {
       {
         "id": "X",
         "op": "patch_embed",
-        "to": "backbone-weights",
+        "to": "core-pro",
         "kind": "说明",
         "box": [
           2.85888,
@@ -308,7 +308,7 @@ const diagramIndex = {
       {
         "id": "D",
         "op": "DenseMLP",
-        "to": "layer-spec",
+        "to": "core-pro",
         "kind": "说明",
         "box": [
           63.49861,
@@ -394,7 +394,7 @@ const diagramIndex = {
       {
         "id": "QKV",
         "op": "x_qkv",
-        "to": "core-pro",
+        "to": "attention-weights",
         "kind": "说明",
         "box": [
           16.52799,
@@ -406,7 +406,7 @@ const diagramIndex = {
       {
         "id": "AL",
         "op": "a_qkv",
-        "to": "projections",
+        "to": "attention-weights",
         "kind": "说明",
         "box": [
           79.31016,
@@ -441,12 +441,52 @@ const diagramIndex = {
       {
         "id": "E",
         "op": "GroupedLinear",
-        "to": "core-pro",
+        "to": "backbone-weights",
         "kind": "说明",
+        "scope": "FC1",
         "box": [
           4.25651,
           59.00639,
           13.07619,
+          1.89657
+        ]
+      },
+      {
+        "id": "O",
+        "op": "GroupedLinear",
+        "to": "backbone-weights",
+        "kind": "说明",
+        "scope": "FC2",
+        "box": [
+          4.25651,
+          70.06199,
+          13.07619,
+          1.89657
+        ]
+      },
+      {
+        "id": "R",
+        "op": "Linear",
+        "to": "backbone-weights",
+        "kind": "说明",
+        "scope": "路由投影",
+        "box": [
+          64.09324,
+          12.16579,
+          7.8373,
+          1.89657
+        ]
+      },
+      {
+        "id": "L",
+        "op": "Linear",
+        "to": "backbone-weights",
+        "kind": "说明",
+        "scope": "专家打分",
+        "box": [
+          64.09324,
+          27.96744,
+          7.8373,
           1.89657
         ]
       }
@@ -695,7 +735,7 @@ const diagramIndex = {
       {
         "id": "PE",
         "op": "patch_embed",
-        "to": "backbone-weights",
+        "to": "core-pro",
         "kind": "说明",
         "box": [
           9.33913,

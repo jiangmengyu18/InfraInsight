@@ -59,6 +59,16 @@ for data in (root / "assets/weights").glob("*.js"):
     groups = json.loads(content.removeprefix("const checkpointGroups = ").removesuffix(";"))
     for group in groups:
         rows = group["rows"]
+        assert len(group["indices"]) == len(rows)
+        names = set()
+        for row, indices in zip(rows, group["indices"]):
+            key = row[0]
+            assert len(indices or [[]]) == row[4]
+            for values in indices or [[]]:
+                assert len(values) == key.count("*") and all(type(i) is int and i >= 0 for i in values)
+                ids = iter(values)
+                names.add(re.sub(r"\*", lambda _: str(next(ids)), key))
+        assert len(names) == group["tensors"], group["name"]
         assert sum(row[4] for row in rows) == group["tensors"], group["name"]
         assert 0 < group["size"] - sum(r[3] * r[4] for r in rows) <= group["files"] * 100000008
         for name, dtype, shape, size, count in rows:
