@@ -239,12 +239,12 @@ function setupEditingTrace(panel) {
     const phase = ['首 Chunk', '首次读取历史'][index] ||
       (index === 6 ? '写满历史' : index === 7 ? '首次淘汰' : index === rows.length-1 ? '末 Chunk' : '后续 Chunk');
     view.replaceChildren(
-      make('strong','',chunk+' · '+phase+'　输出第 '+frames+' 帧'),
+      make('strong','',chunk+' · '+phase+'　输出第 '+frames+' 个视频帧'),
       steps,
       historyStrip('读入', before, '', evicted),
       historyStrip('写回后', after, chunk, ''),
       make('div','math','目标 Q = 576　·　K（历史 + 目标 + 源 + 参考 + 文本）= '+kh+' + 576 + 576 + 576 + 128 = '+length),
-      make('p','','FirstForward 构建 ChunkKVWorkspace [2,'+length+',8,128]。SecondForward 只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源帧、参考图、文本和已有历史。')
+      make('p','','FirstForward 构建 ChunkKVWorkspace [2,'+length+',8,128]。SecondForward 只覆盖目标区间 ['+kh+', '+(kh+576)+')，复用源 latent 帧、参考图、文本和已有历史。')
     );
   }
   rows.forEach(([chunk], index) => {

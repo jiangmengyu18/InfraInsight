@@ -1,7 +1,7 @@
 const diagramIndex = {
   "vi-series": {
     "title": "Vidu S3 · 任务入口与主干选择",
-    "note": "流式推理按 Chunk 返回 RGB 帧。Avatar 的首 Chunk 保留肖像，Editing 的首 Chunk 生成第一帧。后续 Chunk 复用各自的历史状态。",
+    "note": "流式推理按 Chunk 返回 RGB 视频帧。Avatar 的首 Chunk 保留肖像，Editing 的首 Chunk 生成首个视频帧。后续 Chunk 复用各自的历史状态。",
     "links": [
       {
         "id": "A",
@@ -43,7 +43,7 @@ const diagramIndex = {
   },
   "vi-overview": {
     "title": "Avatar Pro · 首 Chunk 与后续 Chunk 的流式推理",
-    "note": "首 Chunk 执行肖像预填充、三步去噪与 CleanForward。后续 Chunk 仅执行三步去噪。每个 Chunk 完成精修和解码后立即返回当前帧。",
+    "note": "首 Chunk 执行肖像预填充、三步去噪与 CleanForward。后续 Chunk 仅执行三步去噪。每个 Chunk 完成精修和解码后立即返回当前视频帧。",
     "links": [
       {
         "id": "P",
@@ -171,7 +171,7 @@ const diagramIndex = {
   },
   "vi-prefill": {
     "title": "PortraitPrefill · 肖像前向与每层缓存写入",
-    "note": "t = 0 时，肖像的 576 个空间位置、起始 8 个音频位置和 T 个文本位置分别建立每层缓存。TP4 的 KV 轴序为 [2,位置数,8,128]，第一轴区分 K 和 V，末两轴是每卡头数与头维。肖像本身保留为首帧。",
+    "note": "t = 0 时，肖像的 576 个空间位置、起始 8 个音频位置和 T 个文本位置分别建立每层缓存。TP4 的 KV 轴序为 [2,位置数,8,128]，第一轴区分 K 和 V，末两轴是每卡头数与头维。肖像本身保留为首个视频帧。",
     "links": [
       {
         "id": "E",
@@ -494,10 +494,10 @@ const diagramIndex = {
   },
   "vi-refine": {
     "title": "Refiner · 单步精修与前缀处理",
-    "note": "两种任务共享计算结构，各自加载独立权重。只有 Avatar 拼接 DAC 尾部。Editing 首 Chunk 没有前缀，后续 Chunk 复用上一 Chunk 末帧。",
+    "note": "只有 Avatar 拼接 DAC 尾部。Editing 首 Chunk 没有前缀，后续 Chunk 复用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。",
     "context": {
-      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 3 个 latent 帧，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无 AnchorLatent，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 1 个 latent 帧，跳过全部音频节点。"
     },
     "links": [
       {
@@ -542,8 +542,8 @@ const diagramIndex = {
     "title": "RefinerBlock · 共享视频分支与可选音频分支",
     "note": "每层将视频 [1,Sl,4096] 和可选的音频 [1,Ad,4096] 更新为同形状的残差状态。Sl 是本卡视频位置数，Ad 是音频上下文长度。Editing 只更新视频。",
     "context": {
-      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 3 个 latent 帧，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无 AnchorLatent，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 1 个 latent 帧，跳过全部音频节点。"
     },
     "links": [
       {
@@ -590,8 +590,8 @@ const diagramIndex = {
     "title": "RefinerAttention · 视频自注意力与音视频联合注意力",
     "note": "Avatar 将 Sv 个视频位置与 Ad 个音频位置拼接做联合注意力，再按原顺序拆分，恢复本卡视频 [1,Sl,4096] 和音频 [1,Ad,4096]。Editing 只处理视频位置。",
     "context": {
-      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 3 个 latent 帧，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无 AnchorLatent，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 1 个 latent 帧，跳过全部音频节点。"
     },
     "links": []
   },
@@ -602,7 +602,7 @@ const diagramIndex = {
   },
   "vi-editing": {
     "title": "Editing Pro · 首 Chunk 与后续 Chunk 的流式推理",
-    "note": "首 Chunk 预计算参考图和文本 KV。每个 Chunk 选择对应源帧，执行两步预测和一次精修，解码后仅返回有效帧。",
+    "note": "首 Chunk 预计算参考图和文本 KV。每个 Chunk 选择对应源 latent 帧，执行两步预测和一次精修，解码后仅返回有效视频帧。",
     "links": [
       {
         "id": "RC",
@@ -718,7 +718,7 @@ const diagramIndex = {
   },
   "vi-static": {
     "title": "prefill_editing · 静态条件预计算",
-    "note": "参考图网格展平为 R 行，每个位置 48 维。参考图和文本分别投影后，每层产生 EditRefKV [2,R,8,128] 与 EditTextKV [2,T,8,128]。两组静态条件均不含源帧。",
+    "note": "参考图网格展平为 R 行，每个位置 48 维。参考图和文本分别投影后，每层产生 EditRefKV [2,R,8,128] 与 EditTextKV [2,T,8,128]。两组静态条件均不含源 latent 帧。",
     "links": [
       {
         "id": "C",
@@ -1280,7 +1280,7 @@ const diagramIndex = {
   },
   "vi-editstep": {
     "title": "EditChunk · 两次前向与目标 KV 写回",
-    "note": "第一步联合处理源帧与目标噪声。第二步保留源帧 KV，仅更新目标。LowLatent [1,48,1,h,w] 是送往精修的单帧目标，NextEditHistory 是下一次预测使用的历史。",
+    "note": "第一步联合处理源 latent 帧与目标噪声。第二步保留源 latent 帧 KV，仅更新目标。LowLatent [1,48,1,h,w] 是送往精修的单个目标 latent 帧，NextEditHistory 是下一次预测使用的历史。",
     "links": [
       {
         "id": "A",
@@ -1309,11 +1309,11 @@ const diagramIndex = {
     ]
   },
   "vi-finish": {
-    "title": "RefineWindow · 两种任务共用的逐 Chunk 精修与锚帧更新",
-    "note": "每个 Chunk 精修一次，立刻解码。非末 Chunk 选取最后一帧并重新编码，交给下一 Chunk。Editing 首 Chunk 跳过两个锚帧入口，全程跳过音频。",
+    "title": "RefineWindow · 逐 Chunk 精修与 AnchorLatent 更新",
+    "note": "每个 Chunk 精修一次，立刻解码。非末 Chunk 选取最后一个视频帧并重新编码，交给下一 Chunk。Editing 首 Chunk 跳过两个锚点输入，全程跳过音频。",
     "context": {
-      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 3 帧 latent，启用 DAC。",
-      "vi-editing": "Editing · 首 Chunk 无锚帧，后续 Chunk 使用上一 Chunk 末帧。每个 Chunk 新增 1 帧 latent，跳过全部音频节点。"
+      "vi-overview": "Avatar · 首 Chunk 以高分辨率肖像为锚，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 3 个 latent 帧，启用 DAC。",
+      "vi-editing": "Editing · 首 Chunk 无 AnchorLatent，后续 Chunk 使用上一 Chunk 最后一个视频帧重编码得到的 AnchorLatent。每个 Chunk 新增 1 个 latent 帧，跳过全部音频节点。"
     },
     "links": [
       {

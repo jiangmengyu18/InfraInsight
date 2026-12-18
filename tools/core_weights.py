@@ -34,8 +34,8 @@ def summary(model, groups):
                      f"<td>{disk(raw, dtype)}</td><td>{disk(quant, mode)}</td></tr>")
 
     if model == "vi":
-        add("共用 · T5Gemma", 11, "BF16")
-        add("共用 · LightVAE", 10, "FP32")
+        add("T5Gemma", 11, "BF16")
+        add("LightVAE", 10, "FP32")
         add("Avatar Pro", 1, "BF16", 0, "W4A8")
         add("Avatar Mini", 2, "BF16", 3, "INT8")
         add("Avatar 精修", None, None, 8, "INT8")
@@ -94,7 +94,7 @@ def render(model, listing, seen):
             # Identical layouts can share a row, even for independent checkpoints.
             peer = {0: (4, 5), 3: (6, 7), 8: (9,)}.get(group)
             if peer and all(r in groups[j]["rows"] for r, j in zip(records, peer)):
-                label = {0: "Pro", 3: "Mini", 8: "精修"}[group] + "（两任务） · "
+                label = {0: "Pro", 3: "Mini", 8: "精修"}[group] + " · "
             else:
                 label = groups[group]["name"].split(" · ")[0] + " · "
         lines.append(f'<tr><td>{label}<a href="#{graph}">{op}</a></td><td><code>{escape(key)}</code></td>'
