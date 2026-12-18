@@ -2,7 +2,14 @@
 
 # Vidu S3
 
-Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的 Backbone 差异，以及跨 Chunk KV Cache、专家权重分片和 Refiner 计算。
+Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone 在低分辨率下去噪，Refiner 提升空间分辨率，LightVAE 逐 Chunk 解码并流式输出。
+
+| 核心规格 | 配置 | 说明 |
+| --- | --- | --- |
+| [Pro 参数量](#weight-summary) | **132.79B / 125.02B** | Avatar / Editing |
+| [Pro Backbone](#layer-spec) | **1 Dense + 28 MoE** | 29 Layers |
+| [Pro MoE · 每层](#moe) | **Top-K = 8** | 256 Routed Experts · 0 Shared Experts |
+| [Mini Backbone](#mini) | **24 Dense** | 24 Layers |
 
 ## 目录
 
@@ -238,7 +245,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示请求的 Source Video
 返回关联图　[图 10 FC1 / GroupedLinear / FC2 / GroupedLinear / 路由投影 / Linear / 专家打分 / Linear](#vi-moe)
 
 
-<p>每层专家矩阵包含 256 个专家。中间维 1920 按四卡切分，每卡 480，量化前补齐至 512。原始与量化文件中矩阵末两轴顺序相反。表中大小不含 group_scale、channel_scale 和 inv_smooth。FC1 的 group_scale 为 U8 [4,256,512,256]，另占 128 MiB。</p>
+<p>每层有 256 个 Routed Experts，Top-K = 8，无 Shared Expert。中间维 1920 按四卡切分，每卡 480，量化前补齐至 512。原始与量化文件中矩阵末两轴顺序相反。表中大小不含 group_scale、channel_scale 和 inv_smooth。FC1 的 group_scale 为 U8 [4,256,512,256]，另占 128 MiB。</p>
 
 
 
@@ -443,7 +450,7 @@ First Chunk 执行 PortraitPrefill、三步去噪与 CleanForward。Subsequent C
 <tr><th>Backbone</th><th>层数与 FFN</th><th>宽度与头</th><th>四卡分布</th></tr>
 <tr><td>Avatar / Editing Mini</td><td>24 层 Dense，门控中间宽度 10880</td><td>4096，32 × 128</td><td>INT8，支持单卡或 CP4</td></tr>
 <tr><td>Avatar / Editing Pro</td><td>第 0 层 Dense 24576，第 1–28 层视频 MoE</td><td>4096，32 × 128</td><td>W4A8，TP4 每卡 8 个头</td></tr>
-<tr><td>Pro 路由</td><td>每层 256 个，激活 8 个，无独立共享专家</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
+<tr><td>Pro 路由</td><td>256 Routed Experts · Top-K = 8 · 0 Shared Experts</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
 <tr><td>Pro 专家</td><td>两次线性，GELU，逻辑中间宽度 1920</td><td>TP4 原始 480，量化对齐 512</td><td>每卡持有所有专家的一部分</td></tr>
 <tr><td>Refiner</td><td>24 层 Dense，GatedMLP 中间 10880</td><td>4096，32 × 128</td><td>INT8，实测 CP4</td></tr>
 </table></div>
@@ -799,7 +806,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 [Mermaid 源码](../assets/graphs/vi-moe.mmd)
 
 
-<p>视频每层先经过调制与 Attention 残差，再进入调制后的 FFN 和第二次残差。Block 0 的视频 FFN 是宽度 24,576 的 Dense，Block 1–28 走 256 选 8。音频 FFN 和保留的文本 FFN 使用宽度 16,320 的普通 MLP。</p>
+<p>视频每层先经过调制与 Attention 残差，再进入调制后的 FFN 和第二次残差。Block 0 的视频 FFN 是宽度 24,576 的 Dense，Block 1–28 各有 256 个 Routed Experts，Top-K = 8，无 Shared Expert。音频 FFN 和保留的文本 FFN 使用宽度 16,320 的普通 MLP。</p>
 
 
 
@@ -1101,7 +1108,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <tr><td>源 Latent Frame Q</td><td>对当前源 Latent Frame K/V 做 Self-Attention</td><td>同样只读源 Latent Frame，末层省略不需要的源输出</td></tr>
 <tr><td>目标 K/V 排序</td><td>历史、参考、文本、目标、源</td><td>历史、目标、源、参考、文本</td></tr>
 <tr><td>第二次前向</td><td>复用源 K/V，更新目标</td><td>复用工作区，只替换当前目标 K/V</td></tr>
-<tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层路由专家</td></tr></table></div>
+<tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层 Routed Experts</td></tr></table></div>
 
 
 <a name="edit-chunks"></a>
@@ -1177,7 +1184,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <tr><td>x_qkv 与 x_proj</td><td>8 × 1728 × 4096² × 29 ≈ 6.73 TFLOP</td><td>音频、文本和额外 Prefill</td></tr>
 <tr><td>视频 Attention</td><td>4 × 1728 × (2337 + T) × 4096 × 29，First Chunk</td><td>Softmax、转置与 KV Cache 读写</td></tr>
 <tr><td>首层 Dense</td><td>两次线性按 4 × 1728 × 4096 × 24576 计</td><td>激活、偏置</td></tr>
-<tr><td>路由专家</td><td>28 层合计约 12.18 TFLOP</td><td>实际补齐、分发与同步</td></tr>
+<tr><td>Routed Experts</td><td>28 层合计约 12.18 TFLOP</td><td>实际补齐、分发与同步</td></tr>
 <tr><td>视频 KV</td><td>每卡每个历史位置 2 × 8 × 128 × 2 B，假设 BF16</td><td>音频与文本、分页和临时张量</td></tr></table></div><p>以 19 个 Latent Frame 满历史、24 × 24 网格计算，每卡 29 层视频 K/V 约 1239.75 MiB。对单专家的 M × K 与 K × N 投影，理想字节数为输入、权重和输出元素数分别乘以各自字节宽度之和。算术强度取 2MKN 除以该字节数。W4 打包、缩放元数据和路由不均都会影响实际带宽。</p>
 
 

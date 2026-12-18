@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HunyuanImage 3.0</title>
-<meta name="description" content="沿 AR、前缀重建和 DiT 追踪文本、图像与逐层 KV，对照核心权重、四卡分片和蒸馏版性能。">
+<meta name="description" content="HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图像。前缀匹配时，DiT 可复用 AR 的 KV Cache。Instruct-Distil 推荐使用 8 步去噪。">
 <link rel="stylesheet" href="../assets/site.css">
 <style>
 h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -11,8 +11,14 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 </style></head><body><main>
 <header><a href="../index.html">◈ InfraInsight</a><small>IMAGE / 2026.12.16</small></header>
 <section class="hero"><small>IMAGE　 /　 MODEL FAMILY</small><h1>HunyuanImage 3.0</h1>
-<p>沿 AR、前缀重建和 DiT 追踪文本、图像与逐层 KV，对照核心权重、四卡分片和蒸馏版性能。</p><div class="grid"><div>模型版本<b>3 个</b></div><div>Backbone 宽度<b>4096</b></div><div>路由专家<b>64 选 8</b></div></div></section>
-<nav aria-label="章节目录"><strong>目录</strong><div class="toc-list"><div class="toc-group"><a class="chapter" href="#spec"><span>00</span>模型介绍与系列规格</a></div><div class="toc-group"><a class="chapter" href="#path"><span>01</span>整体架构与张量流</a><a class="subsection" href="#architecture"><span>1.1　</span>模型整体架构</a><a class="subsection" href="#core-weights"><span>1.2　</span>模型参数与分模块权重分析</a><a class="detail" href="#weight-summary"><span>1.2.1　</span>系列模型参数量与权重大小</a><a class="detail" href="#weights"><span>1.2.2　</span>权重布局与逐层明细</a><a class="detail" href="#sharing"><span>1.2.3　</span>版本差异与 AR、DiT 权重关系</a><a class="detail" href="#core-text"><span>1.2.4　</span>Embedding 与 LMHead</a><a class="detail" href="#core-attn"><span>1.2.5　</span>HunYuanAttention · GQA 投影</a><a class="detail" href="#core-moe"><span>1.2.6　</span>SparseMoE · 路由、路由专家与共享专家</a><a class="detail" href="#projection-weights"><span>1.2.7　</span>MXFP8 分组与 scale</a><a class="detail" href="#core-image"><span>1.2.8　</span>UNetDown、UNetUp 与时间条件</a><a class="detail" href="#vision-weights"><span>1.2.9　</span>ImageCondition · SigLIP2 投影</a><a class="detail" href="#core-vae"><span>1.2.10　</span>VAE 编码与解码卷积权重</a><a class="detail" href="#vae-config"><span>1.2.11　</span>AutoencoderKLConv3D · 通道与压缩率</a><a class="subsection" href="#shape-example"><span>1.3　</span>符号与数值对照 · 1024² 单图</a><a class="detail" href="#symbols"><span>1.3.1　</span>实例规格与符号</a><a class="detail" href="#tensor-layout"><span>1.3.2　</span>端到端张量布局</a><a class="detail" href="#expert-size"><span>1.3.3　</span>MoE 参数与逻辑容量</a><a class="subsection" href="#ar-stage"><span>1.4　</span>AR · 文本 Prefill 与逐 token 解码</a><a class="detail" href="#ar-layer"><span>1.4.1　</span>CausalLayer · Causal Attention 与专家路由</a><a class="subsection" href="#stages"><span>1.5　</span>AR → DiT · 请求重建与 KV 交接</a><a class="detail" href="#bridge-fields"><span>1.5.1　</span>ar2diffusion · 交接字段与用途</a><a class="detail" href="#kv-handoff"><span>1.5.2　</span>ARCache → PrefixCache · 可复用区间与首步长度</a><a class="subsection" href="#distilled-sampling"><span>1.6　</span>DiT · 蒸馏版 8 步文生图</a><a class="detail" href="#step-flow"><span>1.6.1　</span>首步、后续步与末步输出</a><a class="subsection" href="#hy-vision"><span>1.7　</span>Reference Image 条件与 VAE 解码</a></div><div class="toc-group"><a class="chapter" href="#modules"><span>02</span>关键模块</a><a class="subsection" href="#block"><span>2.1　</span>共享 Transformer 与稀疏专家</a><a class="detail" href="#image-gqa"><span>2.1.1　</span>图像 Attention · 4 个查询头共享一组 K/V</a><a class="detail" href="#expert-routing"><span>2.1.2　</span>专家路由 · 64 选 8，另有 1 个共享专家</a><a class="subsection" href="#mask"><span>2.2　</span>因果掩码与图像双向区间</a><a class="detail" href="#image-position"><span>2.2.1　</span>二维位置编码与按头归一化</a></div><div class="toc-group"><a class="chapter" href="#variants"><span>03</span>版本差异与引导机制</a><a class="subsection" href="#hy-guidance"><span>3.1　</span>标准 CFG 与蒸馏引导</a></div><div class="toc-group"><a class="chapter" href="#optimization"><span>04</span>推理优化</a><a class="subsection" href="#cost"><span>4.1　</span>蒸馏版计算量与算术强度</a><a class="subsection" href="#parallel"><span>4.2　</span>四卡并行和解码</a><a class="detail" href="#vae-peak"><span>4.2.1　</span>SP4 下的 VAE 峰值显存</a><a class="subsection" href="#opts"><span>4.3　</span>低精度、融合和 Paged KV Cache</a><a class="subsection" href="#cache"><span>4.4　</span>Cache-DiT · 8 次更新与 6 次完整前向</a></div><div class="toc-group"><a class="chapter" href="#performance"><span>05</span>性能数据 · Instruct-Distil</a><a class="subsection" href="#perf"><span>5.1　</span>优化梯度 · 端到端节省 647.18 ms</a><a class="subsection" href="#cases"><span>5.2　</span>五场景 Cache-DiT 对照</a><a class="detail" href="#cache-method"><span>5.2.1　</span>复核口径</a></div><div class="toc-group"><a class="chapter" href="#refs"><span>06</span>参考资料</a></div></div></nav>
+<p>HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图像。前缀匹配时，DiT 可复用 AR 的 KV Cache。Instruct-Distil 推荐使用 8 步去噪。</p>
+<div class="model-facts">
+<a href="#weight-summary"><span>参数量</span><b>83.04B</b><span>Instruct-Distil 完整检查点</span></a>
+<a href="#block"><span>Backbone</span><b>32 Layers</b><span>Hidden Size 4096</span></a>
+<a href="#expert-routing"><span>MoE · 每层</span><b>Top-K = 8</b><span>64 Routed Experts · 1 Shared Expert</span></a>
+<a href="#core-attn"><span>Attention</span><b>GQA</b><span>32 Q Heads / 8 KV Heads</span></a>
+</div></section>
+<nav aria-label="章节目录"><strong>目录</strong><div class="toc-list"><div class="toc-group"><a class="chapter" href="#spec"><span>00</span>模型介绍与系列规格</a></div><div class="toc-group"><a class="chapter" href="#path"><span>01</span>整体架构与张量流</a><a class="subsection" href="#architecture"><span>1.1　</span>模型整体架构</a><a class="subsection" href="#core-weights"><span>1.2　</span>模型参数与分模块权重分析</a><a class="detail" href="#weight-summary"><span>1.2.1　</span>系列模型参数量与权重大小</a><a class="detail" href="#weights"><span>1.2.2　</span>权重布局与逐层明细</a><a class="detail" href="#sharing"><span>1.2.3　</span>版本差异与 AR、DiT 权重关系</a><a class="detail" href="#core-text"><span>1.2.4　</span>Embedding 与 LMHead</a><a class="detail" href="#core-attn"><span>1.2.5　</span>HunYuanAttention · GQA 投影</a><a class="detail" href="#core-moe"><span>1.2.6　</span>SparseMoE · 路由、Routed Experts 与 Shared Expert</a><a class="detail" href="#projection-weights"><span>1.2.7　</span>MXFP8 分组与 scale</a><a class="detail" href="#core-image"><span>1.2.8　</span>UNetDown、UNetUp 与时间条件</a><a class="detail" href="#vision-weights"><span>1.2.9　</span>ImageCondition · SigLIP2 投影</a><a class="detail" href="#core-vae"><span>1.2.10　</span>VAE 编码与解码卷积权重</a><a class="detail" href="#vae-config"><span>1.2.11　</span>AutoencoderKLConv3D · 通道与压缩率</a><a class="subsection" href="#shape-example"><span>1.3　</span>符号与数值对照 · 1024² 单图</a><a class="detail" href="#symbols"><span>1.3.1　</span>实例规格与符号</a><a class="detail" href="#tensor-layout"><span>1.3.2　</span>端到端张量布局</a><a class="detail" href="#expert-size"><span>1.3.3　</span>MoE 参数与逻辑容量</a><a class="subsection" href="#ar-stage"><span>1.4　</span>AR · 文本 Prefill 与逐 token 解码</a><a class="detail" href="#ar-layer"><span>1.4.1　</span>CausalLayer · Causal Attention 与专家路由</a><a class="subsection" href="#stages"><span>1.5　</span>AR → DiT · 请求重建与 KV 交接</a><a class="detail" href="#bridge-fields"><span>1.5.1　</span>ar2diffusion · 交接字段与用途</a><a class="detail" href="#kv-handoff"><span>1.5.2　</span>ARCache → PrefixCache · 可复用区间与首步长度</a><a class="subsection" href="#distilled-sampling"><span>1.6　</span>DiT · 蒸馏版 8 步文生图</a><a class="detail" href="#step-flow"><span>1.6.1　</span>首步、后续步与末步输出</a><a class="subsection" href="#hy-vision"><span>1.7　</span>Reference Image 条件与 VAE 解码</a></div><div class="toc-group"><a class="chapter" href="#modules"><span>02</span>关键模块</a><a class="subsection" href="#block"><span>2.1　</span>共享 Transformer 与稀疏专家</a><a class="detail" href="#image-gqa"><span>2.1.1　</span>图像 Attention · 4 个查询头共享一组 K/V</a><a class="detail" href="#expert-routing"><span>2.1.2　</span>专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert</a><a class="subsection" href="#mask"><span>2.2　</span>因果掩码与图像双向区间</a><a class="detail" href="#image-position"><span>2.2.1　</span>二维位置编码与按头归一化</a></div><div class="toc-group"><a class="chapter" href="#variants"><span>03</span>版本差异与引导机制</a><a class="subsection" href="#hy-guidance"><span>3.1　</span>标准 CFG 与蒸馏引导</a></div><div class="toc-group"><a class="chapter" href="#optimization"><span>04</span>推理优化</a><a class="subsection" href="#cost"><span>4.1　</span>蒸馏版计算量与算术强度</a><a class="subsection" href="#parallel"><span>4.2　</span>四卡并行和解码</a><a class="detail" href="#vae-peak"><span>4.2.1　</span>SP4 下的 VAE 峰值显存</a><a class="subsection" href="#opts"><span>4.3　</span>低精度、融合和 Paged KV Cache</a><a class="subsection" href="#cache"><span>4.4　</span>Cache-DiT · 8 次更新与 6 次完整前向</a></div><div class="toc-group"><a class="chapter" href="#performance"><span>05</span>性能数据 · Instruct-Distil</a><a class="subsection" href="#perf"><span>5.1　</span>优化梯度 · 端到端节省 647.18 ms</a><a class="subsection" href="#cases"><span>5.2　</span>五场景 Cache-DiT 对照</a><a class="detail" href="#cache-method"><span>5.2.1　</span>复核口径</a></div><div class="toc-group"><a class="chapter" href="#refs"><span>06</span>参考资料</a></div></div></nav>
 <section id="spec"><h2>0. 模型介绍与系列规格</h2>
 <p>混元图像 3.0 以统一的 Transformer 表达文本和连续图像。文本分支逐 token 预测，图像分支在 Latent 上预测更新方向。下表按任务选版本，后文用相同分辨率核算输入长度。</p><div class="scroll"><table>
 <tr><th>版本</th><th>主要用途</th><th>输入 → 输出</th><th>证据</th></tr>
@@ -74,8 +80,8 @@ hy-attn OutputLinear 0 model.layers.*.self_attn.o_proj.weight
 </tbody></table></div>
 <!-- /core -->
 
-<h4 id="core-moe"><span>1.2.6　</span>SparseMoE · 路由、路由专家与共享专家</h4>
-<p>每层 64 个路由专家中选 8 个，另有 1 个共享专家。GateUpLinear 合并门控和上投影，沿输出轴各占 3072 行。</p><!-- core hy
+<h4 id="core-moe"><span>1.2.6　</span>SparseMoE · 路由、Routed Experts 与 Shared Expert</h4>
+<p>每层有 64 个 Routed Experts，Top-K = 8。另有 1 个 Shared Expert 处理所有 Token，不计入 Top-K。GateUpLinear 合并门控和上投影，沿输出轴各占 3072 行。</p><!-- core hy
 hy-moe RouterLinear 0 model.layers.*.mlp.gate.wg.weight
 hy-moe GateUpLinear 0 model.layers.*.mlp.experts.*.gate_and_up_proj.weight
 hy-moe DownLinear 0 model.layers.*.mlp.experts.*.down_proj.weight
@@ -169,9 +175,9 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <tr><td data-tensor="DecodedRGB">DecodedRGB → ImageRGB · 解码</td><td>[B,3,1,16h,16w]</td><td>去掉长度为 1 的时间轴</td><td>[1,3,1024,1024]</td></tr></table></div>
 <h4 id="symbols"><span>1.3.1　</span>实例规格与符号</h4><div class="scroll"><table><tr><th>符号 / 组件</th><th>规格</th><th>核算依据</th></tr>
 <tr><td>B · P · S</td><td>批量 1，前缀长 P，本次查询长 S</td><td>冷启动首步 P + 4099，前缀完全命中时 4099</td></tr>
-<tr><td>D · L</td><td>4096 × 32 层</td><td>所有层均含路由专家</td></tr>
+<tr><td>D · L</td><td>4096 × 32 层</td><td>所有层均含 Routed Experts</td></tr>
 <tr><td>Hq · Hkv · d</td><td>32 · 8 · 128</td><td>Hq × d = D，Hkv × d = 1024</td></tr>
-<tr><td>E · k · I</td><td>64 · 8 · 3072</td><td>额外共享专家 1 个，门控与上投影等宽</td></tr>
+<tr><td>E · k · I</td><td>64 · 8 · 3072</td><td>另有 1 个 Shared Expert，门控与上投影等宽</td></tr>
 <tr><td>VAE · patch</td><td>32 通道，16 × 16，patch 1</td><td>潜空间面积为输出的 1/256</td></tr>
 <tr><td>精度</td><td>BF16 对照，MXFP8 量化</td><td>权重格式、旋转运算和 KV 存储分别核算</td></tr></table></div>
 <h4 id="tensor-layout"><span>1.3.2　</span>端到端张量布局</h4>
@@ -191,8 +197,8 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <h4 id="expert-size"><span>1.3.3　</span>MoE 参数与逻辑容量</h4>
 <div class="scroll"><table>
 <tr><th>指标</th><th>单层</th><th>完整 Backbone</th></tr>
-<tr><td>路由专家</td><td>64 个中选择 8 个，入选分数重新归一化</td><td>32 层共 2048 个路由专家</td></tr>
-<tr><td>共享分支</td><td>独立共享专家 1 个，每个位置都运行</td><td>32 个共享专家，首层即开始路由</td></tr>
+<tr><td>Routed Experts</td><td>64 Routed Experts，Top-K = 8，入选分数重新归一化</td><td>32 层共 2048 个 Routed Experts</td></tr>
+<tr><td>共享分支</td><td>每层 1 个 Shared Expert，每个位置都运行</td><td>32 个 Shared Experts，首层即开始路由</td></tr>
 <tr><td>门控与激活</td><td>SiLU 门控，隐藏 4096，中间 3072</td><td>每个专家三张逻辑矩阵，gate 与 up 合并存储</td></tr>
 <tr><td>专家参数量</td><td>单个专家 37,748,736，常驻 65 份</td><td>仅专家矩阵 78.517B，单位置激活 10.872B</td></tr>
 <tr><td>后续完整步</td><td>4099 × 8 = 32792 次路由分派</td><td>未计 SP 补齐与前缀，另有共享分支</td></tr>
@@ -290,14 +296,14 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <p class="legend">按未分片逻辑形状标注。K 表示可见键的总行数，K/V 标注为各自的形状。K = Pkv + S，冷启动时 Pkv = 0。PrefixCache 按 K/V 拆为 PrefixKey 与 PrefixValue。掩码为逻辑广播形状。</p>
 </figure>
 <p>QKVLinear 将 AttnIn 从 4096 维投影到 6144 维，得到 ImageQKV。拆分和重排后得到 ImageQ、ImageK、ImageV。Q 为 32 × 128，K 和 V 各为 8 × 128。图像分支先对 ImageQ 和 ImageK 应用 RoPE2D，再按每头 128 维进行 RMSNorm。ImageKVCacheManager 处理前缀与当步图像的 Attention，输出合并为 4096 维并经过输出投影。</p>
-<h4 id="expert-routing"><span>2.1.2　</span>专家路由 · 64 选 8，另有 1 个共享专家</h4>
+<h4 id="expert-routing"><span>2.1.2　</span>专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert</h4>
 <figure data-graph="hy-moe" id="hy-moe">
-<figcaption><b>图 08　SparseMoE · 路由专家与共享分支</b><a href="../assets/graphs/hy-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
-<a class="zoom" href="../assets/graphs/hy-moe.svg" aria-label="放大SparseMoE · 路由专家与共享分支"><img src="../assets/graphs/hy-moe.svg" alt="SparseMoE · 路由专家与共享分支"></a>
-<p class="legend">路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有路由专家的 m 合计为 8×B×S。共享专家额外处理 B×S 行。</p>
+<figcaption><b>图 08　SparseMoE · Routed Experts 与共享分支</b><a href="../assets/graphs/hy-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
+<a class="zoom" href="../assets/graphs/hy-moe.svg" aria-label="放大SparseMoE · Routed Experts 与共享分支"><img src="../assets/graphs/hy-moe.svg" alt="SparseMoE · Routed Experts 与共享分支"></a>
+<p class="legend">路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有 Routed Experts 的 m 合计为 8×B×S。Shared Expert 额外处理 B×S 行。</p>
 </figure>
-<p>该检查点从第 1 层起就使用 MoE。路由器对每个位置选出 8 个专家并归一化入选权重。每个专家使用 3072 维门控中间层，将 SiLU 门控与上投影逐元素相乘，再投影回 4096 维。独立的共享 MLP 也处理每个位置，其结果与路由专家的加权输出相加。</p>
-<div class="note">仅计算 4096 个图像位置，每层有 32,768 次路由专家分配，另有 4096 次共享专家计算。路由负载取决于输入，各专家实际收到的位置数会变化。</div>
+<p>该检查点从第 1 层起就使用 MoE。路由器对每个位置选出 8 个专家并归一化入选权重。每个专家使用 3072 维门控中间层，将 SiLU 门控与上投影逐元素相乘，再投影回 4096 维。独立的共享 MLP 也处理每个位置，其结果与 Routed Experts 的加权输出相加。</p>
+<div class="note">仅计算 4096 个图像位置，每层有 32,768 次 Routed Experts 分配，另有 4096 次 Shared Expert 计算。路由负载取决于输入，各专家实际收到的位置数会变化。</div>
 <p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1639-L1779">MLP 与 MoE</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1780-L1942">QKV 和图像 Attention</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1943-L2060">DecoderLayer</a></p>
 <h3 id="mask"><span>2.2　</span>因果掩码与图像双向区间</h3>
 <p>Mask [B,1,S,K] 为每个样本的 S 个查询位置指定可见的 K 个键，第二轴在所有查询头间广播。从下三角因果矩阵出发，逐个将 image_slice 对应的对角方块置为可见，并记录 full_attn_spans。示意取三个前缀位置和一个三行图像区间。行是 Query，列是 Key，蓝色为因果区，绿色为完整图像区。实际边界由 tokenizer 返回，不能直接把所有特殊标记都算进图像区。</p>
@@ -322,7 +328,7 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <tr><th scope="col">方式</th><th scope="col">Attention</th><th scope="col">MoE</th></tr>
 <tr><td>TP4</td><td>每卡 8 个 Q 头和 2 个 KV 头，合并输出投影结果</td><td>专家内部矩阵按张量并行切分，EP 单独配置</td></tr>
 <tr><td>纯 SP4</td><td>按序列切分动态位置，Ulysses 在序列与头分片间交换数据</td><td>TP = 1，EP 关闭，每卡保留完整专家权重，处理本地序列</td></tr>
-<tr><td>SP4 + EP4</td><td>保留序列并行</td><td>分布放置路由专家，按路由交换 token，合并结果</td></tr>
+<tr><td>SP4 + EP4</td><td>保留序列并行</td><td>分布放置 Routed Experts，按路由交换 token，合并结果</td></tr>
 </table></div>
 <figure data-graph="hy-sp" id="hy-sp">
 <figcaption><b>图 09　纯 SP4 · 首步保留前缀，动态段单独切分</b><a href="../assets/graphs/hy-sp.mmd" download>Mermaid 源码 ↓</a></figcaption>

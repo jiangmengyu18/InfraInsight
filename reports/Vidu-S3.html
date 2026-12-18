@@ -1,11 +1,17 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vidu S3</title>
-<meta name="description" content="Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的 Backbone 差异，以及跨 Chunk KV Cache、专家权重分片和 Refiner 计算。">
+<meta name="description" content="Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone 在低分辨率下去噪，Refiner 提升空间分辨率，LightVAE 逐 Chunk 解码并流式输出。">
 <link rel="stylesheet" href="../assets/site.css"></head><body><main>
 <header><a href="../index.html">◈ InfraInsight</a><a href="https://github.com/jiangmengyu18/InfraInsight">GitHub ↗</a></header>
 <section class="hero"><small>VIDEO　 /　 MODEL FAMILY</small><h1>Vidu S3</h1>
-<p>Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的 Backbone 差异，以及跨 Chunk KV Cache、专家权重分片和 Refiner 计算。</p><div class="grid"><div>任务<b>2 种</b></div><div>Mini Backbone<b>24 层 Dense</b></div><div>Pro Backbone<b>1 Dense + 28 MoE</b></div></div></section>
+<p>Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone 在低分辨率下去噪，Refiner 提升空间分辨率，LightVAE 逐 Chunk 解码并流式输出。</p>
+<div class="model-facts">
+<a href="#weight-summary"><span>Pro 参数量</span><b>132.79B / 125.02B</b><span>Avatar / Editing</span></a>
+<a href="#layer-spec"><span>Pro Backbone</span><b>1 Dense + 28 MoE</b><span>29 Layers</span></a>
+<a href="#moe"><span>Pro MoE · 每层</span><b>Top-K = 8</b><span>256 Routed Experts · 0 Shared Experts</span></a>
+<a href="#mini"><span>Mini Backbone</span><b>24 Dense</b><span>24 Layers</span></a>
+</div></section>
 <nav aria-label="章节目录"><strong>目录</strong><div class="toc-list"><div class="toc-group"><a class="chapter" href="#spec"><span>00</span>模型介绍与系列规格</a><a class="subsection" href="#output-spec"><span>0.1　</span>视频与音频输出规格</a></div><div class="toc-group"><a class="chapter" href="#path"><span>01</span>整体架构与张量流</a><a class="subsection" href="#architecture"><span>1.1　</span>模型整体架构</a><a class="subsection" href="#core-weights"><span>1.2　</span>模型参数与分模块权重分析</a><a class="detail" href="#weight-summary"><span>1.2.1　</span>系列模型参数量与权重大小</a><a class="detail" href="#weights"><span>1.2.2　</span>权重布局与逐层明细</a><a class="detail" href="#core-pro"><span>1.2.3　</span>Backbone 权重 Shape</a><a class="detail" href="#attention-weights"><span>1.2.4　</span>Attention 权重 Shape</a><a class="detail" href="#backbone-weights"><span>1.2.5　</span>MoE 路由与专家权重 Shape</a><a class="detail" href="#core-other"><span>1.2.6　</span>Refiner 权重 Shape</a><a class="detail" href="#video-vae"><span>1.2.7　</span>VAE 权重 Shape 与卷积参数</a><a class="subsection" href="#shape-example"><span>1.3　</span>符号与数值对照 · 5 秒 Avatar Pro</a><a class="subsection" href="#schedule"><span>1.4　</span>流式与离线调度</a><a class="subsection" href="#avatar-stream"><span>1.5　</span>Avatar Pro · First Chunk 与 Subsequent Chunk</a><a class="detail" href="#projections"><span>1.5.1　</span>条件张量与投影</a><a class="detail" href="#tensor-layout"><span>1.5.2　</span>First Chunk 与 Subsequent Chunk 的张量布局</a><a class="detail" href="#layer-spec"><span>1.5.3　</span>层数与专家规格</a><a class="subsection" href="#editing-stream"><span>1.6　</span>Editing Pro · First Chunk 与 Subsequent Chunk</a><a class="subsection" href="#refine-stream"><span>1.7　</span>流式调度 · Refiner、解码与 AnchorLatent 更新</a><a class="detail" href="#frame-output"><span>1.7.1　</span>有效 Video Frame 裁剪与 RGB24 输出</a></div><div class="toc-group"><a class="chapter" href="#modules"><span>02</span>关键模块</a><a class="subsection" href="#condition"><span>2.1　</span>条件编码与视频编解码</a><a class="detail" href="#text-projection"><span>2.1.1　</span>T5Gemma 与文本投影</a><a class="detail" href="#audio-encoding"><span>2.1.2　</span>DAC 与 Wav2Vec2</a><a class="detail" href="#video-codecs"><span>2.1.3　</span>Wan2.2 与 LightVAE</a><a class="subsection" href="#block"><span>2.2　</span>Avatar Pro Backbone 与视频残差块</a><a class="subsection" href="#attention"><span>2.3　</span>Avatar Pro · 按 Query 划分的可见范围</a><a class="detail" href="#qk-position"><span>2.3.1　</span>Backbone Q/K 的位置编码</a><a class="subsection" href="#positions"><span>2.4　</span>位置编码</a><a class="subsection" href="#moe"><span>2.5　</span>Pro · 专家路由与 TP4</a><a class="subsection" href="#refine"><span>2.6　</span>Avatar 与 Editing · Refiner 与跨 Chunk 重用</a></div><div class="toc-group"><a class="chapter" href="#variants"><span>03</span>模型变体与推理机制</a><a class="subsection" href="#mini"><span>3.1　</span>Mini · 24 层 Dense Backbone</a><a class="subsection" href="#avatar-inference"><span>3.2　</span>Avatar Pro · Chunk 推理与 KV 管理</a><a class="detail" href="#steps"><span>3.2.1　</span>First Chunk · CleanForward 与固定前缀写回</a><a class="detail" href="#kv-window"><span>3.2.2　</span>Subsequent Chunk · 音视频历史与滑动窗口</a><a class="detail" href="#avatar-chunks"><span>3.2.3　</span>Chunk 索引 · 源码推演</a><a class="subsection" href="#editing"><span>3.3　</span>Editing Pro · Chunk 推理与 KV 管理</a><a class="detail" href="#edit-forward"><span>3.3.1　</span>两次前向与目标 KV 写回</a><a class="detail" href="#edit-conditions"><span>3.3.2　</span>静态条件预计算</a><a class="detail" href="#edit-chunks"><span>3.3.3　</span>Chunk 索引 · 源码推演</a><a class="subsection" href="#inference-comparison"><span>3.4　</span>Avatar 与 Editing · 推理机制对比</a></div><div class="toc-group"><a class="chapter" href="#optimization"><span>04</span>推理优化</a><a class="subsection" href="#cost"><span>4.1　</span>计算量与显存分析</a><a class="subsection" href="#parallel-communication"><span>4.2　</span>并行策略与通信分析</a><a class="subsection" href="#quant-ops"><span>4.3　</span>量化与算子优化</a></div><div class="toc-group"><a class="chapter" href="#performance"><span>05</span>性能数据与验证 · Avatar Pro</a><a class="subsection" href="#evidence"><span>5.1　</span>25 个 Video Frame 输出与运行条件</a><a class="detail" href="#reproduction"><span>5.1.1　</span>通信与音频编码复现条件</a></div><div class="toc-group"><a class="chapter" href="#refs"><span>06</span>参考资料</a></div></div></nav>
 <section id="spec"><h2>0. 模型介绍与系列规格</h2>
 <p>Vidu S3 按 Chunk 自回归生成视频，每个 Chunk 内执行扩散去噪。<b>Avatar</b> 根据肖像、驱动音频和提示词生成有声人物视频。<b>Editing</b> 按编辑指令和 Reference Image 修改 Source Video，输出编辑后的视频画面。两种任务的输出帧率均为 24 fps。</p>
@@ -93,7 +99,7 @@ vi-attn x_proj 0 vidu_blocks.*.self_attention.x_proj.weight 4096,4096
 </tbody></table></div>
 <!-- /core -->
 <h4 id="backbone-weights"><span>1.2.5　</span>MoE 路由与专家权重 Shape</h4>
-<p>每层专家矩阵包含 256 个专家。中间维 1920 按四卡切分，每卡 480，量化前补齐至 512。原始与量化文件中矩阵末两轴顺序相反。表中大小不含 group_scale、channel_scale 和 inv_smooth。FC1 的 group_scale 为 U8 [4,256,512,256]，另占 128 MiB。</p>
+<p>每层有 256 个 Routed Experts，Top-K = 8，无 Shared Expert。中间维 1920 按四卡切分，每卡 480，量化前补齐至 512。原始与量化文件中矩阵末两轴顺序相反。表中大小不含 group_scale、channel_scale 和 inv_smooth。FC1 的 group_scale 为 U8 [4,256,512,256]，另占 128 MiB。</p>
 <!-- core vi
 vi-moe Linear 0 vidu_blocks.*.x_mlp.router.proj.weight 4096,4096
 vi-moe Linear 0 vidu_blocks.*.x_mlp.router.gate.weight 256,4096
@@ -200,7 +206,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <tr><th>Backbone</th><th>层数与 FFN</th><th>宽度与头</th><th>四卡分布</th></tr>
 <tr><td>Avatar / Editing Mini</td><td>24 层 Dense，门控中间宽度 10880</td><td>4096，32 × 128</td><td>INT8，支持单卡或 CP4</td></tr>
 <tr><td>Avatar / Editing Pro</td><td>第 0 层 Dense 24576，第 1–28 层视频 MoE</td><td>4096，32 × 128</td><td>W4A8，TP4 每卡 8 个头</td></tr>
-<tr><td>Pro 路由</td><td>每层 256 个，激活 8 个，无独立共享专家</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
+<tr><td>Pro 路由</td><td>256 Routed Experts · Top-K = 8 · 0 Shared Experts</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
 <tr><td>Pro 专家</td><td>两次线性，GELU，逻辑中间宽度 1920</td><td>TP4 原始 480，量化对齐 512</td><td>每卡持有所有专家的一部分</td></tr>
 <tr><td>Refiner</td><td>24 层 Dense，GatedMLP 中间 10880</td><td>4096，32 × 128</td><td>INT8，实测 CP4</td></tr>
 </table></div>
@@ -299,7 +305,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <a class="zoom" href="../assets/graphs/vi-moe.svg" aria-label="放大MoE · 路由、专家计算与 ReduceScatter"><img src="../assets/graphs/vi-moe.svg" alt="MoE · 路由、专家计算与 ReduceScatter"></a>
 <p class="legend">TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计算的额外对齐行。</p>
 </figure>
-<p>视频每层先经过调制与 Attention 残差，再进入调制后的 FFN 和第二次残差。Block 0 的视频 FFN 是宽度 24,576 的 Dense，Block 1–28 走 256 选 8。音频 FFN 和保留的文本 FFN 使用宽度 16,320 的普通 MLP。</p>
+<p>视频每层先经过调制与 Attention 残差，再进入调制后的 FFN 和第二次残差。Block 0 的视频 FFN 是宽度 24,576 的 Dense，Block 1–28 各有 256 个 Routed Experts，Top-K = 8，无 Shared Expert。音频 FFN 和保留的文本 FFN 使用宽度 16,320 的普通 MLP。</p>
 
 <p>路由先对合并后的 256 路 RouterLogits 做 sigmoid。专家偏置只用于 Top-K 选取，计算混合权重时取原始分数，并对选中的 8 项重新归一化。一次 1,728 行的视频调用产生 13,824 条专家分派，实际各专家负载取决于输入。</p>
 <div class="scroll"><table><tr><th>位置</th><th>TP4 计算</th><th>容易说明之处</th></tr><tr><td>Attention</td><td>32 头 ÷ 4 = 每卡 8 头，头维 128</td><td>视频输出通过 heads_to_sequence 交换后投影</td></tr><tr><td>专家 FFN</td><td>逻辑宽度 1920，按 4 × 128 对齐为 2048，每卡 512</td><td>256 个专家各自切片，不等同于每卡独占 64 个专家</td></tr><tr><td>集合通信</td><td>Attention、条件流、Router 和专家输出分别通信</td><td>每层固定两次通信不足以描述这条路径</td></tr></table></div>
@@ -389,7 +395,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <tr><td>源 Latent Frame Q</td><td>对当前源 Latent Frame K/V 做 Self-Attention</td><td>同样只读源 Latent Frame，末层省略不需要的源输出</td></tr>
 <tr><td>目标 K/V 排序</td><td>历史、参考、文本、目标、源</td><td>历史、目标、源、参考、文本</td></tr>
 <tr><td>第二次前向</td><td>复用源 K/V，更新目标</td><td>复用工作区，只替换当前目标 K/V</td></tr>
-<tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层路由专家</td></tr></table></div>
+<tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层 Routed Experts</td></tr></table></div>
 <h4 id="edit-chunks"><span>3.3.3　</span>Chunk 索引 · 源码推演</h4>
 <p>以 含 31 个 Video Frame 的 Source Video 为例，补齐至 33 个 Video Frame 后编码为 9 个源 Latent Frame，每个 Chunk 读取 1 个源 Latent Frame。设源网格与一张 Reference Image 均为 24 × 24，M = hw = R = 576，T = 128。以下为 TP4 每层、每卡的逻辑形状，未实测。</p>
 <div class="panel" id="edit-trace">
@@ -426,7 +432,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <tr><td>x_qkv 与 x_proj</td><td>8 × 1728 × 4096² × 29 ≈ 6.73 TFLOP</td><td>音频、文本和额外 Prefill</td></tr>
 <tr><td>视频 Attention</td><td>4 × 1728 × (2337 + T) × 4096 × 29，First Chunk</td><td>Softmax、转置与 KV Cache 读写</td></tr>
 <tr><td>首层 Dense</td><td>两次线性按 4 × 1728 × 4096 × 24576 计</td><td>激活、偏置</td></tr>
-<tr><td>路由专家</td><td>28 层合计约 12.18 TFLOP</td><td>实际补齐、分发与同步</td></tr>
+<tr><td>Routed Experts</td><td>28 层合计约 12.18 TFLOP</td><td>实际补齐、分发与同步</td></tr>
 <tr><td>视频 KV</td><td>每卡每个历史位置 2 × 8 × 128 × 2 B，假设 BF16</td><td>音频与文本、分页和临时张量</td></tr></table></div><p>以 19 个 Latent Frame 满历史、24 × 24 网格计算，每卡 29 层视频 K/V 约 1239.75 MiB。对单专家的 M × K 与 K × N 投影，理想字节数为输入、权重和输出元素数分别乘以各自字节宽度之和。算术强度取 2MKN 除以该字节数。W4 打包、缩放元数据和路由不均都会影响实际带宽。</p>
 <p>流式调度通过 pending_window 交接当前 Chunk，离线调度将各 Chunk 的 Backbone 输出暂存到 CPU。峰值显存还包括模型权重、激活、工作区和通信缓冲区。</p>
 <h3 id="parallel-communication"><span>4.2　</span>并行策略与通信分析</h3>

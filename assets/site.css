@@ -103,3 +103,13 @@ h3[id],h4[id]{scroll-margin-top:14px}
 .edit-history .drop{background:#ffefd3;color:#884006}
 .edit-summary{margin:0}
 @media(max-width:600px){.edit-choices button{flex:1 0 17%;padding:6px 1px}.edit-history b{width:100%}}
+
+.model-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 16px}
+.model-facts a{display:flex;flex-direction:column;gap:7px;background:#e5eefb;color:#244976;border-radius:10px;padding:16px;line-height:1.45;font-size:14px}
+.model-facts a:nth-child(3){background:#d8f4ec;color:#15584c}
+.model-facts b{font-size:clamp(16px,1.6vw,21px);color:#142e56;font-variant-numeric:tabular-nums}
+.model-facts span:last-child{font-size:13px;text-wrap:balance}
+.model-facts a:is(:hover,:focus-visible){outline:2px solid currentColor;text-decoration:none}
+@media(max-width:960px){.model-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.model-facts{gap:8px}.model-facts a{padding:11px;gap:4px;font-size:13px}.model-facts b{font-size:15px}}
+@media(max-width:370px){.model-facts{grid-template-columns:1fr}}

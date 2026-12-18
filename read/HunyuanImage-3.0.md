@@ -2,7 +2,14 @@
 
 # HunyuanImage 3.0
 
-沿 AR、前缀重建和 DiT 追踪文本、图像与逐层 KV，对照核心权重、四卡分片和蒸馏版性能。
+HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图像。前缀匹配时，DiT 可复用 AR 的 KV Cache。Instruct-Distil 推荐使用 8 步去噪。
+
+| 核心规格 | 配置 | 说明 |
+| --- | --- | --- |
+| [参数量](#weight-summary) | **83.04B** | Instruct-Distil 完整检查点 |
+| [Backbone](#block) | **32 Layers** | Hidden Size 4096 |
+| [MoE · 每层](#expert-routing) | **Top-K = 8** | 64 Routed Experts · 1 Shared Expert |
+| [Attention](#core-attn) | **GQA** | 32 Q Heads / 8 KV Heads |
 
 ## 目录
 
@@ -15,7 +22,7 @@
     - [1.2.3　版本差异与 AR、DiT 权重关系](#sharing)
     - [1.2.4　Embedding 与 LMHead](#core-text)
     - [1.2.5　HunYuanAttention · GQA 投影](#core-attn)
-    - [1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe)
+    - [1.2.6　SparseMoE · 路由、Routed Experts 与 Shared Expert](#core-moe)
     - [1.2.7　MXFP8 分组与 scale](#projection-weights)
     - [1.2.8　UNetDown、UNetUp 与时间条件](#core-image)
     - [1.2.9　ImageCondition · SigLIP2 投影](#vision-weights)
@@ -36,7 +43,7 @@
 - [2. 关键模块](#modules)
   - [2.1　共享 Transformer 与稀疏专家](#block)
     - [2.1.1　图像 Attention · 4 个查询头共享一组 K/V](#image-gqa)
-    - [2.1.2　专家路由 · 64 选 8，另有 1 个共享专家](#expert-routing)
+    - [2.1.2　专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert](#expert-routing)
   - [2.2　因果掩码与图像双向区间](#mask)
     - [2.2.1　二维位置编码与按头归一化](#image-position)
 - [3. 版本差异与引导机制](#variants)
@@ -204,14 +211,14 @@
 
 <a name="core-moe"></a>
 
-<h4>1.2.6　SparseMoE · 路由、路由专家与共享专家</h4>
+<h4>1.2.6　SparseMoE · 路由、Routed Experts 与 Shared Expert</h4>
 
 
 
 返回关联图　[图 08 GateUpLinear / SharedGateUpLinear](#hy-moe)
 
 
-<p>每层 64 个路由专家中选 8 个，另有 1 个共享专家。GateUpLinear 合并门控和上投影，沿输出轴各占 3072 行。</p>
+<p>每层有 64 个 Routed Experts，Top-K = 8。另有 1 个 Shared Expert 处理所有 Token，不计入 Top-K。GateUpLinear 合并门控和上投影，沿输出轴各占 3072 行。</p>
 
 
 <div><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
@@ -350,9 +357,9 @@
 
 <div><table><tr><th>符号 / 组件</th><th>规格</th><th>核算依据</th></tr>
 <tr><td>B · P · S</td><td>批量 1，前缀长 P，本次查询长 S</td><td>冷启动首步 P + 4099，前缀完全命中时 4099</td></tr>
-<tr><td>D · L</td><td>4096 × 32 层</td><td>所有层均含路由专家</td></tr>
+<tr><td>D · L</td><td>4096 × 32 层</td><td>所有层均含 Routed Experts</td></tr>
 <tr><td>Hq · Hkv · d</td><td>32 · 8 · 128</td><td>Hq × d = D，Hkv × d = 1024</td></tr>
-<tr><td>E · k · I</td><td>64 · 8 · 3072</td><td>额外共享专家 1 个，门控与上投影等宽</td></tr>
+<tr><td>E · k · I</td><td>64 · 8 · 3072</td><td>另有 1 个 Shared Expert，门控与上投影等宽</td></tr>
 <tr><td>VAE · patch</td><td>32 通道，16 × 16，patch 1</td><td>潜空间面积为输出的 1/256</td></tr>
 <tr><td>精度</td><td>BF16 对照，MXFP8 量化</td><td>权重格式、旋转运算和 KV 存储分别核算</td></tr></table></div>
 
@@ -394,8 +401,8 @@
 
 <div><table>
 <tr><th>指标</th><th>单层</th><th>完整 Backbone</th></tr>
-<tr><td>路由专家</td><td>64 个中选择 8 个，入选分数重新归一化</td><td>32 层共 2048 个路由专家</td></tr>
-<tr><td>共享分支</td><td>独立共享专家 1 个，每个位置都运行</td><td>32 个共享专家，首层即开始路由</td></tr>
+<tr><td>Routed Experts</td><td>64 Routed Experts，Top-K = 8，入选分数重新归一化</td><td>32 层共 2048 个 Routed Experts</td></tr>
+<tr><td>共享分支</td><td>每层 1 个 Shared Expert，每个位置都运行</td><td>32 个 Shared Experts，首层即开始路由</td></tr>
 <tr><td>门控与激活</td><td>SiLU 门控，隐藏 4096，中间 3072</td><td>每个专家三张逻辑矩阵，gate 与 up 合并存储</td></tr>
 <tr><td>专家参数量</td><td>单个专家 37,748,736，常驻 65 份</td><td>仅专家矩阵 78.517B，单位置激活 10.872B</td></tr>
 <tr><td>后续完整步</td><td>4099 × 8 = 32792 次路由分派</td><td>未计 SP 补齐与前缀，另有共享分支</td></tr>
@@ -458,7 +465,7 @@ Prefill 与 Decode 共用此层。PastARCache 在冷启动时为空，Decode 时
 
 上层　[ARStage · Prefill 与逐 token Decode / CausalLayer](#hy-ar)
 
-下层与关联图　[SparseMoE · 展开 → SparseMoE · 路由专家与共享分支](#hy-moe)
+下层与关联图　[SparseMoE · 展开 → SparseMoE · Routed Experts 与共享分支](#hy-moe)
 
 正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [CacheAppend → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
 
@@ -658,7 +665,7 @@ AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独�
 
 上层　[DistilledForward · 单次蒸馏预测 / DecoderLayer](#hy-overview) · [纯 SP4 · 首步保留前缀，动态段单独切分 / DecoderLayer](#hy-sp) · [Cache-DiT · 完整步和复用步 / 完整步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 完整步和复用步 / 复用步首层 / DecoderLayer](#hy-cache) · [Cache-DiT · 完整步和复用步 / 完整步后 31 层 / DecoderLayer](#hy-cache)
 
-下层与关联图　[HunYuanAttention · 展开 → HunYuanAttention · 图像 GQA 与前缀 KV](#hy-attn) · [SparseMoE · 展开 → SparseMoE · 路由专家与共享分支](#hy-moe)
+下层与关联图　[HunYuanAttention · 展开 → HunYuanAttention · 图像 GQA 与前缀 KV](#hy-attn) · [SparseMoE · 展开 → SparseMoE · Routed Experts 与共享分支](#hy-moe)
 
 [![图 06　DecoderLayer · 两处预归一化与残差](../assets/graphs/hy-block.svg)](../assets/graphs/hy-block.svg)
 
@@ -703,7 +710,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 <a name="expert-routing"></a>
 
-<h4>2.1.2　专家路由 · 64 选 8，另有 1 个共享专家</h4>
+<h4>2.1.2　专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert</h4>
 
 
 
@@ -712,25 +719,25 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 <a name="hy-moe"></a>
 
-**图 08　SparseMoE · 路由专家与共享分支**
+**图 08　SparseMoE · Routed Experts 与共享分支**
 
-第二处 RMSNorm 输出 MoEIn [B,S,4096]。每个位置组合 8 个路由专家和 1 个共享专家的结果，得到同形状的 MoEOut。
+第二处 RMSNorm 输出 MoEIn [B,S,4096]。每层从 64 个 Routed Experts 中选取 8 个（Top-K = 8），再合并 1 个 Shared Expert 的输出，得到同形状的 MoEOut。
 
 上层　[DecoderLayer · 两处预归一化与残差 / SparseMoE](#hy-block) · [CausalLayer · 单层自回归计算 / SparseMoE](#hy-ar-layer)
 
-正文与表格　[TopK → 1.3.3　MoE 参数与逻辑容量](#expert-size) · [GateUpLinear → 1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe) · [SharedGateUpLinear → 1.2.6　SparseMoE · 路由、路由专家与共享专家](#core-moe)
+正文与表格　[TopK → 1.3.3　MoE 参数与逻辑容量](#expert-size) · [GateUpLinear → 1.2.6　SparseMoE · 路由、Routed Experts 与 Shared Expert](#core-moe) · [SharedGateUpLinear → 1.2.6　SparseMoE · 路由、Routed Experts 与 Shared Expert](#core-moe)
 
-[![图 08　SparseMoE · 路由专家与共享分支](../assets/graphs/hy-moe.svg)](../assets/graphs/hy-moe.svg)
+[![图 08　SparseMoE · Routed Experts 与共享分支](../assets/graphs/hy-moe.svg)](../assets/graphs/hy-moe.svg)
 
-路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有路由专家的 m 合计为 8×B×S。共享专家额外处理 B×S 行。
+路由将 B×S 行展平（图中记作 BS）。m 是单个专家收到的行数，所有 Routed Experts 的 m 合计为 8×B×S。Shared Expert 额外处理 B×S 行。
 
 [Mermaid 源码](../assets/graphs/hy-moe.mmd)
 
 
-<p>该检查点从第 1 层起就使用 MoE。路由器对每个位置选出 8 个专家并归一化入选权重。每个专家使用 3072 维门控中间层，将 SiLU 门控与上投影逐元素相乘，再投影回 4096 维。独立的共享 MLP 也处理每个位置，其结果与路由专家的加权输出相加。</p>
+<p>该检查点从第 1 层起就使用 MoE。路由器对每个位置选出 8 个专家并归一化入选权重。每个专家使用 3072 维门控中间层，将 SiLU 门控与上投影逐元素相乘，再投影回 4096 维。独立的共享 MLP 也处理每个位置，其结果与 Routed Experts 的加权输出相加。</p>
 
 
-<div>仅计算 4096 个图像位置，每层有 32,768 次路由专家分配，另有 4096 次共享专家计算。路由负载取决于输入，各专家实际收到的位置数会变化。</div>
+<div>仅计算 4096 个图像位置，每层有 32,768 次 Routed Experts 分配，另有 4096 次 Shared Expert 计算。路由负载取决于输入，各专家实际收到的位置数会变化。</div>
 <p><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1639-L1779">MLP 与 MoE</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1780-L1942">QKV 和图像 Attention</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1943-L2060">DecoderLayer</a></p>
 
 
@@ -832,7 +839,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 <tr><th scope="col">方式</th><th scope="col">Attention</th><th scope="col">MoE</th></tr>
 <tr><td>TP4</td><td>每卡 8 个 Q 头和 2 个 KV 头，合并输出投影结果</td><td>专家内部矩阵按张量并行切分，EP 单独配置</td></tr>
 <tr><td>纯 SP4</td><td>按序列切分动态位置，Ulysses 在序列与头分片间交换数据</td><td>TP = 1，EP 关闭，每卡保留完整专家权重，处理本地序列</td></tr>
-<tr><td>SP4 + EP4</td><td>保留序列并行</td><td>分布放置路由专家，按路由交换 token，合并结果</td></tr>
+<tr><td>SP4 + EP4</td><td>保留序列并行</td><td>分布放置 Routed Experts，按路由交换 token，合并结果</td></tr>
 </table></div>
 
 

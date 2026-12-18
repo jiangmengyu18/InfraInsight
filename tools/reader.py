@@ -63,7 +63,15 @@ for report in sorted((root / "reports").glob("*.html")):
             indent = "  " * (int(level) - 2)
             entries.append(f"{indent}- [{label}](#{anchor})")
     toc = "\n".join(entries)
-    out = [f"[← 全部报告](README.md)\n\n# {title}", desc, "## 目录", toc]
+    facts = re.findall(r'<a href="#([^"]+)"><span>([^<]+)</span><b>([^<]+)</b><span>([^<]+)</span></a>', html.split("</section>", 1)[0])
+    overview = ["| 核心规格 | 配置 | 说明 |", "| --- | --- | --- |"]
+    for target, name, value, note in facts:
+        assert target in headings
+        overview.append(f"| [{name}](#{target}) | **{value}** | {note} |")
+    out = [f"[← 全部报告](README.md)\n\n# {title}", desc]
+    if facts:
+        out.append("\n".join(overview))
+    out.extend(["## 目录", toc])
     for key, heading, body in sections:
         body = re.sub(r'<figure data-graph="([^"]+)" id="\1">\s*<figcaption><b>(.*?)</b>.*?<p class="legend">(.*?)</p>\s*</figure>',
                       graph, body, flags=re.S)

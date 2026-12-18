@@ -4,8 +4,8 @@
 
 ## [HunyuanImage 3.0 →](HunyuanImage-3.0.md)
 
-沿 AR、前缀重建和 DiT 追踪文本、图像与逐层 KV，对照核心权重、四卡分片和蒸馏版性能。
+HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图像。前缀匹配时，DiT 可复用 AR 的 KV Cache。Instruct-Distil 推荐使用 8 步去噪。
 
 ## [Vidu S3 →](Vidu-S3.md)
 
-Avatar 与 Editing 的分块自回归生成流程，Mini 和 Pro 的 Backbone 差异，以及跨 Chunk KV Cache、专家权重分片和 Refiner 计算。
+Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone 在低分辨率下去噪，Refiner 提升空间分辨率，LightVAE 逐 Chunk 解码并流式输出。

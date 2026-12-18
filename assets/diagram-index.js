@@ -1092,8 +1092,8 @@ const diagramIndex = {
     ]
   },
   "hy-moe": {
-    "title": "SparseMoE · 路由专家与共享分支",
-    "note": "第二处 RMSNorm 输出 MoEIn [B,S,4096]。每个位置组合 8 个路由专家和 1 个共享专家的结果，得到同形状的 MoEOut。",
+    "title": "SparseMoE · Routed Experts 与共享分支",
+    "note": "第二处 RMSNorm 输出 MoEIn [B,S,4096]。每层从 64 个 Routed Experts 中选取 8 个（Top-K = 8），再合并 1 个 Shared Expert 的输出，得到同形状的 MoEOut。",
     "context": {
       "hy-ar-layer": "AR 路径取 S = La。普通 Decode 时每个样本只路由 1 行。",
       "hy-block": "DiT 路径取 S = Pq + 动态位置数。"

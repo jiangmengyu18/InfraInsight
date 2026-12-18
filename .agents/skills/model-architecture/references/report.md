@@ -66,6 +66,8 @@ HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figca
 
 - 对 safetensors 目录运行 `python .agents/skills/model-architecture/scripts/weights.py CHECKPOINT_DIR`。按目录分别读取文件头和偏移量，在明确为同一检查点的目录使用。每行 JSON 含 files、size、tensors、elements、rows。rows 依次为名称模式、dtype、物理 shape、单个数据区字节、重复次数。数字层号合并为星号。核对索引、缺片和重复编号。混合格式、打包整数与 scale 的元素数不能直接称为模型参数量。
 - 记录线性层 [out,in]、卷积 [out,in,kT,kH,kW] 与例外。分别列文件物理布局、还原后的逻辑形状、每卡分片、量化分组、填充和额外元数据。按实际 dtype 和字节偏移交叉计算。区分完整权重文件、实际加载模块与设备显存。
+- 目录前的模型概览用一两句话说明模型的核心机制。按模型特点选取参数量、Backbone、Attention、MoE 或其他关键指标，使用 model-facts 卡片跳到正文依据，GitHub 阅读版同步生成规格表。注明版本和参数统计范围，避免按任务数或版本数凑卡片。第 0 章展开输入、输出和系列差异。
+- 凡介绍 MoE 配置，逐层标明适用变体、Routed Experts 总数、Top-K 和 Shared Experts 数。Shared Experts 不计入 Top-K。没有共享分支写 0，未核实则明确标注。不同层配置不同时按层号分组，区分 Dense 与 MoE。图中算子名称保留 TopK。
 - MoE 明列层号、专家数、共享数、TopK、打分函数、偏置、归一化、门控激活、专家矩阵、每个位置激活量及并行组。VAE 明列编解码来源、基础通道、倍数、每级残差块、时空倍率、latent 通道、输入输出卷积、归一化系数、因果状态或切片边界。缺失项标明未核实。
 - 有权重头时按 assets/weights/explorer.js 的输入格式生成本模型数据文件，赋予每组可读的 name，移除机器路径。报告使用 weights 章节加载本地数据与查询脚本。核对每组张量个数和数据区总量，测试搜索和清空。未拿到权重时只给配置推导和缺口，不能生成假清单。
 - 本仓库由 main 的 GitHub Pages 工作流部署 _site。README 链接指向 github.io，具体报告使用 reports 下的实际文件名。提交前检查公开内容，禁止上传权重文件或内部日志。
