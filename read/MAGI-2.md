@@ -28,6 +28,7 @@ MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保�
   - [2.1　PreviewTransformer · 40 层的分工](#layers)
   - [2.2　mHC · 4 路残差与两次分支连接](#mhc)
   - [2.3　PackedAttention · 三模态可见范围](#visibility)
+    - [2.3.1　FA Mask · CFG 分支隔离](#mask)
   - [2.4　MultiHeadMoE · 每个 Token 的 72 次路由分配](#routing)
 - [3. 条件路径与媒体还原](#variants)
   - [3.1　T2VA · 正负文本](#conditioning)
@@ -405,11 +406,34 @@ Q 和 K 分别归一化，恢复样本顺序后应用 RoPE。CuSeqLens 隔离各
 [Mermaid 源码](../assets/graphs/mg-attn.mmd)
 
 
-<p>每个样本内部视频、音频、文本及可选图像位置双向可见，正负分支之间不可见。每头宽 128。PositionIDs 包含三维坐标、尺寸与参考尺度，9 列经 16 个频带生成 96 维 sin/cos 表。Q、K 按头做 RMSNorm，RoPE 只旋转前 96 维，剩余 32 维直通，V 保留投影值。</p>
+<p>每头宽 128。PositionIDs 包含三维坐标、尺寸与参考尺度，9 列经 16 个频带生成 96 维 sin/cos 表。Q、K 按头做 RMSNorm，RoPE 只旋转前 96 维，剩余 32 维直通，V 保留投影值。</p>
 
 
 <div>Contextᵢ = Σⱼ exp(qᵢkⱼ/√128) vⱼ ÷ (exp(sink) + Σⱼ exp(qᵢkⱼ/√128))</div>
 <p>每头一个可学习的 SinkLogit，等价于额外的零值位置。它不保存历史 K/V。GateLinear 从归一化输入生成每头一个标量，Sigmoid 后按头缩放 Context，再投影回 3072。</p>
+
+
+
+
+<a name="mask"></a>
+
+<h4>2.3.1　FA Mask · CFG 分支隔离</h4>
+
+
+
+
+<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。V、A、T 依次为 Video、Audio、Text。正负分支各自执行完整的联合 Attention，每行只在本分支内归一化。</p>
+
+
+
+
+<p><a href="../assets/masks/mg-cfg.svg"><img width="352" src="../assets/masks/mg-cfg.svg" alt="DiT · Packed CFG · Q × K"></a><a href="../assets/masks/mg-local.svg"><img width="352" src="../assets/masks/mg-local.svg" alt="DiT · One CFG branch · Q × K"></a></p>
+
+
+
+
+
+<p><a href="#pack">T2VA</a> 同卡打包时，CuSeqLens = [0,14714,29364] 定义两个独立区间。分卡时每个分支只保留自己的方块。首步至末步共享同一规则，变化的是特征值。图像条件随所属样本加入同一可见区间。SinkLogits 没有对应的 Value，图中不增加 Key 列。矩阵表示逻辑范围，无需分配 29364² 个 Mask 元素。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/modeling_magi2.py#L140-L204">投影与门控 · 140-204</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/attention_ops.py#L62-L98">分段与 Sink · 62-98</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">Ulysses · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/common_layers.py#L270-L283">位置频带 · 270-283</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/rope.py#L20-L39">部分旋转 · 20-39</a></div>

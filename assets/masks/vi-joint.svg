@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>Avatar · Refiner</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">Avatar · Refiner</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">Q × K = (Sv + Ad) × (Sv + Ad)</text>
+<text x="39" y="118" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="136.5" y="118" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Video</text>
+<text x="269.5" y="118" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Audio</text>
+<text x="39" y="151" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Video</text>
+<rect x="70" y="128" width="131" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="128" width="131" height="36" rx="3" fill="#2364b6"/>
+<text x="39" y="189" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Audio</text>
+<rect x="70" y="166" width="131" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="166" width="131" height="36" rx="3" fill="#2364b6"/>
+</g></svg>

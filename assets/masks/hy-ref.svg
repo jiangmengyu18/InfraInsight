@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>AR · Multimodal Prefill</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">AR · Multimodal Prefill</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">R1–R3 · one reference span</text>
+<text x="39" y="79" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="96.6" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">P</text>
+<text x="149.8" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R1</text>
+<text x="203" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R2</text>
+<text x="256.2" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R3</text>
+<text x="309.4" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Z</text>
+<text x="39" y="108.4" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">P</text>
+<rect x="70" y="89" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="123.2" y="89" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<rect x="176.4" y="89" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<rect x="229.6" y="89" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<rect x="282.8" y="89" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<text x="39" y="139.2" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R1</text>
+<rect x="70" y="119.8" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="123.2" y="119.8" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="176.4" y="119.8" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="229.6" y="119.8" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="282.8" y="119.8" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<text x="39" y="170" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R2</text>
+<rect x="70" y="150.6" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="123.2" y="150.6" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="176.4" y="150.6" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="229.6" y="150.6" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="282.8" y="150.6" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<text x="39" y="200.8" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R3</text>
+<rect x="70" y="181.4" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="123.2" y="181.4" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="176.4" y="181.4" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="229.6" y="181.4" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="282.8" y="181.4" width="51.2" height="28.8" rx="3" fill="#e0e7f0"/>
+<text x="39" y="231.6" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Z</text>
+<rect x="70" y="212.2" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="123.2" y="212.2" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="176.4" y="212.2" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="229.6" y="212.2" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+<rect x="282.8" y="212.2" width="51.2" height="28.8" rx="3" fill="#2364b6"/>
+</g></svg>

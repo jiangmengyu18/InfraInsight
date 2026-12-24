@@ -31,6 +31,7 @@ LingBot-World v2 根据首张图像、文本与相机轨迹生成可交互视频
   - [2.3　LingBotAttentionBlock · 层内计算顺序](#residual)
   - [2.4　CameraModulation · 每层与每步的计算边界](#camera-mod)
   - [2.5　SelfAttention · 全头归一化与 RoPE](#position)
+    - [2.5.1　FA Mask · AR Chunk 与 Chunk 内 DiT](#mask)
   - [2.6　CrossAttention · 文本路径](#text)
 - [3. 时间轴与状态管理](#variants)
   - [3.1　Chunk 索引 · 81 个 Video Frame 的源码推演](#history)
@@ -464,6 +465,29 @@ CameraTokens 在同一个 AR Block 内保持固定。CameraParams 表示一对�
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/transformer.py#L487-L524">标准 QKV · 487-524</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/transformer.py#L525-L623">可见 K/V · 525-623</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/transformer.py#L1381-L1449">位置表 · 1381-1449</a></div>
+
+
+<a name="mask"></a>
+
+<h4>2.5.1　FA Mask · AR Chunk 与 Chunk 内 DiT</h4>
+
+
+
+
+<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。橙色 × 表示已淘汰。第一张图汇总<a href="#history">七个 Chunk</a> 的独立调用，每个蓝块内部完全可见。C1 只读自身，C6 窗口刚好填满，C7 保留 C1–C3 和 C5–C7。</p>
+
+
+
+
+<p><a href="../assets/masks/lb-time.svg"><img width="352" src="../assets/masks/lb-time.svg" alt="AR · Chunk history · Q × K"></a><a href="../assets/masks/lb-probe.svg"><img width="352" src="../assets/masks/lb-probe.svg" alt="DiT · C7 Self-Attention · Q × K"></a><a href="../assets/masks/lb-cross.svg"><img width="352" src="../assets/masks/lb-cross.svg" alt="DiT · Cross-Attention · Q × K"></a></p>
+
+
+
+
+
+<p>C7 的三行 F19–F21 为第 19–21 个 Latent Frame，每行 1560 个 Query。四次 DMD Probe 与 t = 0 的 Clean KV 前向均读取相同的历史范围，当前 K/V 每次重新计算。每次 Self-Attention 为 4680 × 28080，只有最后一次提交。<a href="#text">CrossAttention</a> 单独读取 T 个文本位置，与视频窗口分别归一化。复用 TextK、TextV 时可见范围保持不变。</p>
+
+
 
 
 <a name="text"></a>

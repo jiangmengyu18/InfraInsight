@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>AR · Decode</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">AR · Decode</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">Q × K = 1 × (L + 1)</text>
+<text x="39" y="137" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="96.6" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">P</text>
+<text x="149.8" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R</text>
+<text x="203" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Z</text>
+<text x="256.2" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Past</text>
+<text x="309.4" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Yt</text>
+<text x="39" y="170" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Yt</text>
+<rect x="70" y="147" width="51.2" height="36" rx="3" fill="#2364b6"/>
+<rect x="123.2" y="147" width="51.2" height="36" rx="3" fill="#2364b6"/>
+<rect x="176.4" y="147" width="51.2" height="36" rx="3" fill="#2364b6"/>
+<rect x="229.6" y="147" width="51.2" height="36" rx="3" fill="#2364b6"/>
+<rect x="282.8" y="147" width="51.2" height="36" rx="3" fill="#2364b6"/>
+</g></svg>

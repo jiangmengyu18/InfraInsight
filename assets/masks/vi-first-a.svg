@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>Editing Pro · First Chunk</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">Editing Pro · First Chunk</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">t = 1    /    Source projection</text>
+<text x="39" y="118" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="103.25" y="118" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Y</text>
+<text x="169.75" y="118" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">S</text>
+<text x="236.25" y="118" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R</text>
+<text x="302.75" y="118" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Text</text>
+<text x="39" y="151" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Y</text>
+<rect x="70" y="128" width="64.5" height="36" rx="3" fill="#2364b6"/>
+<rect x="136.5" y="128" width="64.5" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="128" width="64.5" height="36" rx="3" fill="#2364b6"/>
+<rect x="269.5" y="128" width="64.5" height="36" rx="3" fill="#2364b6"/>
+<text x="39" y="189" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">S</text>
+<rect x="70" y="166" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
+<rect x="136.5" y="166" width="64.5" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="166" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
+<rect x="269.5" y="166" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
+</g></svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>Avatar Pro · Sliding window</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">Avatar Pro · Sliding window</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">C8    /    Sink = Portrait + C1</text>
+<text x="39" y="137" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="86.625" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Sink</text>
+<text x="119.875" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C2</text>
+<text x="153.125" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C3</text>
+<text x="186.375" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C4</text>
+<text x="219.625" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C5</text>
+<text x="252.875" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C6</text>
+<text x="286.125" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C7</text>
+<text x="319.375" y="137" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C8</text>
+<text x="39" y="170" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">V</text>
+<rect x="70" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+<rect x="103.25" y="147" width="31.25" height="36" rx="3" fill="#ffdfad"/>
+<text x="119.875" y="170" font-size="15" font-weight="600" text-anchor="middle" fill="#824a0a">×</text>
+<rect x="136.5" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+<rect x="169.75" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+<rect x="236.25" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+<rect x="269.5" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+<rect x="302.75" y="147" width="31.25" height="36" rx="3" fill="#2364b6"/>
+</g></svg>

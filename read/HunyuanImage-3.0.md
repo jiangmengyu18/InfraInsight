@@ -44,8 +44,10 @@ HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图�
   - [2.1　共享 Transformer 与稀疏专家](#block)
     - [2.1.1　图像 Attention · 4 个查询头共享一组 K/V](#image-gqa)
     - [2.1.2　专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert](#expert-routing)
-  - [2.2　因果掩码与图像双向区间](#mask)
-    - [2.2.1　二维位置编码与按头归一化](#image-position)
+  - [2.2　FA Mask · AR 与 DiT 的可见范围](#mask)
+    - [2.2.1　AR · Prefill 与单 Token Decode](#mask-ar)
+    - [2.2.2　DiT · 冷启动、部分命中与完整命中](#mask-dit)
+    - [2.2.3　二维位置编码与按头归一化](#image-position)
 - [3. 版本差异与引导机制](#variants)
   - [3.1　标准 CFG 与蒸馏引导](#hy-guidance)
 - [4. 推理优化](#optimization)
@@ -419,6 +421,9 @@ HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图�
 <p>以下追踪 Omni 的独立 ARStage。直接调用 DiT 时可以跳过这一阶段。示例展示文本请求，逻辑 Shape 保留 B 轴，实际引擎可以将多个请求的有效位置展平。</p>
 
 
+<p>对照 <a href="#mask-ar">AR Prefill 与 Decode 的 FA Mask</a>，查看 Reference Image 和历史文本的可见边界。</p>
+
+
 
 
 <a name="hy-ar"></a>
@@ -694,7 +699,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 上层　[DecoderLayer · 两处预归一化与残差 / HunYuanAttention](#hy-block)
 
-正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [Mask → 2.2　因果掩码与图像双向区间](#mask) · [Unbind → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [Q / RoPE2D → 2.2.1　二维位置编码与按头归一化](#image-position) · [K / RoPE2D → 2.2.1　二维位置编码与按头归一化](#image-position)
+正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [Mask → 2.2　FA Mask · AR 与 DiT 的可见范围](#mask) · [Unbind → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [Q / RoPE2D → 2.2.3　二维位置编码与按头归一化](#image-position) · [K / RoPE2D → 2.2.3　二维位置编码与按头归一化](#image-position)
 
 [![图 07　HunYuanAttention · 图像 GQA 与前缀 KV](../assets/graphs/hy-attn.svg)](../assets/graphs/hy-attn.svg)
 
@@ -745,34 +750,65 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 <a name="mask"></a>
 
-<h3>2.2　因果掩码与图像双向区间</h3>
+<h3>2.2　FA Mask · AR 与 DiT 的可见范围</h3>
 
 
 
 返回关联图　[图 07 Mask](#hy-attn)
 
 
-<p>Mask [B,1,S,K] 为每个样本的 S 个查询位置指定可见的 K 个键，第二轴在所有查询头间广播。从下三角因果矩阵出发，逐个将 image_slice 对应的对角方块置为可见，并记录 full_attn_spans。示意取三个前缀位置和一个三行图像区间。行是 Query，列是 Key，蓝色为因果区，绿色为完整图像区。实际边界由 tokenizer 返回，不能直接把所有特殊标记都算进图像区。</p>
+<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。蓝色下三角表示组内因果。每张图只画实际计算的 Query 行。逻辑可见性不能直接用于推断内核跳过的计算量。</p>
 
 
 
 
-<pre>🟦 ⬜ ⬜ ⬜ ⬜ ⬜
-🟦 🟦 ⬜ ⬜ ⬜ ⬜
-🟦 🟦 🟦 ⬜ ⬜ ⬜
-🟦 🟦 🟦 🟩 🟩 🟩
-🟦 🟦 🟦 🟩 🟩 🟩
-🟦 🟦 🟦 🟩 🟩 🟩</pre>
+<a name="mask-ar"></a>
+
+<h4>2.2.1　AR · Prefill 与单 Token Decode</h4>
 
 
-<p>逻辑可见区域不保证内核跳过所有被掩码的位置。</p>
 
 
+
+
+<p><a href="../assets/masks/hy-text.svg"><img width="352" src="../assets/masks/hy-text.svg" alt="AR · Text Prefill · Q × K"></a><a href="../assets/masks/hy-ref.svg"><img width="352" src="../assets/masks/hy-ref.svg" alt="AR · Multimodal Prefill · Q × K"></a><a href="../assets/masks/hy-decode.svg"><img width="352" src="../assets/masks/hy-decode.svg" alt="AR · Decode · Q × K"></a></p>
+
+
+
+
+
+<p><a href="#ar-stage">AR</a> 纯文本示例取 P = 4，每个位置只读自身和左侧。多模态示例中 P、Z 各代表一个前后文本位置，R1–R3 表示同一 Reference Image 的连续区间。启用 Prefix LM 时，VAE、分隔符和 ViT 位置在区间内双向可见，多张图各自成块。Decode 时 L 个历史位置已缓存，只有当前 Yt 发起查询，可读 P、R、Z、此前生成的 Past 和自身。</p>
+
+
+
+
+<a name="mask-dit"></a>
+
+<h4>2.2.2　DiT · 冷启动、部分命中与完整命中</h4>
+
+
+
+
+
+
+<p><a href="../assets/masks/hy-cold.svg"><img width="352" src="../assets/masks/hy-cold.svg" alt="DiT · Cold start · Q × K"></a><a href="../assets/masks/hy-partial.svg"><img width="352" src="../assets/masks/hy-partial.svg" alt="DiT · AR prefix hit · Q × K"></a><a href="../assets/masks/hy-full.svg"><img width="352" src="../assets/masks/hy-full.svg" alt="DiT · Full prefix hit · Q × K"></a></p>
+
+
+
+
+
+<p>沿用<a href="#stages">交接示例</a>的纯文本前缀。P1、P2 分别覆盖前 96 和后 32 个位置。t、g、r 依次为 TimeToken、GuidanceToken、NextTimeToken。I1、I2 各代表同一个生成区间的 2048 个 ImageTokens，两个分组彼此可见。三个特殊位置保持因果。图像编辑时，前缀中的每个 joint_image_slice 也独立开放双向区间。</p>
+
+
+<p>逻辑 Mask 为 [B,1,S,K]。首步无命中时 S = K = 4227。部分命中仅移除 P1 的 Query，保留其 Key。后续步完整复用前缀时，P1 和 P2 均只提供 KV，S = 4099。改变可见矩阵尺寸的是缓存命中范围，单独改变噪声水平不会改变上述规则。</p>
+
+
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L1135-L1144">AR 图像区间</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1493-L1522">DiT Mask</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1572-L1581">首步裁剪</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1707-L1727">后续步选行</a></div>
 
 
 <a name="image-position"></a>
 
-<h4>2.2.1　二维位置编码与按头归一化</h4>
+<h4>2.2.3　二维位置编码与按头归一化</h4>
 
 
 

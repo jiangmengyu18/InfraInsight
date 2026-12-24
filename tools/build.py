@@ -10,6 +10,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
 
+import masks
 import diagrams
 import core_weights
 from contents import contents
@@ -59,6 +60,7 @@ class Meta(HTMLParser):
 
 root = Path(__file__).resolve().parents[1]
 assert (root / "assets/diagram-index.js").read_text(encoding="utf8") == diagrams.generate(), "Run python tools/diagrams.py"
+masks.render(check=True)
 site = root / "_site"
 if site.exists():
     shutil.rmtree(site)

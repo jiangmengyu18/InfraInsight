@@ -41,20 +41,25 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
     - [2.1.3　Wan2.2 与 LightVAE](#video-codecs)
   - [2.2　Avatar Pro Backbone 与视频残差块](#block)
   - [2.3　Avatar Pro · 按 Query 划分的可见范围](#attention)
-    - [2.3.1　Backbone Q/K 的位置编码](#qk-position)
+    - [2.3.1　FA Mask · Avatar Pro 的 Prefill 与 Decode](#mask)
+    - [2.3.2　Backbone Q/K 的位置编码](#qk-position)
   - [2.4　位置编码](#positions)
   - [2.5　Pro · 专家路由与 TP4](#moe)
   - [2.6　Avatar 与 Editing · Refiner 与跨 Chunk 重用](#refine)
+    - [2.6.1　FA Mask · Refiner 的联合序列](#mask-refiner)
 - [3. 模型变体与推理机制](#variants)
   - [3.1　Mini · 24 层 Dense Backbone](#mini)
+    - [3.1.1　FA Mask · Mini 的条件分支](#mask-mini)
+    - [3.1.2　Dense FFN](#mini-ffn)
   - [3.2　Avatar Pro · Chunk 推理与 KV 管理](#avatar-inference)
     - [3.2.1　First Chunk · CleanForward 与固定前缀写回](#steps)
     - [3.2.2　Subsequent Chunk · 音视频历史与滑动窗口](#kv-window)
     - [3.2.3　Chunk 索引 · 源码推演](#avatar-chunks)
   - [3.3　Editing Pro · Chunk 推理与 KV 管理](#editing)
-    - [3.3.1　两次前向与目标 KV 写回](#edit-forward)
-    - [3.3.2　静态条件预计算](#edit-conditions)
-    - [3.3.3　Chunk 索引 · 源码推演](#edit-chunks)
+    - [3.3.1　FA Mask · Editing Pro 的静态条件与两次前向](#mask-edit)
+    - [3.3.2　两次前向与目标 KV 写回](#edit-forward)
+    - [3.3.3　静态条件预计算](#edit-conditions)
+    - [3.3.4　Chunk 索引 · 源码推演](#edit-chunks)
   - [3.4　Avatar 与 Editing · 推理机制对比](#inference-comparison)
 - [4. 推理优化](#optimization)
   - [4.1　计算量与显存分析](#cost)
@@ -724,18 +729,41 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p><b>音频 Query 在哪里计算？</b> 每层的 <code>MoEBlock.avatar</code> 将调制后的视频和音频一起传给 <code>self_attention.avatar</code>。在 <code>MoEAttention.avatar</code> 内，<code>a_qkv</code> 生成 AudioQ、AudioK、AudioV。视频预测读取 RotAudioK、AudioV。随后 <code>attend</code> 使用 RotAudioQ，只读取音频和文本，结果经 <code>a_proj</code> 和 ReduceScatter 返回 AudioAttnOut，再进入本层音频残差与 <code>a_mlp</code>。这里没有独立的 AudioAttention 类。Refiner 则将音视频 Query 拼接后执行 Joint Attention。</p>
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1239-L1272">调用与残差 · 1239–1272</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L960-L1009">音视频投影 · 960–1009</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1039-L1051">两次 attend 与文本条件 · 1039–1051</a></div>
-<p>在本例，肖像 Latent Frame 已经进入视频历史。只有显式传入额外 Reference Image 时才会走可选参考分支。下表按代码拼接顺序列出每路 K/V，横向读取。</p>
 
 
-<div><table><tr><th>Query</th><th>历史视频</th><th>历史音频</th><th>可选参考</th><th>当前视频</th><th>当前音频</th><th>文本</th></tr><tr><td>视频 Q</td><td>✓</td><td>✓</td><td>按需</td><td>✓</td><td>✓</td><td>✓</td></tr><tr><td>音频 Q</td><td>—</td><td>✓</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr><tr><td>文本 Q</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>自身</td></tr></table></div>
-<p>文本 KV 缺失时才投影文本，且仅非末层计算文本 Query 的 Self-Attention。提示词变化也会重建 CaptionCache。PortraitPrefill 阶段，视频 Query 可访问当前肖像、8 个音频 token 与文本。</p>
+<a name="mask"></a>
+
+<h4>2.3.1　FA Mask · Avatar Pro 的 Prefill 与 Decode</h4>
 
 
+
+
+<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。各行分别组装 K/V 并独立归一化，灰格也包括未传入该次 Attention 的位置。示例固定提示词，无额外 Reference Image，取非末层。V、A 为当前 Video、Audio，Hv、Ha 为 VideoHistory、AudioHistory。Text 为 T 个有效文本位置。</p>
+
+
+
+
+<p><a href="../assets/masks/vi-prefill.svg"><img width="352" src="../assets/masks/vi-prefill.svg" alt="Avatar Pro · PortraitPrefill · Q × K"></a><a href="../assets/masks/vi-body.svg"><img width="352" src="../assets/masks/vi-body.svg" alt="Avatar Pro · First Chunk · Q × K"></a><a href="../assets/masks/vi-next.svg"><img width="352" src="../assets/masks/vi-next.svg" alt="Avatar Pro · Subsequent Chunk · Q × K"></a><a href="../assets/masks/vi-window.svg"><img width="352" src="../assets/masks/vi-window.svg" alt="Avatar Pro · Sliding window · Q × K"></a></p>
+
+
+
+
+
+<p><a href="#vi-prefill">PortraitPrefill</a> 的 V 是肖像。文本仅在 CaptionCache 缺失时投影，非末层才计算 Text Query。命中后保留 Text Key，移除 Text Query。额外 Reference Image 的 KV 仅加入视频分支，构建时参考 Query 只读参考集合。</p>
+
+
+<p><a href="#vi-decode">First Chunk</a> 的三次预测与 <a href="#vi-clean">CleanForward</a> 共用同一可见范围。Video 为 1728 × (2337 + T)，Audio 为 25 × (33 + T)。C2 分别变为 1728 × (4090 + T) 和 25 × (58 + T)。每个 Chunk 内 t = 1、0.953125、0.75 读取相同历史，提交时机只影响后续调用。</p>
+
+
+<p>第四图只展开 C8 的 Video Query 对音视频位置的时间范围，省略 Text。橙色 × 表示 C2 已被<a href="#vi-history">滑动窗口</a>淘汰。Audio Query 取相同时间范围内的音频及 Text，始终不读取视频。</p>
+
+
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L989-L1051">Avatar 的 K/V 拼接与分路调用</a></div>
 
 
 <a name="qk-position"></a>
 
-<h4>2.3.1　Backbone Q/K 的位置编码</h4>
+<h4>2.3.2　Backbone Q/K 的位置编码</h4>
 
 
 
@@ -901,6 +929,28 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L516-L563">pipeline_vidu_s3.py · 516–563</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1010-L1033">pipeline_vidu_s3.py · 1010–1033</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L187-L239">dense_refiner.py · 187–239</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L282-L305">dense_refiner.py · 282–305</a></div>
 
+
+
+<a name="mask-refiner"></a>
+
+<h4>2.6.1　FA Mask · Refiner 的联合序列</h4>
+
+
+
+
+
+
+<p><a href="../assets/masks/vi-joint.svg"><img width="352" src="../assets/masks/vi-joint.svg" alt="Avatar · Refiner · Q × K"></a><a href="../assets/masks/vi-video.svg"><img width="352" src="../assets/masks/vi-video.svg" alt="Editing · Refiner · Q × K"></a></p>
+
+
+
+
+
+<p>蓝色为整块可见，行是 Query，列是 Key。<a href="#vi-joint">Avatar Refiner</a> 在一次 Softmax 中联合视频与音频，Audio 也能读取 Video。First Chunk 的 Ad = 25，Subsequent Chunk 的 Ad = 27。Editing 仅保留视频。AnchorLatent 属于当前视频序列，不沿用 Backbone 的历史 KV。</p>
+
+
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L504-L516">联合与拆分</a></div>
+
 <a name="variants"></a>
 
 ## 3. 模型变体与推理机制
@@ -908,6 +958,37 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <a name="mini"></a>
 
 <h3>3.1　Mini · 24 层 Dense Backbone</h3>
+
+
+
+
+
+
+<a name="mask-mini"></a>
+
+<h4>3.1.1　FA Mask · Mini 的条件分支</h4>
+
+
+
+
+
+
+<p><a href="../assets/masks/vi-mini-cond.svg"><img width="352" src="../assets/masks/vi-mini-cond.svg" alt="Avatar Mini · Conditions · Q × K"></a><a href="../assets/masks/vi-mini-video.svg"><img width="352" src="../assets/masks/vi-mini-video.svg" alt="Avatar Mini · Video · Q × K"></a></p>
+
+
+
+
+
+<p>行是 Query，列是 Key，蓝色可见、灰色不可见。Avatar Mini 分开计算条件与视频。以有历史和参考的路径为例，R 仅读参考，A 可读历史音频 Ha、当前音频 A 和 Text。V 读取参考、历史视频 Hv、当前视频及当前条件，不直接读取 Ha。无历史或参考时删去对应项。Editing Mini 复用<a href="#mask-edit">Editing 的可见关系</a>，目标读取顺序为 H、R、Text、Y、S，Source KV 命中后省略 Source Query。</p>
+
+
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L997-L1036">条件分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1152-L1165">视频分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1229-L1240">Editing</a></div>
+
+
+<a name="mini-ffn"></a>
+
+<h4>3.1.2　Dense FFN</h4>
+
 
 
 
@@ -1031,6 +1112,7 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L957-L1009">pipeline_vidu_s3.py · 957–1009</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L249-L328">moe_backbone.py · 249–328</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L397-L411">moe_backbone.py · 397–411</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L519-L529">moe_backbone.py · 519–529</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/kv_history.py#L10-L28">kv_history.py · 10–28</a></div>
 
 
+
 <a name="editing"></a>
 
 <h3>3.3　Editing Pro · Chunk 推理与 KV 管理</h3>
@@ -1040,9 +1122,36 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 
 
+<a name="mask-edit"></a>
+
+<h4>3.3.1　FA Mask · Editing Pro 的静态条件与两次前向</h4>
+
+
+
+
+<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。R 为全部 Reference Image，Text 为有效文本，Y 为 Target，S 为 SourceFrame，H 为历史目标 EditHistory。仅绘制实际发起查询的分支，取非末层。</p>
+
+
+
+
+<p><a href="../assets/masks/vi-static.svg"><img width="352" src="../assets/masks/vi-static.svg" alt="Editing Pro · Static Prefill · Q × K"></a><a href="../assets/masks/vi-first-a.svg"><img width="352" src="../assets/masks/vi-first-a.svg" alt="Editing Pro · First Chunk · Q × K"></a><a href="../assets/masks/vi-first-b.svg"><img width="352" src="../assets/masks/vi-first-b.svg" alt="Editing Pro · First Chunk · Q × K"></a><a href="../assets/masks/vi-subsequent-a.svg"><img width="352" src="../assets/masks/vi-subsequent-a.svg" alt="Editing Pro · Subsequent Chunk · Q × K"></a><a href="../assets/masks/vi-subsequent-b.svg"><img width="352" src="../assets/masks/vi-subsequent-b.svg" alt="Editing Pro · Subsequent Chunk · Q × K"></a></p>
+
+
+
+
+
+<p><a href="#vi-static">Static Prefill</a> 中参考可以读文本，文本只读自身。无参考时移除 R。<a href="#vi-editstep">FirstForward</a> 的 Source 只读自身，Target 可以读整个 Workspace。SecondForward 复用 Source KV，只更新 Target KV，因此去掉 S 行并保留 S 列。末层也省略 Source Query。</p>
+
+
+<p>First Chunk 的 H 为空。Subsequent Chunk 增加 Kh 个历史 Key。两次 Target Attention 均为 hw × (Kh + 2hw + R + T)，仅第二次提交目标历史。跨 Chunk 保留的是目标 KV。</p>
+
+
+
+
+
 <a name="edit-forward"></a>
 
-<h4>3.3.1　两次前向与目标 KV 写回</h4>
+<h4>3.3.2　两次前向与目标 KV 写回</h4>
 
 
 
@@ -1059,7 +1168,7 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 上层　[Editing Pro · First Chunk 与 Subsequent Chunk 的流式推理 / EditChunk](#vi-editing)
 
-正文与表格　[FirstForward → 3.3.1　两次前向与目标 KV 写回](#edit-forward) · [SecondForward → 3.3.3　Chunk 索引 · 源码推演](#edit-chunks)
+正文与表格　[FirstForward → 3.3.2　两次前向与目标 KV 写回](#edit-forward) · [SecondForward → 3.3.4　Chunk 索引 · 源码推演](#edit-chunks)
 
 [![图 17　EditChunk · 两次前向与目标 KV 写回](../assets/graphs/vi-editstep.svg)](../assets/graphs/vi-editstep.svg)
 
@@ -1078,7 +1187,7 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 <a name="edit-conditions"></a>
 
-<h4>3.3.2　静态条件预计算</h4>
+<h4>3.3.3　静态条件预计算</h4>
 
 
 
@@ -1113,7 +1222,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="edit-chunks"></a>
 
-<h4>3.3.3　Chunk 索引 · 源码推演</h4>
+<h4>3.3.4　Chunk 索引 · 源码推演</h4>
 
 
 

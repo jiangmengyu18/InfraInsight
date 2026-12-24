@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>DiT · Packed CFG</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">DiT · Packed CFG</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">Q × K = 29364 × 29364    /    logical</text>
+<text x="39" y="79" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="92.1667" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">V+</text>
+<text x="136.5" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">A+</text>
+<text x="180.833" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">T+</text>
+<text x="225.167" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">V−</text>
+<text x="269.5" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">A−</text>
+<text x="313.833" y="79" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">T−</text>
+<text x="39" y="105.833" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">V+</text>
+<rect x="70" y="89" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="114.333" y="89" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="158.667" y="89" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="203" y="89" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="247.333" y="89" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="291.667" y="89" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<text x="39" y="131.5" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">A+</text>
+<rect x="70" y="114.667" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="114.333" y="114.667" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="158.667" y="114.667" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="203" y="114.667" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="247.333" y="114.667" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="291.667" y="114.667" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<text x="39" y="157.167" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">T+</text>
+<rect x="70" y="140.333" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="114.333" y="140.333" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="158.667" y="140.333" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="203" y="140.333" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="247.333" y="140.333" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="291.667" y="140.333" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<text x="39" y="182.833" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">V−</text>
+<rect x="70" y="166" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="114.333" y="166" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="158.667" y="166" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="203" y="166" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="247.333" y="166" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="291.667" y="166" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<text x="39" y="208.5" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">A−</text>
+<rect x="70" y="191.667" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="114.333" y="191.667" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="158.667" y="191.667" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="203" y="191.667" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="247.333" y="191.667" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="291.667" y="191.667" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<text x="39" y="234.167" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">T−</text>
+<rect x="70" y="217.333" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="114.333" y="217.333" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="158.667" y="217.333" width="42.3333" height="23.6667" rx="3" fill="#e0e7f0"/>
+<rect x="203" y="217.333" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="247.333" y="217.333" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+<rect x="291.667" y="217.333" width="42.3333" height="23.6667" rx="3" fill="#2364b6"/>
+</g></svg>

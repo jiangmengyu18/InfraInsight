@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
+<title>DiT · C7 Self-Attention</title>
+<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
+<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
+<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">DiT · C7 Self-Attention</text>
+<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">4 DMD probes + Clean KV    /    K = 28080</text>
+<text x="39" y="99" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
+<text x="92.1667" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C1</text>
+<text x="136.5" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C2</text>
+<text x="180.833" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C3</text>
+<text x="225.167" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C5</text>
+<text x="269.5" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C6</text>
+<text x="313.833" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">C7</text>
+<text x="39" y="132" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">F19</text>
+<rect x="70" y="109" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="114.333" y="109" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="158.667" y="109" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="109" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="247.333" y="109" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="291.667" y="109" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<text x="39" y="170" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">F20</text>
+<rect x="70" y="147" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="114.333" y="147" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="158.667" y="147" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="147" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="247.333" y="147" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="291.667" y="147" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<text x="39" y="208" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">F21</text>
+<rect x="70" y="185" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="114.333" y="185" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="158.667" y="185" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="203" y="185" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="247.333" y="185" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+<rect x="291.667" y="185" width="42.3333" height="36" rx="3" fill="#2364b6"/>
+</g></svg>
