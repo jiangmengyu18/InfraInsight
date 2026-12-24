@@ -757,7 +757,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 返回关联图　[图 07 Mask](#hy-attn)
 
 
-<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。蓝色下三角表示组内因果。每张图只画实际计算的 Query 行。逻辑可见性不能直接用于推断内核跳过的计算量。</p>
+<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。只画当前发起的 Query，已缓存的前缀仍占据 Key 列。图示描述逻辑可见性，不能据此推断内核实际跳过的计算量。</p>
 
 
 
@@ -771,13 +771,24 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 
 
-<p><a href="../assets/masks/hy-text.svg"><img width="352" src="../assets/masks/hy-text.svg" alt="AR · Text Prefill · Q × K"></a><a href="../assets/masks/hy-ref.svg"><img width="352" src="../assets/masks/hy-ref.svg" alt="AR · Multimodal Prefill · Q × K"></a><a href="../assets/masks/hy-decode.svg"><img width="352" src="../assets/masks/hy-decode.svg" alt="AR · Decode · Q × K"></a></p>
+<p><a href="../assets/masks/hy-text.svg"><img src="../assets/masks/hy-text.svg" alt="AR  /  Text Prefill · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/hy-decode.svg"><img src="../assets/masks/hy-decode.svg" alt="AR  /  Decode · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/hy-ref.svg"><img src="../assets/masks/hy-ref.svg" alt="AR  /  Multimodal Prefill · Q × K"></a></p>
 
 
 
 
 
-<p><a href="#ar-stage">AR</a> 纯文本示例取 P = 4，每个位置只读自身和左侧。多模态示例中 P、Z 各代表一个前后文本位置，R1–R3 表示同一 Reference Image 的连续区间。启用 Prefix LM 时，VAE、分隔符和 ViT 位置在区间内双向可见，多张图各自成块。Decode 时 L 个历史位置已缓存，只有当前 Yt 发起查询，可读 P、R、Z、此前生成的 Past 和自身。</p>
+<p><a href="#ar-stage">AR</a> 纯文本示例取 P = 6。Prefill 时第 i 行读取第 1 至 i 列。紧接着输入一个新 Token Y，Decode 只计算这一行，读取原来的 6 个 Text Key 和 Y 自身。一般情况下 L 为已有的历史长度。</p>
+
+
+<p>多模态示例按序排列前文 P、图像头 b / u / r / t（BOI、BaseSize、Ratio、TimeToken）、VAE、分隔符 s、ViT、EOI 标记 e 和后文 Z。启用 Prefix LM 时，只有 VAE → s → ViT 这 11 个示例位置形成一个双向区间。多个 Reference Image 分别成块。</p>
 
 
 
@@ -791,19 +802,27 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 
 
-<p><a href="../assets/masks/hy-cold.svg"><img width="352" src="../assets/masks/hy-cold.svg" alt="DiT · Cold start · Q × K"></a><a href="../assets/masks/hy-partial.svg"><img width="352" src="../assets/masks/hy-partial.svg" alt="DiT · AR prefix hit · Q × K"></a><a href="../assets/masks/hy-full.svg"><img width="352" src="../assets/masks/hy-full.svg" alt="DiT · Full prefix hit · Q × K"></a></p>
+<p><a href="../assets/masks/hy-cold.svg"><img src="../assets/masks/hy-cold.svg" alt="DiT · Cold start · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/hy-partial.svg"><img src="../assets/masks/hy-partial.svg" alt="DiT · AR prefix hit · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/hy-full.svg"><img src="../assets/masks/hy-full.svg" alt="DiT · Full prefix hit · Q × K"></a></p>
 
 
 
 
 
-<p>沿用<a href="#stages">交接示例</a>的纯文本前缀。P1、P2 分别覆盖前 96 和后 32 个位置。t、g、r 依次为 TimeToken、GuidanceToken、NextTimeToken。I1、I2 各代表同一个生成区间的 2048 个 ImageTokens，两个分组彼此可见。三个特殊位置保持因果。图像编辑时，前缀中的每个 joint_image_slice 也独立开放双向区间。</p>
+<p>沿用<a href="#stages">交接示例</a>。P1 为前 96 个前缀位置，P2 为后 32 个，分别压缩成 6、2 格。t、g、r 依次为 TimeToken、GuidanceToken、NextTimeToken，各保留一格并保持因果。Image 表示 4096 个 ImageTokens，缩为 16 格，整段双向可见。编辑输入中的每个 joint_image_slice 也独立开放双向区间。</p>
 
 
-<p>逻辑 Mask 为 [B,1,S,K]。首步无命中时 S = K = 4227。部分命中仅移除 P1 的 Query，保留其 Key。后续步完整复用前缀时，P1 和 P2 均只提供 KV，S = 4099。改变可见矩阵尺寸的是缓存命中范围，单独改变噪声水平不会改变上述规则。</p>
+<p>逻辑 Mask 为 [B,1,S,K]。未命中时 S = K = 4227。部分命中后只移除 P1 的 6 行示例 Query。后续步完整复用前缀时再移除 P2 的 2 行，真实 S = 4099。三图的 Key 轴顺序和宽度保持不变。</p>
 
 
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L1135-L1144">AR 图像区间</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1493-L1522">DiT Mask</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1572-L1581">首步裁剪</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1707-L1727">后续步选行</a></div>
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L1135-L1157">AR 图像区间</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1493-L1522">DiT Mask</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1572-L1581">首步裁剪</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1707-L1727">后续步选行</a></div>
 
 
 <a name="image-position"></a>

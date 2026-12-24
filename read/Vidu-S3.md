@@ -738,24 +738,48 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 
 
-<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。各行分别组装 K/V 并独立归一化，灰格也包括未传入该次 Attention 的位置。示例固定提示词，无额外 Reference Image，取非末层。V、A 为当前 Video、Audio，Hv、Ha 为 VideoHistory、AudioHistory。Text 为 T 个有效文本位置。</p>
+<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。独立调用分图展示，未传入的 K/V 不占列。以下取非末层。V0、A0 属于 PortraitPrefill，V1、A1 属于 C1，依此类推。历史 V、A 分别对应 VideoHistory、AudioHistory。每个 Latent Frame 的 576 个视频位置缩为 3 格，深线分隔相邻 Latent Frame。音频 8、25 个位置分别缩为 2、3 格，Text 的 T 个有效位置用 2 格表示。</p>
 
 
 
 
-<p><a href="../assets/masks/vi-prefill.svg"><img width="352" src="../assets/masks/vi-prefill.svg" alt="Avatar Pro · PortraitPrefill · Q × K"></a><a href="../assets/masks/vi-body.svg"><img width="352" src="../assets/masks/vi-body.svg" alt="Avatar Pro · First Chunk · Q × K"></a><a href="../assets/masks/vi-next.svg"><img width="352" src="../assets/masks/vi-next.svg" alt="Avatar Pro · Subsequent Chunk · Q × K"></a><a href="../assets/masks/vi-window.svg"><img width="352" src="../assets/masks/vi-window.svg" alt="Avatar Pro · Sliding window · Q × K"></a></p>
+<p><a href="../assets/masks/vi-prefill.svg"><img src="../assets/masks/vi-prefill.svg" alt="Avatar Pro  /  PortraitPrefill   ·   t = 0 · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-body.svg"><img src="../assets/masks/vi-body.svg" alt="Avatar Pro  /  C1   ·   Denoise · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-clean.svg"><img src="../assets/masks/vi-clean.svg" alt="Avatar Pro  /  C1   ·   CleanForward   ·   t = 0 · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-next.svg"><img src="../assets/masks/vi-next.svg" alt="Avatar Pro  /  C2   ·   Denoise · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-full.svg"><img src="../assets/masks/vi-full.svg" alt="Avatar Pro  /  C7   ·   Full history · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-window.svg"><img src="../assets/masks/vi-window.svg" alt="Avatar Pro  /  C8   ·   C2 evicted · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-reference.svg"><img src="../assets/masks/vi-reference.svg" alt="Avatar Pro  /  C2   ·   Optional reference · Q × K"></a></p>
 
 
 
 
 
-<p><a href="#vi-prefill">PortraitPrefill</a> 的 V 是肖像。文本仅在 CaptionCache 缺失时投影，非末层才计算 Text Query。命中后保留 Text Key，移除 Text Query。额外 Reference Image 的 KV 仅加入视频分支，构建时参考 Query 只读参考集合。</p>
+<p><a href="#vi-prefill">PortraitPrefill</a> 的 Text Query 仅在 CaptionCache 未命中且非末层时计算。命中后 Text 仍提供 Key。Video 先读所有历史视频，再读所有历史音频，最后读当前视频、音频和 Text。Audio 只读历史音频、当前音频和 Text。</p>
 
 
 <p><a href="#vi-decode">First Chunk</a> 的三次预测与 <a href="#vi-clean">CleanForward</a> 共用同一可见范围。Video 为 1728 × (2337 + T)，Audio 为 25 × (33 + T)。C2 分别变为 1728 × (4090 + T) 和 25 × (58 + T)。每个 Chunk 内 t = 1、0.953125、0.75 读取相同历史，提交时机只影响后续调用。</p>
 
 
-<p>第四图只展开 C8 的 Video Query 对音视频位置的时间范围，省略 Text。橙色 × 表示 C2 已被<a href="#vi-history">滑动窗口</a>淘汰。Audio Query 取相同时间范围内的音频及 Text，始终不读取视频。</p>
+<p>C7 的历史区首次达到上限。C8 保留 V0、V1 和 V3–V7，音频同样移除 A2，见<a href="#vi-history">滑动窗口</a>。最后一张图对照 C2 加入额外 Reference Image 的路径。R 位于历史音频和 V2 之间，示例取一张图。仅构建参考缓存时计算 Ref Query，Audio 调用保持不变。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L989-L1051">Avatar 的 K/V 拼接与分路调用</a></div>
@@ -940,16 +964,20 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 
-<p><a href="../assets/masks/vi-joint.svg"><img width="352" src="../assets/masks/vi-joint.svg" alt="Avatar · Refiner · Q × K"></a><a href="../assets/masks/vi-video.svg"><img width="352" src="../assets/masks/vi-video.svg" alt="Editing · Refiner · Q × K"></a></p>
+<p><a href="../assets/masks/vi-joint.svg"><img src="../assets/masks/vi-joint.svg" alt="Avatar · Refiner · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-video.svg"><img src="../assets/masks/vi-video.svg" alt="Editing · Refiner · Q × K"></a></p>
 
 
 
 
 
-<p>蓝色为整块可见，行是 Query，列是 Key。<a href="#vi-joint">Avatar Refiner</a> 在一次 Softmax 中联合视频与音频，Audio 也能读取 Video。First Chunk 的 Ad = 25，Subsequent Chunk 的 Ad = 27。Editing 仅保留视频。AnchorLatent 属于当前视频序列，不沿用 Backbone 的历史 KV。</p>
+<p>行是 Query，列是 Key。<a href="#vi-joint">Avatar Refiner</a> 先放完整视频，再放音频，联合归一化。取 h = w = 24，AnchorLatent 对应首个高分辨率 Latent Frame，每个 Latent Frame 的 2304 个位置缩为 6 格。C1 的 Anchor 来自肖像，C2 来自上一 Chunk 末个 Video Frame。当前 25 个音频位置缩为 4 格，C2 先拼入 A1 末尾 2 个真实位置（Tail）。Editing 只读视频，C1 没有 Anchor，C2 在当前视频之前加上 Anchor。</p>
 
 
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L504-L516">联合与拆分</a></div>
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L504-L516">联合与拆分</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L204-L221">Anchor 和 DAC 顺序</a></div>
 
 <a name="variants"></a>
 
@@ -973,13 +1001,21 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 
-<p><a href="../assets/masks/vi-mini-cond.svg"><img width="352" src="../assets/masks/vi-mini-cond.svg" alt="Avatar Mini · Conditions · Q × K"></a><a href="../assets/masks/vi-mini-video.svg"><img width="352" src="../assets/masks/vi-mini-video.svg" alt="Avatar Mini · Video · Q × K"></a></p>
+<p><a href="../assets/masks/vi-mini-cond.svg"><img src="../assets/masks/vi-mini-cond.svg" alt="Avatar Mini  /  C2   ·   Conditions · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-mini-video.svg"><img src="../assets/masks/vi-mini-video.svg" alt="Avatar Mini  /  C2   ·   Video · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-mini-edit.svg"><img src="../assets/masks/vi-mini-edit.svg" alt="Editing Mini  /  C2 · Q × K"></a></p>
 
 
 
 
 
-<p>行是 Query，列是 Key，蓝色可见、灰色不可见。Avatar Mini 分开计算条件与视频。以有历史和参考的路径为例，R 仅读参考，A 可读历史音频 Ha、当前音频 A 和 Text。V 读取参考、历史视频 Hv、当前视频及当前条件，不直接读取 Ha。无历史或参考时删去对应项。Editing Mini 复用<a href="#mask-edit">Editing 的可见关系</a>，目标读取顺序为 H、R、Text、Y、S，Source KV 命中后省略 Source Query。</p>
+<p>Avatar Mini 展示有参考和历史的 C2。Reference 只读自身，Audio 读历史音频、当前音频和 Text。Video 的顺序为 R、VideoHistory、V2、A2、T，不直接读取 AudioHistory。Nv、Na 表示当前视频、音频长度，Hv、Ha 表示各自的历史长度。Text 命中时省略 Text Query。Editing Mini 的 C2 先读目标历史，再读 R、T、当前目标和源，区别于 <a href="#mask-edit">Editing Pro</a>。复用 Source KV 时省略 Source Query。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L997-L1036">条件分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1152-L1165">视频分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1229-L1240">Editing</a></div>
@@ -1129,21 +1165,47 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 
 
-<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。R 为全部 Reference Image，Text 为有效文本，Y 为 Target，S 为 SourceFrame，H 为历史目标 EditHistory。仅绘制实际发起查询的分支，取非末层。</p>
+<p>每格是一对示例 Token。R 表示一张 Reference Image，T 为有效文本，Y1、Y2 为 C1、C2 的目标，S1、S2 为对应的 SourceFrame。与下方 Chunk 索引一致，M = hw = R = 576，T = 128。每个视频或参考网格用 3 个位置示意，文本用 2 个位置。以下展示非末层。C2 的 EditHistory 只有 Y1，长度 Kh = hw。</p>
 
 
 
 
-<p><a href="../assets/masks/vi-static.svg"><img width="352" src="../assets/masks/vi-static.svg" alt="Editing Pro · Static Prefill · Q × K"></a><a href="../assets/masks/vi-first-a.svg"><img width="352" src="../assets/masks/vi-first-a.svg" alt="Editing Pro · First Chunk · Q × K"></a><a href="../assets/masks/vi-first-b.svg"><img width="352" src="../assets/masks/vi-first-b.svg" alt="Editing Pro · First Chunk · Q × K"></a><a href="../assets/masks/vi-subsequent-a.svg"><img width="352" src="../assets/masks/vi-subsequent-a.svg" alt="Editing Pro · Subsequent Chunk · Q × K"></a><a href="../assets/masks/vi-subsequent-b.svg"><img width="352" src="../assets/masks/vi-subsequent-b.svg" alt="Editing Pro · Subsequent Chunk · Q × K"></a></p>
+<p><a href="../assets/masks/vi-static.svg"><img src="../assets/masks/vi-static.svg" alt="Editing Pro · Static Prefill · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-first-a.svg"><img src="../assets/masks/vi-first-a.svg" alt="Editing Pro · First Chunk · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-first-b.svg"><img src="../assets/masks/vi-first-b.svg" alt="Editing Pro · First Chunk · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-subsequent-a.svg"><img src="../assets/masks/vi-subsequent-a.svg" alt="Editing Pro · Subsequent Chunk · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/vi-subsequent-b.svg"><img src="../assets/masks/vi-subsequent-b.svg" alt="Editing Pro · Subsequent Chunk · Q × K"></a></p>
 
 
 
 
 
-<p><a href="#vi-static">Static Prefill</a> 中参考可以读文本，文本只读自身。无参考时移除 R。<a href="#vi-editstep">FirstForward</a> 的 Source 只读自身，Target 可以读整个 Workspace。SecondForward 复用 Source KV，只更新 Target KV，因此去掉 S 行并保留 S 列。末层也省略 Source Query。</p>
+<p><a href="#vi-static">Static Prefill</a> 时参考读取参考和文本，文本只读自身。<a href="#vi-editstep">FirstForward</a> 的 Source 只读自身。Target 按 EditHistory、当前 Target、当前 Source、Reference、Text 的顺序读取。SecondForward 复用 Source KV，只更新 Target KV，因此省掉整个 Source 调用，保留 Target 矩阵中的 Source 列。末层也省略 Source Query。</p>
 
 
 <p>First Chunk 的 H 为空。Subsequent Chunk 增加 Kh 个历史 Key。两次 Target Attention 均为 hw × (Kh + 2hw + R + T)，仅第二次提交目标历史。跨 Chunk 保留的是目标 KV。</p>
+
+
+<p>C8 读取 Y1–Y7。提交后淘汰 Y2，C9 按 Y1、Y3–Y8 的顺序读取历史。两次的历史宽度相同，当前 Target 和 Source 紧跟历史，R 和 T 固定在末尾。</p>
+
+
+
+
+<p><a href="../assets/masks/vi-edit-window.svg"><img src="../assets/masks/vi-edit-window.svg" alt="Editing Pro · Target history · Q × K"></a></p>
+
+
 
 
 

@@ -81,7 +81,8 @@ for report in sorted((root / "reports").glob("*.html")):
         body = re.sub(r'<div class="panel"><div class="line">.*?</p></div>',
                       '<p>First Chunk 的视频 K/V 长度为 2337 + T。Subsequent Chunk 从 4090 + T 增至 12855 + T。'
                       'First Chunk 额外执行 PortraitPrefill 和 CleanForward。</p>', body, flags=re.S)
-        body = re.sub(r'<div class="fa-grid">(.*?)</div>', lambda m: '\n\n<p>' + m[1].replace('<img ', '<img width="352" ') + '</p>\n\n', body)
+        body = re.sub(r'<div class="fa-grid">(.*?)</div>',
+                      lambda m: '\n\n<p>' + m[1].replace('</a><a', '</a></p>\n\n<p><a') + '</p>\n\n', body)
         body = HEADING.sub(render_heading, body)
         body = re.sub(r' (class|style|id|data-tensor)="[^"]*"', '', body)
         body = re.sub(r'</(p|h[34]|details)>', r'</\1>\n\n', body)

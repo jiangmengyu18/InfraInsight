@@ -422,21 +422,29 @@ Q 和 K 分别归一化，恢复样本顺序后应用 RoPE。CuSeqLens 隔离各
 
 
 
-<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。V、A、T 依次为 Video、Audio、Text。正负分支各自执行完整的联合 Attention，每行只在本分支内归一化。</p>
+<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。按 <a href="#pack">PackCFG</a> 的样本顺序先放正分支，再放负分支。分支内部依次为 Video、Audio、Text。V± 各用 20 格表示 14336 个位置，深线分开 4 个示例 Latent Frame，每个保留 5 个空间位置。A± 各用 5 格代表 250 个音频位置，T+、T− 分别用 4、2 格代表 128、64 个文本位置。</p>
 
 
 
 
-<p><a href="../assets/masks/mg-cfg.svg"><img width="352" src="../assets/masks/mg-cfg.svg" alt="DiT · Packed CFG · Q × K"></a><a href="../assets/masks/mg-local.svg"><img width="352" src="../assets/masks/mg-local.svg" alt="DiT · One CFG branch · Q × K"></a></p>
+<p><a href="../assets/masks/mg-cfg.svg"><img src="../assets/masks/mg-cfg.svg" alt="DiT  /  Packed CFG · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/mg-local.svg"><img src="../assets/masks/mg-local.svg" alt="DiT  /  Separate CFG · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/mg-image.svg"><img src="../assets/masks/mg-image.svg" alt="DiT  /  I2VA   ·   Positive · Q × K"></a></p>
 
 
 
 
 
-<p><a href="#pack">T2VA</a> 同卡打包时，CuSeqLens = [0,14714,29364] 定义两个独立区间。分卡时每个分支只保留自己的方块。首步至末步共享同一规则，变化的是特征值。图像条件随所属样本加入同一可见区间。SinkLogits 没有对应的 Value，图中不增加 Key 列。矩阵表示逻辑范围，无需分配 29364² 个 Mask 元素。</p>
+<p>T2VA 同卡打包时，CuSeqLens = [0,14714,29364] 在示例中对应 [0,29,56]。灰色区域代表跨样本隔离。CFG 分卡时两条分支各取自己的方阵。I2VA 的正分支在 Text 后依次追加一个 FigureToken（F）和 Reference Image 的网格位置（R），与本分支双向可见。首步至末步共用同一规则。SinkLogits 只参与分母，不占 Key 列。</p>
 
 
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/modeling_magi2.py#L140-L204">投影与门控 · 140-204</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/attention_ops.py#L62-L98">分段与 Sink · 62-98</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">Ulysses · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/common_layers.py#L270-L283">位置频带 · 270-283</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/rope.py#L20-L39">部分旋转 · 20-39</a></div>
+<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/modeling_magi2.py#L140-L204">投影与门控 · 140-204</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/preview_data_proxy.py#L285-L309">模态顺序</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/attention_ops.py#L62-L98">分段与 Sink · 62-98</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">Ulysses · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/common_layers.py#L270-L283">位置频带 · 270-283</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/rope.py#L20-L39">部分旋转 · 20-39</a></div>
 
 
 <a name="routing"></a>

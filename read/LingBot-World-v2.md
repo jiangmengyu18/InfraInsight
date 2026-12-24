@@ -474,18 +474,26 @@ CameraTokens 在同一个 AR Block 内保持固定。CameraParams 表示一对�
 
 
 
-<p>行是 Query，列是 Key。蓝色表示可见，灰色表示不可见，色块按逻辑分组绘制，面积不代表 Token 数。橙色 × 表示已淘汰。第一张图汇总<a href="#history">七个 Chunk</a> 的独立调用，每个蓝块内部完全可见。C1 只读自身，C6 窗口刚好填满，C7 保留 C1–C3 和 C5–C7。</p>
+<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。每个 C 代表一个 Chunk，4680 个位置压缩为 6 格。深线分开 3 个 Latent Frame，每个 Latent Frame 保留 2 个空间位置。橙色 × 标记已被淘汰的历史。时间总图叠放<a href="#history">七次独立调用</a>，每个 Chunk 内部双向可见。</p>
 
 
 
 
-<p><a href="../assets/masks/lb-time.svg"><img width="352" src="../assets/masks/lb-time.svg" alt="AR · Chunk history · Q × K"></a><a href="../assets/masks/lb-probe.svg"><img width="352" src="../assets/masks/lb-probe.svg" alt="DiT · C7 Self-Attention · Q × K"></a><a href="../assets/masks/lb-cross.svg"><img width="352" src="../assets/masks/lb-cross.svg" alt="DiT · Cross-Attention · Q × K"></a></p>
+<p><a href="../assets/masks/lb-time.svg"><img src="../assets/masks/lb-time.svg" alt="AR · Chunk history · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/lb-probe.svg"><img src="../assets/masks/lb-probe.svg" alt="DiT · C7 Self-Attention · Q × K"></a></p>
+
+
+
+<p><a href="../assets/masks/lb-cross.svg"><img src="../assets/masks/lb-cross.svg" alt="DiT · Cross-Attention · Q × K"></a></p>
 
 
 
 
 
-<p>C7 的三行 F19–F21 为第 19–21 个 Latent Frame，每行 1560 个 Query。四次 DMD Probe 与 t = 0 的 Clean KV 前向均读取相同的历史范围，当前 K/V 每次重新计算。每次 Self-Attention 为 4680 × 28080，只有最后一次提交。<a href="#text">CrossAttention</a> 单独读取 T 个文本位置，与视频窗口分别归一化。复用 TextK、TextV 时可见范围保持不变。</p>
+<p>图中 Self-Attention 只画实际进入计算的 Key。C1 仅读自身，C2 追加 6 个位置，C6 填满窗口。C7 按 C1、C2、C3、C5、C6、C7 排列，C4 不再占列。C7 的 1–2、3–4、5–6 分别来自第 19、20、21 个 Latent Frame。4 次 DMD Probe 和 t = 0 的 Clean KV 前向共用这一范围，仅最后一次提交。<a href="#text">CrossAttention</a> 用相同的 Query 单独读取 Text，T 个位置用 4 格示意。</p>
 
 
 

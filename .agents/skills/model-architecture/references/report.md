@@ -138,7 +138,8 @@ HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figca
 
 ## FA Mask 可见性矩阵
 
-- 顺着调用点分别核对 AR Prefill、Decode、AR → DiT、DiT 首步和后续步。视频模型再按任务、First Chunk、Subsequent Chunk、窗口淘汰、条件预计算、缓存提交和 Refiner 区分。仅绘制真实路径。规则相同的阶段共用矩阵并标明适用范围。
-- 在相应 Attention 小节用 tools/masks.py 添加静态 SVG。行是实际执行的 Query，列是 Key。1 表示整块可见，0 表示不可见，c 为块内因果，x 表示已淘汰。标注 Q × K、分组长度、Token 顺序和压缩比例。命中 KV 时单独核对被省略的 Query 行和仍保留的 Key 列。按源码核验模态、分支隔离、Padding 与共同 Softmax 边界。
-- 说明矩阵体现逻辑可见性，区分显式 Mask、分段、分路 K/V 和内核实现。禁止据此推断实际 FA 后端、稀疏加速或完整矩阵分配。补充固定提交源码链接、正文锚点和可读的图像说明。
-- 运行 python tools/masks.py 生成 assets/masks，再用 fa-grid 引用本地 SVG。按常规流程更新目录、构建与阅读版。至少核对一次缓存边界和一次跨组不可见的例子，检查移动端标签。
+- 追踪 AR Prefill、Decode、AR → DiT、DiT 首步和后续步。视频模型核对 First Chunk、Subsequent Chunk、满窗口、首次淘汰、条件预计算、缓存提交与 Refiner。规则与布局都相同才能共用图，注明适用范围。
+- 按实际 Attention 调用分图，从投影、重排、切片、缓存和拼接追踪到传入的 Q、K、V。行是当前 Query，列严格按 Key 的 Sequence 顺序，核对 Value 同序。区分独立归一化和联合归一化。未传入的模态、已淘汰的历史、命中缓存后省略的 Query 不补成灰格。跨时刻总览单独标明逻辑时间轴。
+- 使用 tools/masks.py 中的 Group 和 Call 生成 Token 级方格。每个普通分组展开多个 Token，单位置特殊标记保留一格。按真实长度分布缩小序列，长度差距大时明确各组映射。标明真实 Q × K 和示例 Q × K。同一序列各阶段等格宽，不能为铺满画布单独拉伸某次调用。
+- 组名、编号、颜色、术语在两轴、各阶段、架构图和表格间保持一致。标出模态、CFG 分支、Chunk、Latent Frame 和组内位置。复用历史后保留原始归属编号。对照代码核验特殊标记与双向区间、Padding、窗口淘汰和 Softmax 边界。逻辑可见性不能证明内核后端、稀疏加速或完整矩阵分配。
+- 运行 python tools/masks.py 生成 assets/masks，在相应 Attention 小节用 fa-grid 引用本地 SVG，提供图像说明、固定提交源码和目录入口。检查移动端横向滚动与桌面可读性。更新目录、构建与 GitHub 阅读版。检查缓存边界、组间可见性和 Token 顺序。

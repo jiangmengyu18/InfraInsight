@@ -1,27 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 260" role="img">
-<title>Avatar Mini · Conditions</title>
-<rect width="352" height="260" rx="12" fill="#f6f9fe"/>
-<g font-family="Arial, sans-serif" fill="#183455" text-anchor="middle">
-<text x="16" y="25" font-size="16" font-weight="600" text-anchor="start" fill="#183455">Avatar Mini · Conditions</text>
-<text x="16" y="46" font-size="12" font-weight="600" text-anchor="start" fill="#496382">R = Reference    /    Ha = Audio history</text>
-<text x="39" y="99" font-size="11" font-weight="600" text-anchor="middle" fill="#183455">Q ↓  K →</text>
-<text x="103.25" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R</text>
-<text x="169.75" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Ha</text>
-<text x="236.25" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">A</text>
-<text x="302.75" y="99" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Text</text>
-<text x="39" y="132" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">R</text>
-<rect x="70" y="109" width="64.5" height="36" rx="3" fill="#2364b6"/>
-<rect x="136.5" y="109" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<rect x="203" y="109" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<rect x="269.5" y="109" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<text x="39" y="170" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">A</text>
-<rect x="70" y="147" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<rect x="136.5" y="147" width="64.5" height="36" rx="3" fill="#2364b6"/>
-<rect x="203" y="147" width="64.5" height="36" rx="3" fill="#2364b6"/>
-<rect x="269.5" y="147" width="64.5" height="36" rx="3" fill="#2364b6"/>
-<text x="39" y="208" font-size="13" font-weight="600" text-anchor="middle" fill="#183455">Text</text>
-<rect x="70" y="185" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<rect x="136.5" y="185" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<rect x="203" y="185" width="64.5" height="36" rx="3" fill="#e0e7f0"/>
-<rect x="269.5" y="185" width="64.5" height="36" rx="3" fill="#2364b6"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="490" height="455" viewBox="0 0 490 455" role="img"><title>Avatar Mini  /  C2   ·   Conditions</title>
+<rect width="100%" height="100%" fill="#f8fafd"/>
+<g font-family="Arial,sans-serif" font-weight="600" fill="#153456">
+<text x="17" y="25" text-anchor="start" font-size="17" fill="#163657">Avatar Mini  /  C2   ·   Conditions</text>
+<path d="M16 39l458 0" stroke="#cfdeed" stroke-width="1"/>
+<text x="17" y="58" text-anchor="start" font-size="13" fill="#163657">Text miss</text>
+<text x="474" y="58" text-anchor="end" font-size="12" fill="#47627c">Q × K   T × T     /     demo   2 × 2</text>
+<text x="48" y="100" text-anchor="middle" font-size="12" fill="#163657">Q ↓   K →</text>
+<text x="108.0" y="87" text-anchor="middle" font-size="12" fill="#8451b3">T</text>
+<path d="M93 92l29 0" stroke="#8451b3" stroke-width="3"/>
+<text x="100.0" y="107" text-anchor="middle" font-size="10" fill="#8451b3">1</text>
+<text x="116.0" y="107" text-anchor="middle" font-size="10" fill="#8451b3">2</text>
+<text x="63" y="132.0" text-anchor="end" font-size="12" fill="#8451b3">T</text>
+<path d="M70 113l0 29" stroke="#8451b3" stroke-width="3"/>
+<text x="81" y="123.0" text-anchor="middle" font-size="10" fill="#8451b3">1</text>
+<text x="81" y="139.0" text-anchor="middle" font-size="10" fill="#8451b3">2</text>
+<rect x="92" y="112" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="112" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="92" y="128" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="128" width="15" height="15" rx="2" fill="#2467b7"/>
+<path d="M16 165l458 0" stroke="#cfdeed" stroke-width="1"/>
+<text x="17" y="184" text-anchor="start" font-size="13" fill="#163657">Audio</text>
+<text x="474" y="184" text-anchor="end" font-size="12" fill="#47627c">Q × K   Na × (Ha + Na + T)     /     demo   3 × 10</text>
+<text x="48" y="226" text-anchor="middle" font-size="12" fill="#163657">Q ↓   K →</text>
+<text x="108.0" y="213" text-anchor="middle" font-size="12" fill="#047961">A0</text>
+<path d="M93 218l29 0" stroke="#047961" stroke-width="3"/>
+<text x="100.0" y="233" text-anchor="middle" font-size="10" fill="#047961">1</text>
+<text x="116.0" y="233" text-anchor="middle" font-size="10" fill="#047961">2</text>
+<text x="148.0" y="213" text-anchor="middle" font-size="12" fill="#047961">A1</text>
+<path d="M125 218l45 0" stroke="#047961" stroke-width="3"/>
+<text x="132.0" y="233" text-anchor="middle" font-size="10" fill="#047961">1</text>
+<text x="148.0" y="233" text-anchor="middle" font-size="10" fill="#047961">2</text>
+<text x="164.0" y="233" text-anchor="middle" font-size="10" fill="#047961">3</text>
+<text x="196.0" y="213" text-anchor="middle" font-size="12" fill="#047961">A2</text>
+<path d="M173 218l45 0" stroke="#047961" stroke-width="3"/>
+<text x="180.0" y="233" text-anchor="middle" font-size="10" fill="#047961">1</text>
+<text x="196.0" y="233" text-anchor="middle" font-size="10" fill="#047961">2</text>
+<text x="212.0" y="233" text-anchor="middle" font-size="10" fill="#047961">3</text>
+<text x="236.0" y="213" text-anchor="middle" font-size="12" fill="#8451b3">T</text>
+<path d="M221 218l29 0" stroke="#8451b3" stroke-width="3"/>
+<text x="228.0" y="233" text-anchor="middle" font-size="10" fill="#8451b3">1</text>
+<text x="244.0" y="233" text-anchor="middle" font-size="10" fill="#8451b3">2</text>
+<text x="63" y="266.0" text-anchor="end" font-size="12" fill="#047961">A2</text>
+<path d="M70 239l0 45" stroke="#047961" stroke-width="3"/>
+<text x="81" y="249.0" text-anchor="middle" font-size="10" fill="#047961">1</text>
+<text x="81" y="265.0" text-anchor="middle" font-size="10" fill="#047961">2</text>
+<text x="81" y="281.0" text-anchor="middle" font-size="10" fill="#047961">3</text>
+<rect x="92" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="124" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="140" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="156" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="172" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="188" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="204" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="220" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="236" y="238" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="92" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="124" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="140" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="156" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="172" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="188" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="204" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="220" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="236" y="254" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="92" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="124" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="140" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="156" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="172" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="188" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="204" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="220" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="236" y="270" width="15" height="15" rx="2" fill="#2467b7"/>
+<path d="M123.5 237.5l0 48" stroke="#ffffff" stroke-width="3"/>
+<path d="M171.5 237.5l0 48" stroke="#ffffff" stroke-width="3"/>
+<path d="M219.5 237.5l0 48" stroke="#ffffff" stroke-width="3"/>
+<path d="M16 307l458 0" stroke="#cfdeed" stroke-width="1"/>
+<text x="17" y="326" text-anchor="start" font-size="13" fill="#163657">Reference</text>
+<text x="474" y="326" text-anchor="end" font-size="12" fill="#47627c">Q × K   R × R     /     demo   3 × 3</text>
+<text x="48" y="368" text-anchor="middle" font-size="12" fill="#163657">Q ↓   K →</text>
+<text x="116.0" y="355" text-anchor="middle" font-size="12" fill="#a25412">R</text>
+<path d="M93 360l45 0" stroke="#a25412" stroke-width="3"/>
+<text x="100.0" y="375" text-anchor="middle" font-size="10" fill="#a25412">1</text>
+<text x="116.0" y="375" text-anchor="middle" font-size="10" fill="#a25412">2</text>
+<text x="132.0" y="375" text-anchor="middle" font-size="10" fill="#a25412">3</text>
+<text x="63" y="408.0" text-anchor="end" font-size="12" fill="#a25412">R</text>
+<path d="M70 381l0 45" stroke="#a25412" stroke-width="3"/>
+<text x="81" y="391.0" text-anchor="middle" font-size="10" fill="#a25412">1</text>
+<text x="81" y="407.0" text-anchor="middle" font-size="10" fill="#a25412">2</text>
+<text x="81" y="423.0" text-anchor="middle" font-size="10" fill="#a25412">3</text>
+<rect x="92" y="380" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="380" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="124" y="380" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="92" y="396" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="396" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="124" y="396" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="92" y="412" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="108" y="412" width="15" height="15" rx="2" fill="#2467b7"/>
+<rect x="124" y="412" width="15" height="15" rx="2" fill="#2467b7"/>
 </g></svg>
