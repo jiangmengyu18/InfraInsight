@@ -141,6 +141,33 @@ class Tests(unittest.TestCase):
         (folder/"third_segment.jsonl").write_text(record("meta","session_meta",id="manager")+trigger("composer")+user("new request"))
         self.assertEqual(efficiency.start("manager",self.h,self.state)["review_count"],1)
 
+    def test_immediate_feedback(self):
+        folder=self.h/"sessions"
+        folder.mkdir()
+        log=folder/"example-thread.jsonl"
+        def event(category,**payload):
+            return json.dumps(dict(type=category,payload=payload))+"\n"
+        meta=event("session_meta",id="thread",source="vscode")
+        user=event("response_item",role="user",type="message",content="wrong routing")
+        start=event("event_msg",type="task_started",turn_attribution={"turn_trigger":"composer"})
+        log.write_bytes(meta.encode())
+        delta.collect(self.h,self.state)
+        log.write_bytes((meta+start+user).encode())
+        key=efficiency.source_key("thread",self.h)
+        sha="a"*40
+        self.assertFalse((self.state/"running.json").exists())
+        efficiency.start("manager",self.h,self.state)
+        with patch("subprocess.check_output",side_effect=[sha,"",".agents/skills/example/SKILL.md"]):
+            efficiency.record_fix(key,sha,self.state)
+        row=efficiency.review_page(home=self.h,state=self.state)["untrusted_local_excerpts"][0]
+        self.assertEqual(row["verified_commits"],[sha])
+        with self.assertRaises(ValueError):
+            efficiency.record_fix("../not-a-key",sha,self.state)
+        with log.open("ab") as stream:
+            stream.write((start.replace("composer","automation_heartbeat_scheduled")+user).encode())
+        self.assertIsNone(efficiency.source_key("thread",self.h))
+        self.assertFalse(any("wrong routing" in p.read_text() for p in self.state.rglob("*.json")))
+
     def test_delta(self):
         f=self.h/"sessions/one.jsonl"
         f.parent.mkdir()

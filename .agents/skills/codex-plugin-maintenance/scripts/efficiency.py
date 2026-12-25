@@ -4,8 +4,72 @@ import sys
 import time
 from collections import Counter
 from core import STATE, HOME, save
-from delta import collect, descriptions, user_text, archived, is_archived, baseline_manager, metadata
-import re
+from delta import collect, descriptions, user_text, archived, is_archived, baseline_manager, metadata, request_key
+import re, os, subprocess
+from core import ROOT
+
+
+def source_key(thread,home=HOME):
+    """Find only the current manual request. Never advance maintenance cursors."""
+    if not re.fullmatch(r"[\w-]+",thread):
+        raise ValueError("missing thread identity")
+    sessions=home/"sessions"
+    files=sorted(sessions.rglob("*"+thread+"*.jsonl"),key=lambda f:f.stat().st_mtime_ns,reverse=True)
+    for f in files:
+        if f.is_symlink() or not f.resolve().is_relative_to(sessions.resolve()):
+            continue
+        with f.open("rb") as stream:
+            child,identity=metadata(stream)
+            if child or identity!=thread:
+                continue
+            stream.seek(max(0,f.stat().st_size-4*1024*1024))
+            if stream.tell():
+                stream.readline()
+            key=None
+            manual=False
+            while True:
+                begin=stream.tell()
+                line=stream.readline()
+                if not line:
+                    break
+                try:
+                    a=json.loads(line)
+                except ValueError:
+                    continue
+                p=a.get("payload") or {}
+                if p.get("type")=="task_started":
+                    trigger=(p.get("turn_attribution") or {}).get("turn_trigger","")
+                    manual=trigger in ("composer","remote_ios","edit_user_message")
+                    key=None
+                elif p.get("type") in ("task_complete","turn_aborted"):
+                    key=None
+                    manual=False
+                elif manual and a.get("type")=="response_item" and p.get("role")=="user" and p.get("type")=="message" and user_text(p):
+                    key=request_key(f.relative_to(sessions).as_posix(),begin)
+            return key
+    return None
+
+
+def record_fix(key,commit,state=STATE,root=ROOT):
+    """One receipt per fix, separate files allow concurrent windows."""
+    if not re.fullmatch("[0-9a-f]{64}",key) or not re.fullmatch("[0-9a-f]{7,40}",commit):
+        raise ValueError("require request key and commit")
+    def git(*args):
+        return subprocess.check_output(["git",*args],cwd=root,text=True,timeout=15).strip()
+    sha=git("rev-parse","--verify",commit+"^{commit}")
+    git("merge-base","--is-ancestor",sha,"HEAD")
+    paths=git("diff-tree","--root","--no-commit-id","--name-only","-r",sha).splitlines()
+    if not any(path.startswith(".agents/skills/") for path in paths):
+        raise ValueError("no managed skill change")
+    save(state/"fixes"/key/(sha+".json"),{"commit":sha,"time":time.time()})
+    return sha
+
+
+def attach_fixes(row,item,state):
+    path=state/"fixes"/request_key(item["file"],item["begin"])
+    commits=[p.stem for p in sorted(path.glob("*.json")) if re.fullmatch("[a-f0-9]{40}",p.stem)]
+    if commits:
+        row["verified_commits"]=commits
 
 
 def start(manager, home=HOME, state=STATE):
@@ -43,6 +107,15 @@ def finish(state=STATE):
         result["repeat_change_pp"]=round(row["repeat_pct"]-base,2)
     save(history,rows[-29:]+[row])
     (state/"review-index.json").unlink(missing_ok=True)
+    for receipt in (state/"fixes").glob("*/*.json"):
+        if receipt.is_symlink() or not receipt.resolve().is_relative_to(state.resolve()):
+            continue
+        if receipt.stat().st_mtime<time.time()-30*86400:
+            receipt.unlink(missing_ok=True)
+            try:
+                receipt.parent.rmdir()
+            except OSError:
+                pass
     pending.unlink()
     return result
 
@@ -78,6 +151,7 @@ def review_page(page=1,context=None,home=HOME,state=STATE):
                     continue
                 stream.seek(item["begin"])
                 row={"id":i,"tags":item["tags"]}
+                attach_fixes(row,item,state)
                 while stream.tell()<item["end"]:
                     line=stream.readline(item["end"]-stream.tell())
                     try:
@@ -100,7 +174,11 @@ def review_page(page=1,context=None,home=HOME,state=STATE):
 
 
 if __name__=="__main__":
-    if len(sys.argv)==3 and sys.argv[1]=="start":
+    if sys.argv[1:]==["source"]:
+        result={"key":source_key(os.environ.get("CODEX_THREAD_ID",""))}
+    elif len(sys.argv)==4 and sys.argv[1]=="record-fix":
+        result={"commit":record_fix(sys.argv[2],sys.argv[3])}
+    elif len(sys.argv)==3 and sys.argv[1]=="start":
         result=start(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="baseline-manager":
         result={"initialized":baseline_manager(sys.argv[2])}
@@ -111,5 +189,5 @@ if __name__=="__main__":
     elif sys.argv[1:]==["finish"]:
         result=finish()
     else:
-        raise SystemExit("start SESSION_ID | review PAGE | context ID | finish")
+        raise SystemExit("source | record-fix KEY SHA | start SESSION_ID | review PAGE | context ID | finish")
     print(json.dumps(result,ensure_ascii=False))

@@ -7,4 +7,5 @@
 - CANNBot 按场景选用。模型迁移和精度定位优先 model-infer-migrator、model-infer-precision-debug，Ascend C 同步与精度排查用 ascendc-sync-audit、ascendc-precision-debug，torch.compile 图模式问题用 torch-npugraph-ex-dfx-triage。MindIE 负责远端执行和实验记录，避免重复采集。
 - 文档按文件类型选技能，有专用连接器时优先使用。工具失败先核实执行结果，避免重复写入。插件维护或迁移时使用 codex-plugin-maintenance。
 - 在任意窗口按需组合 InfraInsight 的已安装技能。服务器只读巡检用 server-management，源码和权重用 model-architecture，分析日志、预测与校准用 inference-modeling。复用同一输入与版本的中间结果。按用户指定、项目配置、目标实测的顺序确认硬件，冲突先核实，禁止凭空选型或自动启动实验。
+- 任意窗口发现可复现的 InfraInsight 技能问题或明确的通用纠正时，在本次任务内按 codex-plugin-maintenance 的“即时优化”流程修复、验证、同步并记录。遵守只读要求，保留并行改动，不等每日巡检。
 <!-- codex-plugin-maintenance:end -->

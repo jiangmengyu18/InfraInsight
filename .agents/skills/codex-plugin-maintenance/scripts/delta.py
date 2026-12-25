@@ -93,6 +93,10 @@ def baseline_manager(manager,home=HOME,state=STATE):
     return n
 
 
+def request_key(file,begin):
+    return hashlib.sha256(f"{file}:{begin}".encode()).hexdigest()
+
+
 def collect(home=HOME,state=STATE,manager="",metrics=None,review=None):
     path=state/"offsets.json"
     old=json.loads(path.read_text("utf8")) if path.exists() else None
