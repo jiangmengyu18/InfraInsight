@@ -126,8 +126,13 @@ for p in sorted((root / "reports").glob("*.html")):
     assert html.index("assets/diagram-index.js") < html.index("assets/report.js")
     roles = {key.split("-", 1)[-1] for key in graphs}
     assert {"series", "overview", "block", "attn"} <= roles, (p, roles)
-    assert {"spec", "path", "modules", "variants", "partition", "refs"} <= meta.ids, p
-    assert re.findall(r'<section id="([^"]+)"', html) == ["spec","path","modules","variants","partition","refs"], p
+    chapters = re.findall(r'<section id="([^"]+)"><h2>(\d+)\. ', html)
+    order = ["spec", "path", "modules"]
+    if any(key == "variants" for key, _ in chapters):
+        order.append("variants")
+    order.extend(["partition", "refs"])
+    assert chapters == [(key, str(i)) for i, key in enumerate(order)], p
+    assert re.findall(r'<section id="([^"]+)"', html) == order, p
     assert "符号 shape" in html and "具体 shape" in html, p
     assert html.count('class="legend"') == len(graphs), p
     if "MoE" in html:

@@ -63,8 +63,7 @@ function routeFor(key) {
 function navigate(key, trail, node) {
   if (dialog.open) dialog.close();
   history.pushState({diagramTrail:trail}, '', '#'+key);
-  refreshPath(key);
-  const figure = figures.get(key) ?? headingFor(key);
+  const figure = refreshPath(key) ?? figures.get(key) ?? headingFor(key);
   const target = node && figure.querySelector('[data-node="'+node+'"]');
   if (target) {
     target.scrollIntoView({block:'center'});
@@ -103,6 +102,13 @@ function refreshPath(key) {
     up.classList.add('return-node');
     detailReturn.replaceChildren(up);
     heading.tabIndex = -1;
+    // The calling diagram and its mask can now share a subsection.
+    const panel = document.querySelector('.fa-panel[data-fa="'+CSS.escape(key)+'"]');
+    if (panel && heading.nextElementSibling !== panel) {
+      detailReturn.tabIndex = -1;
+      panel.before(detailReturn);
+      return detailReturn;
+    }
     heading.after(detailReturn);
     return;
   }
