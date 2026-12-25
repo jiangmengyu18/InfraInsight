@@ -33,7 +33,7 @@ CANNBot 已选择全部官方和社区场景以及完整技能库，含 Ascend91
 1. 用 `python -B scripts/efficiency.py start 当前管理会话ID` 统一执行增量采集和计时，不要再单跑 delta.py。按 references/management.md 分页阅读本轮新增需求短摘，包含管理窗口的人工请求，跳过自动轮次和归档，子智能体只统计异常。仅对值得复核的条目按编号读取上下文。依据管理约定优化本技能与其他窗口的效率，复核上轮改动，保留质量检查。
 2. `python -B scripts/core.py` 对照新增插件、MCP、系统和用户技能，区分目标配置、缓存、实际加载。核实 CANNBot 来源及独立入口。先备份待改文件至技能外私有目录。运行 `python -B scripts/update.py --apply`。按清单补查宿主管理、市场、独立插件和新发现项的官方渠道。检测到更新自动沿原可信渠道升级，不切换分支或覆盖用户修改。跳过占用中的破坏性操作。单项失败继续，未核实不能报最新。
 3. 检查全局规则和技能描述，按下节维护。每轮复盘本技能的漏检、误报、冲突和回滚，依据真实问题最小修改。更新版本及 CHANGELOG.md，禁止扩大授权、修改调度或关闭日报。校验整个目录，失败恢复本轮改动。下次检查效果。
-4. 执行 `python -B scripts/verify.py` 及清单的真实功能测试。失败按 [故障处理](references/troubleshooting.md) 回滚或隔离。通过后加 --record 记录版本，保留每项验证层级。同步修改 manifest.json 和 inventory.md，明确停用项，暂不可用不删除。新插件增加可信适配和测试前按清单人工编排。 然后按 server-management 执行服务器及保活检查，禁用未授权启动。
+4. 执行 `python -B scripts/verify.py` 及清单的真实功能测试。失败按 [故障处理](references/troubleshooting.md) 回滚或隔离。通过后加 --record 记录版本，保留每项验证层级。同步修改 manifest.json 和 inventory.md，明确停用项，暂不可用不删除。新插件增加可信适配和测试前按清单人工编排。 然后按 server-management 执行服务器及保活检查，禁用未授权启动。按 references/management.md 的“巡检后更新共享技能”处理本轮新增问题，核对本机共享入口。
 5. 本仓库按变更验证，运行 python -B tools/infra.py verify --skill 受影响技能名，公共逻辑变更时全量验证。无相关变化跳过测试和重打包。以下仅针对独立插件维护包变化，运行 `python -B tests/smoke_tests.py` 及可用的 skill-creator/scripts/quick_validate.py，再运行 `python -B scripts/package.py 输出目录`。本机目录由调度给出，目标机默认使用用户指定的私有输出目录。仅打包白名单，变更时替换 latest 并保留三个历史包。不要打包私有配置、备份、令牌、路径、服务器和会话。
 6. 采集开始后，即使部分失败也运行 `python -B scripts/efficiency.py finish`。按管理约定在当前窗口中文汇报，包含效率优化和能力扩展建议。无更新或部分失败也汇报。
 
