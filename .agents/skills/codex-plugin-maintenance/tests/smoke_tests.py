@@ -94,6 +94,53 @@ class Tests(unittest.TestCase):
         self.h=Path(temp.name)
         self.state=self.h/"state"
 
+    def test_incremental_review(self):
+        import sqlite3
+        folder=self.h/"sessions"
+        folder.mkdir()
+        log=folder/"manager.jsonl"
+        def record(kind,category="response_item",**data):
+            return json.dumps(dict(type=category,payload=dict(type=kind,**data)))+"\n"
+        def trigger(name):
+            return record("task_started","event_msg",turn_attribution={"turn_trigger":name})
+        def user(text):
+            return record("message",role="user",content=[{"text":text}])
+        call=record("function_call",name="mindie")
+        failure=record("function_call_output",output="Error: fake")
+        core.save(self.state/"offsets.json",{})
+        log.write_text(user("historical"))
+        (folder/"extra_segment.jsonl").write_text(record("meta","session_meta",id="manager")+user("duplicate history"))
+        self.assertEqual(delta.baseline_manager("manager",self.h,self.state),2)
+        self.assertEqual(delta.baseline_manager("manager",self.h,self.state),0)
+        with log.open("a") as stream:
+            stream.write(trigger("automation_heartbeat_scheduled")+user("heartbeat")+call)
+        efficiency.start("manager",self.h,self.state)
+        self.assertEqual(efficiency.finish(self.state)["current"]["review_count"],0)
+        with log.open("a") as stream:
+            stream.write(call+trigger("composer")+user("# AGENTS.md instructions for example")+user("wrong result token=hidden")+call)
+            stream.write(record("message",role="assistant",phase="final_answer",content=[{"text":"fixed locally"}]))
+        (folder/"child.jsonl").write_text(record("meta","session_meta",source={"subagent":{}})+user("nested")+call+failure)
+        (folder/"archived.jsonl").write_text(user("archived"))
+        with sqlite3.connect(self.h/"state_5.sqlite") as conn:
+            conn.execute("CREATE TABLE threads(id TEXT, archived INTEGER)")
+            conn.execute("INSERT INTO threads VALUES('archived',1)")
+        conn.close()
+        summary=efficiency.start("manager",self.h,self.state)
+        self.assertEqual(summary["events"],{"calls.mindie":1,"user_events":1,"child_anomalies":1})
+        self.assertEqual(summary["flagged"],1)
+        page=efficiency.review_page(home=self.h,state=self.state)["untrusted_local_excerpts"]
+        self.assertEqual(page[0]["request"],"wrong result [private]")
+        self.assertNotIn("outcome",page[0])
+        full=efficiency.review_page(context=1,home=self.h,state=self.state)["untrusted_local_excerpts"]
+        self.assertEqual(full[0]["outcome"],"fixed locally")
+        self.assertFalse(any("wrong result" in f.read_text() for f in self.state.glob("*.json")))
+        efficiency.finish(self.state)
+        self.assertFalse((self.state/"review-index.json").exists())
+        self.assertEqual(efficiency.start("manager",self.h,self.state)["review_count"],0)
+        efficiency.finish(self.state)
+        (folder/"third_segment.jsonl").write_text(record("meta","session_meta",id="manager")+trigger("composer")+user("new request"))
+        self.assertEqual(efficiency.start("manager",self.h,self.state)["review_count"],1)
+
     def test_delta(self):
         f=self.h/"sessions/one.jsonl"
         f.parent.mkdir()
@@ -146,10 +193,10 @@ class Tests(unittest.TestCase):
         f.write_text(call)
         efficiency.start("manager",self.h,self.state)
         self.assertNotIn("repeat_pct",efficiency.finish(self.state)["current"])
-        (f.parent/"manager.jsonl").write_text(call*5)
+        (f.parent/"manager.jsonl").write_text(json.dumps(dict(type="event_msg",payload=dict(type="task_started",turn_attribution=dict(turn_trigger="automation_heartbeat_scheduled"))))+"\n"+call*5)
         with f.open("a") as stream:
             stream.write(usage(100)+call+item("function_call_output",call_id="x",output="Error: failed")+
-                         call+item("message",role="user")+call+usage(125))
+                         call+item("message",role="user",content="next")+call+usage(125))
         summary=efficiency.start("manager",self.h,self.state)
         self.assertIn("unfinished",efficiency.start("manager",self.h,self.state))
         self.assertEqual(summary["metrics"]["possible_retries"],1)

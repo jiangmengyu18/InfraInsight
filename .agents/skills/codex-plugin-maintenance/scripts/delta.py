@@ -1,6 +1,7 @@
 """Only aggregate new tool events, never export conversation text."""
 from core import HOME, STATE, save
-import hashlib
+import hashlib, sqlite3
+from pathlib import Path
 from collections import Counter
 import json, re, sys
 
@@ -20,37 +21,148 @@ def category(name, payload):
     key=str(payload.get("namespace","")).lower()+"."+name
     return next((k for k in labels if k in key),"other")
 
-def collect(home=HOME, state=STATE, exclude="", metrics=None):
+def archived(home):
+    # The client also moves archived logs outside sessions/. Never change its database.
+    for db in sorted(home.glob("state_*.sqlite"),key=lambda p:p.stat().st_mtime,reverse=True):
+        try:
+            conn=sqlite3.connect(db.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)
+            try:
+                return {row[0] for row in conn.execute("select id from threads where archived=1")}
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+    return set()
+
+
+def user_text(p):
+    parts=p.get("content") or []
+    if isinstance(parts,str):
+        parts=[{"text":parts}]
+    return "\n".join(s for part in parts if isinstance(part,dict)
+        and (s:=str(part.get("text","")).strip())
+        and not s.startswith(("# AGENTS.md instructions","<environment_context>","<permissions instructions>","<app-context>","<heartbeat>","<automation_id>")))
+
+
+def error(p):
+    return bool(re.search(r'"isError"\s*:\s*true|(?:Process exited with code |exit_code["\s:]+)-?[1-9]|^Error:',str(p.get("output",""))[:1500]))
+
+
+def signals(text):
+    rules={"correction":r"不对|有误|纠正|应该是|不是这个|说错|搞错|不需要|改成|不要再|不符合|wrong|incorrect",
+           "confusion":r"为什么|怎么会|不明白|不理解|没懂|疑问|困惑|why\b",
+           "failure":r"漏调|调用失败|没有调用|忘记使用|报错|超时|没生效|失败|无法|异常|error|failed",
+           "efficiency":r"重复|冗余|太慢|提效|耗时|浪费|token|反复"}
+    return [key for key,pattern in rules.items() if re.search(pattern,text,re.I)]
+
+
+def metadata(stream):
+    stream.seek(0)
+    try:
+        a=json.loads(stream.readline())
+        p=a["payload"] if a.get("type")=="session_meta" else {}
+        src=p.get("source")
+        child=(isinstance(src,dict) and "subagent" in src or src=="subagent" or p.get("thread_source")=="subagent")
+        return child,p.get("id") or p.get("session_id")
+    except (ValueError,AttributeError,KeyError):
+        return False,None
+
+
+def is_archived(f,ids):
+    return f.stem in ids or any(i in ids for i in re.findall(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}",f.stem,re.I))
+
+
+def baseline_manager(manager,home=HOME,state=STATE):
+    path=state/"offsets.json"
+    if not path.exists():
+        return 0
+    offsets=json.loads(path.read_text("utf8"))
+    n=0
+    for f in (home/"sessions").rglob("*.jsonl"):
+        if not manager or f.name in offsets or f.is_symlink() or not f.resolve().is_relative_to((home/"sessions").resolve()):
+            continue
+        with f.open("rb") as stream:
+            child,identity=metadata(stream)
+        if not child and (identity==manager or (not identity and manager in f.stem)):
+            offsets[f.name]=f.stat().st_size
+            offsets.setdefault("_automated",{})[f.name]=True
+            n+=1
+    if n:
+        offsets["_manager"]=manager
+        save(path,offsets)
+    return n
+
+
+def collect(home=HOME,state=STATE,manager="",metrics=None,review=None):
     path=state/"offsets.json"
     old=json.loads(path.read_text("utf8")) if path.exists() else None
     current=dict(old or {})
+    modes=dict(current.get("_automated",{}))
     counts=Counter()
-    for f in (home/"sessions").rglob("*.jsonl"):
-        if exclude and exclude in f.name:
+    blocked=archived(home)
+    for f in sorted((home/"sessions").rglob("*.jsonl")):
+        if f.is_symlink() or is_archived(f,blocked) or not f.resolve().is_relative_to((home/"sessions").resolve()):
             continue
         try:
             key=f.name
             size=f.stat().st_size
             pos=current.get(key,0)
-            if old is None or size<pos:
+            if pos==size and key in current:
+                continue
+            with f.open("rb") as first:
+                child,identity=metadata(first)
+            if identity in blocked:
+                continue
+            management=bool(manager and not child and (identity==manager or (not identity and manager in f.stem)))
+            if old is None or size<pos or (management and key not in current and (old or {}).get("_manager")!=manager):
                 current[key]=size
-                counts["baseline" if old is None else "truncated"]+=1
+                modes[key]=management
+                counts["truncated" if size<pos else "baseline"]+=1
                 continue
             if pos==size:
                 continue
             with f.open("rb") as stream:
+                auto=modes.get(key,False)
                 seen=set()
                 failed=set()
                 calls={}
                 last_usage=None
                 stream.seek(pos)
+                turn=None
                 while stream.tell()<size:
-                    line=stream.readline(size-stream.tell())
+                    begin=stream.tell()
+                    line=stream.readline(size-begin)
                     if not line.endswith(b"\n"):
                         break
                     current[key]=stream.tell()
                     try:
                         a=json.loads(line)
+                        p=a.get("payload") or {}
+                        kind=p.get("type")
+                        if a.get("type")=="event_msg" and kind=="task_started":
+                            trigger=str((p.get("turn_attribution") or {}).get("turn_trigger","")).lower()
+                            auto=trigger.startswith(("automation","heartbeat")) or (auto and trigger in ("app_update_resume","resume_interrupted_task"))
+                            modes[key]=auto
+                            turn=None
+                            last_usage=None
+                            seen.clear()
+                            calls.clear()
+                            failed.clear()
+                        if auto:
+                            continue
+                        if child:
+                            if ((kind or "").endswith("_call_output") and error(p)) or kind in ("error","turn_aborted"):
+                                counts["child_anomalies"]+=1
+                            continue
+                        if review is not None and a.get("type")=="response_item":
+                            if kind=="message" and p.get("role")=="user" and user_text(p):
+                                turn=dict(file=f.relative_to(home/"sessions").as_posix(),begin=begin,
+                                          end=stream.tell(),tags=signals(user_text(p)))
+                                review.append(turn)
+                            if turn:
+                                turn["end"]=stream.tell()
+                                if (kind or "").endswith("_call_output") and error(p) and "tool_error" not in turn["tags"]:
+                                    turn["tags"].append("tool_error")
                         if metrics is not None and a.get("type")=="event_msg":
                             e=a.get("payload",{})
                             if e.get("type")=="token_count":
@@ -85,16 +197,18 @@ def collect(home=HOME, state=STATE, exclude="", metrics=None):
                                         calls[p["call_id"]]=sig
                         elif kind.endswith("_call_output"):
                             counts["outputs"]+=1
-                            if re.search(r'"isError"\s*:\s*true|Process exited with code [1-9]|^Error:',str(p.get("output",""))[:1500]):
+                            if error(p):
                                 counts["possible_errors"]+=1
                                 if metrics is not None and p.get("call_id") in calls:
                                     failed.add(calls[p["call_id"]])
                         elif kind=="message" and p.get("role")=="user":
+                            if not user_text(p):
+                                continue
                             seen.clear()
                             failed.clear()
                             calls.clear()
                             counts["user_events"]+=1
-                            content=str(p.get("content",""))[:2000]
+                            content=user_text(p)
                             for tag in ("漏调","重复调用","调用失败","没有调用","忘记使用"):
                                 if tag in content:
                                     counts["possible_feedback."+tag]+=1
@@ -102,9 +216,14 @@ def collect(home=HOME, state=STATE, exclude="", metrics=None):
                         counts["malformed"]+=1
         except OSError:
             counts["unreadable"]+=1
+    if manager:
+        current["_manager"]=manager
+    if modes:
+        current["_automated"]=modes
     if old!=current:
         save(path,current)
     return dict(counts)
+
 
 def descriptions(home=HOME,state=STATE):
     path=state/"descriptions.json"
@@ -124,4 +243,4 @@ def descriptions(home=HOME,state=STATE):
     return {"baseline":len(now)} if not old else sorted(k for k in old.keys()|now.keys() if now.get(k)!=old.get(k))
 
 if __name__=="__main__":
-    print(json.dumps(dict(events=collect(exclude=sys.argv[1] if len(sys.argv)>1 else ""),skill_metadata=descriptions()),ensure_ascii=False))
+    print(json.dumps(dict(events=collect(manager=sys.argv[1] if len(sys.argv)>1 else ""),skill_metadata=descriptions()),ensure_ascii=False))
