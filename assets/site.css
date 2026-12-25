@@ -113,8 +113,30 @@ h3[id],h4[id]{scroll-margin-top:14px}
 @media(max-width:520px){.model-facts{gap:8px}.model-facts a{padding:11px;gap:4px;font-size:13px}.model-facts b{font-size:15px}}
 @media(max-width:370px){.model-facts{grid-template-columns:1fr}}
 
-.fa-grid{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px;margin:18px 0}
-.fa-grid a{display:block;max-width:100%;overflow-x:auto;border:1px solid #dbe5ef;border-radius:12px;background:#f8fafd}
-.fa-grid a:hover,.fa-grid a:focus-visible{border-color:#2364b6}
-.fa-grid img{display:block;max-width:none;width:auto;height:auto}
-@media(max-width:760px){.fa-grid{gap:10px}}
+
+.fa-panel{border:1px solid #d5e1f1;border-radius:14px;background:#fff;margin:16px 0 22px;overflow:hidden;color:#183752}
+.fa-panel details{padding:12px 18px;border:none;background:#fff;margin:0}
+.fa-panel details[hidden],.fa-live summary{display:none}
+.fa-panel summary{cursor:pointer;font-weight:600}
+.fa-panel .fa-return{display:block;text-align:right;font-size:13px;padding:6px 18px}
+.fa-controls{background:#f4f8fd;padding:10px 16px}
+.fa-controls:empty{display:none}
+.fa-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:5px 0}
+.fa-options span{font-size:13px;font-weight:600;color:#425878;min-width:66px}
+.fa-options button{font:inherit;font-size:13px;font-weight:600;line-height:1.5;border-radius:7px;background:white;color:#234566;border:1px solid #c9d9ea;padding:6px 10px;cursor:pointer}
+.fa-options button:hover{border-color:#1d61b7}
+.fa-options button[aria-pressed=true]{background:#1859ab;color:#fff;border-color:#1859ab}
+.fa-status{padding:14px 18px 0;font-size:15px;font-weight:700;color:#184f93}
+.fa-panel details p{margin:0 0 8px;line-height:1.65;font-size:14px;overflow-wrap:anywhere}
+.fa-panel .fa-shape code{display:inline-block;white-space:normal;background:#f1f6fd;color:#174985;padding:2px 5px}
+.fa-panel .fa-image{display:block;overflow:auto;max-width:100%;border-radius:8px;background:#f7fafe;margin-top:12px}
+.fa-panel .fa-image img{display:block;max-width:none;width:auto;height:auto}
+.fa-panel .fa-image img{margin-inline:auto}
+.detail-return + .fa-panel .fa-return{display:none}
+@media(max-width:700px){
+.fa-options span{width:100%}
+.fa-panel details,.fa-controls{padding:10px}
+.fa-panel .fa-status{padding:12px 10px 0}
+.fa-panel .fa-return{padding:8px 10px}
+.fa-options button{padding:6px 8px}
+}

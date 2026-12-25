@@ -28,7 +28,7 @@ MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保�
   - [2.1　PreviewTransformer · 40 层的分工](#layers)
   - [2.2　mHC · 4 路残差与两次分支连接](#mhc)
   - [2.3　PackedAttention · 三模态可见范围](#visibility)
-    - [2.3.1　FA Mask · CFG 分支隔离](#mask)
+    - [2.3.1　FA Mask · PackedAttention · VarlenAttention](#mask)
   - [2.4　MultiHeadMoE · 每个 Token 的 72 次路由分配](#routing)
 - [3. 条件路径与媒体还原](#variants)
   - [3.1　T2VA · 正负文本](#conditioning)
@@ -384,8 +384,6 @@ Block 0–1、38–39 使用 DenseMLP，Block 2–37 使用 MultiHeadMoE。
 
 
 
-返回关联图　[图 06 VarlenAttention](#mg-attn)
-
 
 
 
@@ -397,7 +395,7 @@ Block 0–1、38–39 使用 DenseMLP，Block 2–37 使用 MultiHeadMoE。
 
 上层　[LayerStack · mHC 双分支与层号选择 / PackedAttention](#mg-block)
 
-正文与表格　[QKVLinear → 1.2.4　Attention 与 mHC 投影](#projection) · [VarlenAttention → 2.3　PackedAttention · 三模态可见范围](#visibility) · [OutputLinear → 1.2.4　Attention 与 mHC 投影](#projection)
+正文与表格　[QKVLinear → 1.2.4　Attention 与 mHC 投影](#projection) · [Packed CFG / VarlenAttention → 2.3.1　FA Mask · PackedAttention · VarlenAttention](#mask) · [OutputLinear → 1.2.4　Attention 与 mHC 投影](#projection)
 
 [![图 06　PackedAttention · 可变长度、Sink 与逐头门控](../assets/graphs/mg-attn.svg)](../assets/graphs/mg-attn.svg)
 
@@ -417,31 +415,82 @@ Q 和 K 分别归一化，恢复样本顺序后应用 RoPE。CuSeqLens 隔离各
 
 <a name="mask"></a>
 
-<h4>2.3.1　FA Mask · CFG 分支隔离</h4>
+<h4>2.3.1　FA Mask · PackedAttention · VarlenAttention</h4>
+
+
+
+返回关联图　[图 06 Packed CFG / VarlenAttention](#mg-attn)
 
 
 
 
-<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。按 <a href="#pack">PackCFG</a> 的样本顺序先放正分支，再放负分支。分支内部依次为 Video、Audio、Text。V± 各用 20 格表示 14336 个位置，深线分开 4 个示例 Latent Frame，每个保留 5 个空间位置。A± 各用 5 格代表 250 个音频位置，T+、T− 分别用 4、2 格代表 128、64 个文本位置。</p>
+<a href="#mg-attn">↑ 返回架构图</a>
+
+<details><summary>Packed CFG</summary>
+<p><b>RotatedQ</b> <code>[29364,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[29364,24,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　VideoLatent CFG+ → AudioLatent CFG+ → TextFeatures CFG+ → VideoLatent CFG− → AudioLatent CFG− → TextFeatures CFG−</p>
+
+
+<p>CuSeqLens = [0,14714,29364]，示例边界为 [0,29,56]。两个样本各自归一化。SinkLogits 只参与分母。</p>
+
+
+<a href="../assets/masks/mg-attn-mask-1.svg"><img src="../assets/masks/mg-attn-mask-1.svg" alt="PackedAttention · VarlenAttention · Packed CFG · 示例 56 × 56"></a>
+</details>
+
+
+
+<details><summary>CFG+ · 分卡</summary>
+<p><b>RotatedQ</b> <code>[14714,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[14714,24,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　VideoLatent CFG+ → AudioLatent CFG+ → TextFeatures CFG+</p>
+
+
+<p>正分支按 Video、Audio、Text 排列，有效长度分别为 14336、250、128。</p>
+
+
+<a href="../assets/masks/mg-attn-mask-2.svg"><img src="../assets/masks/mg-attn-mask-2.svg" alt="PackedAttention · VarlenAttention · CFG+ · 分卡 · 示例 29 × 29"></a>
+</details>
+
+
+
+<details><summary>CFG− · 分卡</summary>
+<p><b>RotatedQ</b> <code>[14650,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[14650,24,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　VideoLatent CFG− → AudioLatent CFG− → TextFeatures CFG−</p>
+
+
+<p>负分支只保留 64 个有效文本位置，移除 Padding。</p>
+
+
+<a href="../assets/masks/mg-attn-mask-3.svg"><img src="../assets/masks/mg-attn-mask-3.svg" alt="PackedAttention · VarlenAttention · CFG− · 分卡 · 示例 27 × 27"></a>
+</details>
+
+
+
+<details><summary>I2VA · CFG+</summary>
+<p><b>RotatedQ</b> <code>[S₊,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[S₊,24,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　VideoLatent CFG+ → AudioLatent CFG+ → TextFeatures CFG+ → FigureToken → Reference Image</p>
+
+
+<p>在正分支文本末尾依次拼接 FigureToken 和 Reference Image 网格，S₊ = 14714 + R。首步至末步共用该规则。</p>
+
+
+<a href="../assets/masks/mg-attn-mask-4.svg"><img src="../assets/masks/mg-attn-mask-4.svg" alt="PackedAttention · VarlenAttention · I2VA · CFG+ · 示例 35 × 35"></a>
+</details>
 
 
 
 
-<p><a href="../assets/masks/mg-cfg.svg"><img src="../assets/masks/mg-cfg.svg" alt="DiT  /  Packed CFG · Q × K"></a></p>
+<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 
 
-
-<p><a href="../assets/masks/mg-local.svg"><img src="../assets/masks/mg-local.svg" alt="DiT  /  Separate CFG · Q × K"></a></p>
-
-
-
-<p><a href="../assets/masks/mg-image.svg"><img src="../assets/masks/mg-image.svg" alt="DiT  /  I2VA   ·   Positive · Q × K"></a></p>
-
-
-
-
-
-<p>T2VA 同卡打包时，CuSeqLens = [0,14714,29364] 在示例中对应 [0,29,56]。灰色区域代表跨样本隔离。CFG 分卡时两条分支各取自己的方阵。I2VA 的正分支在 Text 后依次追加一个 FigureToken（F）和 Reference Image 的网格位置（R），与本分支双向可见。首步至末步共用同一规则。SinkLogits 只参与分母，不占 Key 列。</p>
+<p>正、负分支按 Video、Audio、Text 顺序打包。每条分支的 14336 个视频位置缩为 20 格，深线区分 4 个示例 Latent Frame。250 个音频位置缩为 5 格，128、64 个文本位置分别缩为 4、2 格。切换 CFG 布局或输入条件查看差异。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/modeling_magi2.py#L140-L204">投影与门控 · 140-204</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/preview_data_proxy.py#L285-L309">模态顺序</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/attention_ops.py#L62-L98">分段与 Sink · 62-98</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">Ulysses · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/common_layers.py#L270-L283">位置频带 · 270-283</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/rope.py#L20-L39">部分旋转 · 20-39</a></div>

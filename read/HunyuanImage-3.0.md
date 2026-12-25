@@ -34,6 +34,7 @@ HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图�
     - [1.3.3　MoE 参数与逻辑容量](#expert-size)
   - [1.4　AR · 文本 Prefill 与逐 token 解码](#ar-stage)
     - [1.4.1　CausalLayer · Causal Attention 与专家路由](#ar-layer)
+    - [1.4.2　FA Mask · AR · CausalAttention](#mask-ar)
   - [1.5　AR → DiT · 请求重建与 KV 交接](#stages)
     - [1.5.1　ar2diffusion · 交接字段与用途](#bridge-fields)
     - [1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
@@ -45,9 +46,8 @@ HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图�
     - [2.1.1　图像 Attention · 4 个查询头共享一组 K/V](#image-gqa)
     - [2.1.2　专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert](#expert-routing)
   - [2.2　FA Mask · AR 与 DiT 的可见范围](#mask)
-    - [2.2.1　AR · Prefill 与单 Token Decode](#mask-ar)
-    - [2.2.2　DiT · 冷启动、部分命中与完整命中](#mask-dit)
-    - [2.2.3　二维位置编码与按头归一化](#image-position)
+    - [2.2.1　FA Mask · DiT · Attention](#mask-dit)
+    - [2.2.2　二维位置编码与按头归一化](#image-position)
 - [3. 版本差异与引导机制](#variants)
   - [3.1　标准 CFG 与蒸馏引导](#hy-guidance)
 - [4. 推理优化](#optimization)
@@ -421,7 +421,7 @@ HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图�
 <p>以下追踪 Omni 的独立 ARStage。直接调用 DiT 时可以跳过这一阶段。示例展示文本请求，逻辑 Shape 保留 B 轴，实际引擎可以将多个请求的有效位置展平。</p>
 
 
-<p>对照 <a href="#mask-ar">AR Prefill 与 Decode 的 FA Mask</a>，查看 Reference Image 和历史文本的可见边界。</p>
+<p>在 <a href="#mask-ar">AR Mask</a> 中切换 Text Prefill、Multimodal Prefill 和 Decode。</p>
 
 
 
@@ -472,7 +472,7 @@ Prefill 与 Decode 共用此层。PastARCache 在冷启动时为空，Decode 时
 
 下层与关联图　[SparseMoE · 展开 → SparseMoE · Routed Experts 与共享分支](#hy-moe)
 
-正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [CacheAppend → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff)
+正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [CacheAppend → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [AR / CausalAttention → 1.4.2　FA Mask · AR · CausalAttention](#mask-ar)
 
 [![图 03　CausalLayer · 单层自回归计算](../assets/graphs/hy-ar-layer.svg)](../assets/graphs/hy-ar-layer.svg)
 
@@ -489,6 +489,70 @@ La 行查询访问包含本轮位置的 Pa 行 K/V。ARCache 是每层 K 和 V �
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L1480-L1512">AR 模型与 LMHead</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/_hunyuan_v1_vendored.py#L191-L216">Attention</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/_hunyuan_v1_vendored.py#L503-L525">层与残差</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L1320-L1354">路由精度</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L2042-L2080">采样入口</a></div>
+
+
+<a name="mask-ar"></a>
+
+<h4>1.4.2　FA Mask · AR · CausalAttention</h4>
+
+
+
+返回关联图　[图 03 AR / CausalAttention](#hy-ar-layer)
+
+
+
+
+<a href="#hy-ar-layer">↑ 返回架构图</a>
+
+<details><summary>Text Prefill</summary>
+<p><b>ARNormQ</b> <code>[B,La,32,128]</code>　<b>ARCache</b> <code>[B,La,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Text</p>
+
+
+<p>示例取 6 个文本位置。每行读到自身，当前 K/V 写入 ARCache。</p>
+
+
+<a href="../assets/masks/hy-ar-layer-mask-ar-1.svg"><img src="../assets/masks/hy-ar-layer-mask-ar-1.svg" alt="AR · CausalAttention · Text Prefill · 示例 6 × 6"></a>
+</details>
+
+
+
+<details><summary>Multimodal Prefill</summary>
+<p><b>ARNormQ</b> <code>[B,La,32,128]</code>　<b>ARCache</b> <code>[B,La,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PrefixText → BOI → BaseSize → Ratio → TimeToken → VAE → joint_img_sep → ViT → EOI → SuffixText</p>
+
+
+<p>启用 Prefix LM 时，VAE、joint_img_sep 和 ViT 形成连续双向区间。BOI、EOI 和图像头仍按因果顺序读取。</p>
+
+
+<a href="../assets/masks/hy-ar-layer-mask-ar-2.svg"><img src="../assets/masks/hy-ar-layer-mask-ar-2.svg" alt="AR · CausalAttention · Multimodal Prefill · 示例 22 × 22"></a>
+</details>
+
+
+
+<details><summary>Decode</summary>
+<p><b>ARNormQ</b> <code>[B,1,32,128]</code>　<b>ARCache</b> <code>[B,Pa,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Text → QueryIDs</p>
+
+
+<p>紧接 Text Prefill。Pa 包含 6 个历史位置和当前输入，只有最后一个位置发起 Query。</p>
+
+
+<a href="../assets/masks/hy-ar-layer-mask-ar-3.svg"><img src="../assets/masks/hy-ar-layer-mask-ar-3.svg" alt="AR · CausalAttention · Decode · 示例 1 × 7"></a>
+</details>
+
+
+
+
+<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
+
+
 
 
 <a name="stages"></a>
@@ -699,7 +763,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 上层　[DecoderLayer · 两处预归一化与残差 / HunYuanAttention](#hy-block)
 
-正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [Mask → 2.2　FA Mask · AR 与 DiT 的可见范围](#mask) · [Unbind → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [Q / RoPE2D → 2.2.3　二维位置编码与按头归一化](#image-position) · [K / RoPE2D → 2.2.3　二维位置编码与按头归一化](#image-position)
+正文与表格　[QKVLinear → 1.2.5　HunYuanAttention · GQA 投影](#core-attn) · [Mask → 2.2　FA Mask · AR 与 DiT 的可见范围](#mask) · [Unbind → 1.5.2　ARCache → PrefixCache · 可复用区间与首步长度](#kv-handoff) · [Q / RoPE2D → 2.2.2　二维位置编码与按头归一化](#image-position) · [K / RoPE2D → 2.2.2　二维位置编码与按头归一化](#image-position) · [DiT / Attention → 2.2.1　FA Mask · DiT · Attention](#mask-dit)
 
 [![图 07　HunYuanAttention · 图像 GQA 与前缀 KV](../assets/graphs/hy-attn.svg)](../assets/graphs/hy-attn.svg)
 
@@ -757,69 +821,68 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 返回关联图　[图 07 Mask](#hy-attn)
 
 
-<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。只画当前发起的 Query，已缓存的前缀仍占据 Key 列。图示描述逻辑可见性，不能据此推断内核实际跳过的计算量。</p>
-
-
-
-
-<a name="mask-ar"></a>
-
-<h4>2.2.1　AR · Prefill 与单 Token Decode</h4>
-
-
-
-
-
-
-<p><a href="../assets/masks/hy-text.svg"><img src="../assets/masks/hy-text.svg" alt="AR  /  Text Prefill · Q × K"></a></p>
-
-
-
-<p><a href="../assets/masks/hy-decode.svg"><img src="../assets/masks/hy-decode.svg" alt="AR  /  Decode · Q × K"></a></p>
-
-
-
-<p><a href="../assets/masks/hy-ref.svg"><img src="../assets/masks/hy-ref.svg" alt="AR  /  Multimodal Prefill · Q × K"></a></p>
-
-
-
-
-
-<p><a href="#ar-stage">AR</a> 纯文本示例取 P = 6。Prefill 时第 i 行读取第 1 至 i 列。紧接着输入一个新 Token Y，Decode 只计算这一行，读取原来的 6 个 Text Key 和 Y 自身。一般情况下 L 为已有的历史长度。</p>
-
-
-<p>多模态示例按序排列前文 P、图像头 b / u / r / t（BOI、BaseSize、Ratio、TimeToken）、VAE、分隔符 s、ViT、EOI 标记 e 和后文 Z。启用 Prefix LM 时，只有 VAE → s → ViT 这 11 个示例位置形成一个双向区间。多个 Reference Image 分别成块。</p>
+<p>对照 <a href="#mask-ar">AR 的 CausalAttention</a>。以下沿用<a href="#stages">交接示例</a>，P = 128，前 96 个位置缩为 6 格，后 32 个缩为 2 格。切换阶段时保留全部 Key，仅移除命中的 Query。蓝格可见，灰格不可见。</p>
 
 
 
 
 <a name="mask-dit"></a>
 
-<h4>2.2.2　DiT · 冷启动、部分命中与完整命中</h4>
+<h4>2.2.1　FA Mask · DiT · Attention</h4>
+
+
+
+返回关联图　[图 07 DiT / Attention](#hy-attn)
 
 
 
 
+<a href="#hy-attn">↑ 返回架构图</a>
+
+<details><summary>首步 · 无缓存</summary>
+<p><b>NormQ</b> <code>[B,4227,32,128]</code>　<b>VisibleKeys / VisibleValues</b> <code>[B,4227,8,128]</code>（K、V 各自）</p>
 
 
-<p><a href="../assets/masks/hy-cold.svg"><img src="../assets/masks/hy-cold.svg" alt="DiT · Cold start · Q × K"></a></p>
+<p><b>Key 顺序</b>　Prefix 1–96 → Prefix 97–128 → TimeToken → GuidanceToken → NextTimeToken → ImageTokens</p>
+
+
+<p>Pkv = 0，Pq = 128。已命中的位置只提供 PrefixKey 和 PrefixValue，三个特殊位置保持因果。4096 个 ImageTokens 缩为 16 格，区间内双向可见。</p>
+
+
+<a href="../assets/masks/hy-attn-mask-dit-1.svg"><img src="../assets/masks/hy-attn-mask-dit-1.svg" alt="DiT · Attention · 首步 · 无缓存 · 示例 27 × 27"></a>
+</details>
 
 
 
-<p><a href="../assets/masks/hy-partial.svg"><img src="../assets/masks/hy-partial.svg" alt="DiT · AR prefix hit · Q × K"></a></p>
+<details><summary>首步 · 部分命中</summary>
+<p><b>NormQ</b> <code>[B,4131,32,128]</code>　<b>VisibleKeys / VisibleValues</b> <code>[B,4227,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Prefix 1–96 → Prefix 97–128 → TimeToken → GuidanceToken → NextTimeToken → ImageTokens</p>
+
+
+<p>Pkv = 96，Pq = 32。已命中的位置只提供 PrefixKey 和 PrefixValue，三个特殊位置保持因果。4096 个 ImageTokens 缩为 16 格，区间内双向可见。</p>
+
+
+<a href="../assets/masks/hy-attn-mask-dit-2.svg"><img src="../assets/masks/hy-attn-mask-dit-2.svg" alt="DiT · Attention · 首步 · 部分命中 · 示例 21 × 27"></a>
+</details>
 
 
 
-<p><a href="../assets/masks/hy-full.svg"><img src="../assets/masks/hy-full.svg" alt="DiT · Full prefix hit · Q × K"></a></p>
+<details><summary>后续步 · 完整命中</summary>
+<p><b>NormQ</b> <code>[B,4099,32,128]</code>　<b>VisibleKeys / VisibleValues</b> <code>[B,4227,8,128]</code>（K、V 各自）</p>
 
 
+<p><b>Key 顺序</b>　Prefix 1–96 → Prefix 97–128 → TimeToken → GuidanceToken → NextTimeToken → ImageTokens</p>
 
 
+<p>Pkv = 128，Pq = 0。已命中的位置只提供 PrefixKey 和 PrefixValue，三个特殊位置保持因果。4096 个 ImageTokens 缩为 16 格，区间内双向可见。</p>
 
-<p>沿用<a href="#stages">交接示例</a>。P1 为前 96 个前缀位置，P2 为后 32 个，分别压缩成 6、2 格。t、g、r 依次为 TimeToken、GuidanceToken、NextTimeToken，各保留一格并保持因果。Image 表示 4096 个 ImageTokens，缩为 16 格，整段双向可见。编辑输入中的每个 joint_image_slice 也独立开放双向区间。</p>
+
+<a href="../assets/masks/hy-attn-mask-dit-3.svg"><img src="../assets/masks/hy-attn-mask-dit-3.svg" alt="DiT · Attention · 后续步 · 完整命中 · 示例 19 × 27"></a>
+</details>
 
 
-<p>逻辑 Mask 为 [B,1,S,K]。未命中时 S = K = 4227。部分命中后只移除 P1 的 6 行示例 Query。后续步完整复用前缀时再移除 P2 的 2 行，真实 S = 4099。三图的 Key 轴顺序和宽度保持不变。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/models/hunyuan_image3/hunyuan_image3.py#L1135-L1157">AR 图像区间</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1493-L1522">DiT Mask</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1572-L1581">首步裁剪</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1707-L1727">后续步选行</a></div>
@@ -827,7 +890,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 <a name="image-position"></a>
 
-<h4>2.2.3　二维位置编码与按头归一化</h4>
+<h4>2.2.2　二维位置编码与按头归一化</h4>
 
 
 

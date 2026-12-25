@@ -239,7 +239,9 @@
     ],
     "details": {
       "QKV": ["x_qkv", "attention-weights"],
-      "AL": ["a_qkv", "attention-weights"]
+      "AL": ["a_qkv", "attention-weights"],
+      "VA": ["attend", "mask", "VideoQuery"],
+      "AA": ["attend", "mask-audio", "RotAudioQ"]
     }
   },
   "vi-rope": {
@@ -334,6 +336,9 @@
     "context": {
       "vi-overview": "Avatar · First Chunk 以高分辨率肖像为锚，Subsequent Chunk 使用上一 Chunk 最后一个 Video Frame 重编码得到的 AnchorLatent。每个 Chunk 新增 3 个 Latent Frame，启用 DAC。",
       "vi-editing": "Editing · First Chunk 无 AnchorLatent，Subsequent Chunk 使用上一 Chunk 最后一个 Video Frame 重编码得到的 AnchorLatent。每个 Chunk 新增 1 个 Latent Frame，跳过全部音频节点。"
+    },
+    "details": {
+      "F": ["Attention", "mask-refiner", "Refiner"]
     }
   },
   "vi-mini": {
@@ -408,7 +413,8 @@
     ],
     "details": {
       "C": ["c_embed", "text-projection"],
-      "PE": ["patch_embed", "core-pro"]
+      "PE": ["patch_embed", "core-pro"],
+      "B": ["MoEBlock.prefill_editing", "mask-edit", "Reference"]
     }
   },
   "vi-history": {
@@ -554,7 +560,8 @@
       "M": ["Mask", "mask"],
       "PK": ["Unbind", "kv-handoff"],
       "Q": ["RoPE2D", "image-position", "Q"],
-      "K": ["RoPE2D", "image-position", "K"]
+      "K": ["RoPE2D", "image-position", "K"],
+      "A": ["Attention", "mask-dit", "DiT"]
     }
   },
   "hy-moe": {
@@ -690,8 +697,8 @@
       "CleanForward"
     ],
     "details": {
-      "A": ["FirstForward", "edit-forward"],
-      "B": ["SecondForward", "edit-chunks"]
+      "A": ["FirstForward", "mask-target-pro", "Target"],
+      "B": ["SecondForward", "mask-target-pro", "Target"]
     }
   },
   "vi-finish": {
@@ -794,7 +801,8 @@
     "caller": "CausalLayer",
     "details": {
       "Q": ["QKVLinear", "core-attn"],
-      "C": ["CacheAppend", "kv-handoff"]
+      "C": ["CacheAppend", "kv-handoff"],
+      "A": ["CausalAttention", "mask-ar", "AR"]
     }
   },
   "mg-series": {
@@ -956,18 +964,9 @@
     "links": [],
     "caller": "PackedAttention",
     "details": {
-      "QKV": [
-        "QKVLinear",
-        "projection"
-      ],
-      "FA": [
-        "VarlenAttention",
-        "visibility"
-      ],
-      "O": [
-        "OutputLinear",
-        "projection"
-      ]
+      "QKV": ["QKVLinear", "projection"],
+      "FA": ["VarlenAttention", "mask", "Packed CFG"],
+      "O": ["OutputLinear", "projection"]
     }
   },
   "mg-moe": {
@@ -1206,22 +1205,10 @@
     "links": [],
     "caller": "SelfAttention",
     "details": {
-      "W": [
-        "WindowKV",
-        "history"
-      ],
-      "QKV": [
-        "QKVLinear",
-        "layer-weights"
-      ],
-      "FA": [
-        "Attention",
-        "parallel"
-      ],
-      "QR": [
-        "RoPE",
-        "position"
-      ]
+      "W": ["WindowKV", "history"],
+      "QKV": ["QKVLinear", "layer-weights"],
+      "FA": ["Attention", "mask", "SelfAttention"],
+      "QR": ["RoPE", "position"]
     }
   },
   "lb-cross": {
@@ -1230,18 +1217,10 @@
     "links": [],
     "caller": "CrossAttention",
     "details": {
-      "K": [
-        "KeyLinear",
-        "text"
-      ],
-      "V": [
-        "ValueLinear",
-        "text"
-      ],
-      "Q": [
-        "QueryLinear",
-        "layer-weights"
-      ]
+      "K": ["KeyLinear", "text"],
+      "V": ["ValueLinear", "text"],
+      "Q": ["QueryLinear", "layer-weights"],
+      "FA": ["Attention", "mask-cross", "CrossAttention"]
     }
   },
   "mg-mhc": {

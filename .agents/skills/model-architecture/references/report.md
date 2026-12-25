@@ -140,6 +140,9 @@ HTML 使用 reports 内示例的 section、h2、nav、figure[data-graph]、figca
 
 - 追踪 AR Prefill、Decode、AR → DiT、DiT 首步和后续步。视频模型核对 First Chunk、Subsequent Chunk、满窗口、首次淘汰、条件预计算、缓存提交与 Refiner。规则与布局都相同才能共用图，注明适用范围。
 - 按实际 Attention 调用分图，从投影、重排、切片、缓存和拼接追踪到传入的 Q、K、V。行是当前 Query，列严格按 Key 的 Sequence 顺序，核对 Value 同序。区分独立归一化和联合归一化。未传入的模态、已淘汰的历史、命中缓存后省略的 Query 不补成灰格。跨时刻总览单独标明逻辑时间轴。
-- 使用 tools/masks.py 中的 Group 和 Call 生成 Token 级方格。每个普通分组展开多个 Token，单位置特殊标记保留一格。按真实长度分布缩小序列，长度差距大时明确各组映射。标明真实 Q × K 和示例 Q × K。同一序列各阶段等格宽，不能为铺满画布单独拉伸某次调用。
+- 使用 tools/masks.py 中的 Group、Stage 和 Panel 生成 Token 级方格。每个普通分组展开多个 Token，单位置特殊标记保留一格。按真实长度分布缩小序列，长度差距大时明确各组映射。标明真实 Q × K 和示例 Q × K。同一序列各阶段等格宽，不能为铺满画布单独拉伸某次调用。
 - 组名、编号、颜色、术语在两轴、各阶段、架构图和表格间保持一致。标出模态、CFG 分支、Chunk、Latent Frame 和组内位置。复用历史后保留原始归属编号。对照代码核验特殊标记与双向区间、Padding、窗口淘汰和 Softmax 边界。逻辑可见性不能证明内核后端、稀疏加速或完整矩阵分配。
-- 运行 python tools/masks.py 生成 assets/masks，在相应 Attention 小节用 fa-grid 引用本地 SVG，提供图像说明、固定提交源码和目录入口。检查移动端横向滚动与桌面可读性。更新目录、构建与 GitHub 阅读版。检查缓存边界、组间可见性和 Token 顺序。
+- 运行 python tools/masks.py 生成 assets/masks，在相应 Attention 小节用与 Panel.anchor 同名的 h4 和 `<!-- fa 锚点 --><!-- /fa -->` 标记生成区域，提供图像说明、固定提交源码和目录入口。检查移动端横向滚动与桌面可读性。更新目录、构建与 GitHub 阅读版。检查缓存边界、组间可见性和 Token 顺序。
+
+- 每个独立 FA 有自己的 fa-panel。一个可见状态仅绘制一张矩阵。联合 Softmax 不拆图。按 Chunk、Prefill、Decode、缓存命中和窗口边界选择 Stage，需要两级选择时用 phase 区分前向。未调用的阶段提供省略原因，禁止用全灰矩阵占位。逐阶段展示 Q、K、V Shape、当前 Sequence 顺序、缓存读写和淘汰语义。保持 SVG 坐标轴名称与 Mermaid、正文和表格一致，不能只给读者一串自定义字母编号。
+- 在 tools/diagram-links.json 的 details 将具体算子绑定到相应 Mask 标题，运行 python tools/diagrams.py 更新节点，再验证双向跳转。仅有父模块时标明调用层级。使用 assets/report.js 和 site.css 的阶段选择器，保留 GitHub 阅读版可展开的全部阶段。逐个切换按钮验证图片、形状、不同调用之间的状态隔离和返回位置。

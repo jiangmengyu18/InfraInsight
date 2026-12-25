@@ -414,6 +414,32 @@ const diagramIndex = {
           3.43574,
           2.58806
         ]
+      },
+      {
+        "id": "VA",
+        "op": "attend",
+        "to": "mask",
+        "kind": "说明",
+        "scope": "VideoQuery",
+        "box": [
+          38.08313,
+          66.30476,
+          3.46912,
+          2.58806
+        ]
+      },
+      {
+        "id": "AA",
+        "op": "attend",
+        "to": "mask-audio",
+        "kind": "说明",
+        "scope": "RotAudioQ",
+        "box": [
+          81.8484,
+          66.30476,
+          3.46912,
+          2.58806
+        ]
       }
     ]
   },
@@ -593,7 +619,21 @@ const diagramIndex = {
       "vi-overview": "Avatar · First Chunk 以高分辨率肖像为锚，Subsequent Chunk 使用上一 Chunk 最后一个 Video Frame 重编码得到的 AnchorLatent。每个 Chunk 新增 3 个 Latent Frame，启用 DAC。",
       "vi-editing": "Editing · First Chunk 无 AnchorLatent，Subsequent Chunk 使用上一 Chunk 最后一个 Video Frame 重编码得到的 AnchorLatent。每个 Chunk 新增 1 个 Latent Frame，跳过全部音频节点。"
     },
-    "links": []
+    "links": [
+      {
+        "id": "F",
+        "op": "Attention",
+        "to": "mask-refiner",
+        "kind": "说明",
+        "scope": "Refiner",
+        "box": [
+          43.43559,
+          57.23003,
+          13.39355,
+          2.23385
+        ]
+      }
+    ]
   },
   "vi-mini": {
     "title": "DenseFFN · Mini 视频分支的 SwiGLU",
@@ -741,6 +781,19 @@ const diagramIndex = {
           9.33913,
           47.69048,
           37.19626,
+          8.09317
+        ]
+      },
+      {
+        "id": "B",
+        "op": "MoEBlock.prefill_editing",
+        "to": "mask-edit",
+        "kind": "说明",
+        "scope": "Reference",
+        "box": [
+          20.68651,
+          69.00908,
+          64.21603,
           8.09317
         ]
       }
@@ -1088,6 +1141,19 @@ const diagramIndex = {
           11.20983,
           3.55101
         ]
+      },
+      {
+        "id": "A",
+        "op": "Attention",
+        "to": "mask-dit",
+        "kind": "说明",
+        "scope": "DiT",
+        "box": [
+          51.17266,
+          67.69444,
+          11.41398,
+          3.55101
+        ]
       }
     ]
   },
@@ -1285,8 +1351,9 @@ const diagramIndex = {
       {
         "id": "A",
         "op": "FirstForward",
-        "to": "edit-forward",
+        "to": "mask-target-pro",
         "kind": "说明",
+        "scope": "Target",
         "box": [
           27.93817,
           14.96002,
@@ -1297,8 +1364,9 @@ const diagramIndex = {
       {
         "id": "B",
         "op": "SecondForward",
-        "to": "edit-chunks",
+        "to": "mask-target-pro",
         "kind": "说明",
+        "scope": "Target",
         "box": [
           35.52839,
           45.08641,
@@ -1475,6 +1543,19 @@ const diagramIndex = {
           49.32571,
           45.64887,
           17.57513,
+          2.39458
+        ]
+      },
+      {
+        "id": "A",
+        "op": "CausalAttention",
+        "to": "mask-ar",
+        "kind": "说明",
+        "scope": "AR",
+        "box": [
+          14.44268,
+          51.95655,
+          18.93243,
           2.39458
         ]
       }
@@ -1829,8 +1910,9 @@ const diagramIndex = {
       {
         "id": "FA",
         "op": "VarlenAttention",
-        "to": "visibility",
+        "to": "mask",
         "kind": "说明",
+        "scope": "Packed CFG",
         "box": [
           58.17679,
           56.46711,
@@ -2365,8 +2447,9 @@ const diagramIndex = {
       {
         "id": "FA",
         "op": "Attention",
-        "to": "parallel",
+        "to": "mask",
         "kind": "说明",
+        "scope": "SelfAttention",
         "box": [
           17.69119,
           67.69444,
@@ -2425,6 +2508,19 @@ const diagramIndex = {
           6.64025,
           14.26814,
           25.11986,
+          5.04305
+        ]
+      },
+      {
+        "id": "FA",
+        "op": "Attention",
+        "to": "mask-cross",
+        "kind": "说明",
+        "scope": "CrossAttention",
+        "box": [
+          42.54801,
+          54.12054,
+          20.62556,
           5.04305
         ]
       }

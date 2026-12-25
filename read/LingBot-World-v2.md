@@ -31,8 +31,9 @@ LingBot-World v2 根据首张图像、文本与相机轨迹生成可交互视频
   - [2.3　LingBotAttentionBlock · 层内计算顺序](#residual)
   - [2.4　CameraModulation · 每层与每步的计算边界](#camera-mod)
   - [2.5　SelfAttention · 全头归一化与 RoPE](#position)
-    - [2.5.1　FA Mask · AR Chunk 与 Chunk 内 DiT](#mask)
+    - [2.5.1　FA Mask · SelfAttention · Attention](#mask)
   - [2.6　CrossAttention · 文本路径](#text)
+    - [2.6.1　FA Mask · CrossAttention · Attention](#mask-cross)
 - [3. 时间轴与状态管理](#variants)
   - [3.1　Chunk 索引 · 81 个 Video Frame 的源码推演](#history)
   - [3.2　WanDecoder · 连续解码与独立解码](#decoder)
@@ -452,7 +453,7 @@ CameraTokens 在同一个 AR Block 内保持固定。CameraParams 表示一对�
 
 上层　[LingBotAttentionBlock · Camera 注入位置与三次残差 / SelfAttention](#lb-block)
 
-正文与表格　[WindowKV → 3.1　Chunk 索引 · 81 个 Video Frame 的源码推演](#history) · [QKVLinear → 1.2.4　Dense Backbone · 每层投影与相机参数](#layer-weights) · [Attention → 4.1　NPU · Ulysses SP4 与宽度切分](#parallel) · [RoPE → 2.5　SelfAttention · 全头归一化与 RoPE](#position)
+正文与表格　[WindowKV → 3.1　Chunk 索引 · 81 个 Video Frame 的源码推演](#history) · [QKVLinear → 1.2.4　Dense Backbone · 每层投影与相机参数](#layer-weights) · [SelfAttention / Attention → 2.5.1　FA Mask · SelfAttention · Attention](#mask) · [RoPE → 2.5　SelfAttention · 全头归一化与 RoPE](#position)
 
 [![图 07　SelfAttention · 当前 Query 与可见历史](../assets/graphs/lb-attn.svg)](../assets/graphs/lb-attn.svg)
 
@@ -469,31 +470,143 @@ CameraTokens 在同一个 AR Block 内保持固定。CameraParams 表示一对�
 
 <a name="mask"></a>
 
-<h4>2.5.1　FA Mask · AR Chunk 与 Chunk 内 DiT</h4>
+<h4>2.5.1　FA Mask · SelfAttention · Attention</h4>
+
+
+
+返回关联图　[图 07 SelfAttention / Attention](#lb-attn)
 
 
 
 
-<p>每格对应一对示例 Token，纵轴为 Query，横轴为 Key。蓝色可见，灰色不可见。彩色轴标区分序列分组，数字为组内编号。Q × K 标注原始长度，demo 标注压缩后的行列数。长图可横向滚动，点击查看原图。每个 C 代表一个 Chunk，4680 个位置压缩为 6 格。深线分开 3 个 Latent Frame，每个 Latent Frame 保留 2 个空间位置。橙色 × 标记已被淘汰的历史。时间总图叠放<a href="#history">七次独立调用</a>，每个 Chunk 内部双向可见。</p>
+<a href="#lb-attn">↑ 返回架构图</a>
+
+<details><summary>First Chunk · C1 · DMD Probe 1–4</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,4680,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1</p>
+
+
+<p>没有历史，当前 3 个 Latent Frame 双向可见。四次预测共用同一历史，不提交。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-1.svg"><img src="../assets/masks/lb-attn-mask-1.svg" alt="SelfAttention · Attention · First Chunk · C1 · DMD Probe 1–4 · 示例 6 × 6"></a>
+</details>
+
+
+
+<details><summary>First Chunk · C1 · Clean KV</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,4680,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1</p>
+
+
+<p>没有历史，当前 3 个 Latent Frame 双向可见。t = 0 重新计算并提交本 Chunk 的 K/V。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-2.svg"><img src="../assets/masks/lb-attn-mask-2.svg" alt="SelfAttention · Attention · First Chunk · C1 · Clean KV · 示例 6 × 6"></a>
+</details>
+
+
+
+<details><summary>Subsequent Chunk · C2 · DMD Probe 1–4</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,9360,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1 → Chunk 2</p>
+
+
+<p>读取 C1 的 CommittedKV，当前 Chunk 内完整可见。四次预测共用同一历史，不提交。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-3.svg"><img src="../assets/masks/lb-attn-mask-3.svg" alt="SelfAttention · Attention · Subsequent Chunk · C2 · DMD Probe 1–4 · 示例 6 × 12"></a>
+</details>
+
+
+
+<details><summary>Subsequent Chunk · C2 · Clean KV</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,9360,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1 → Chunk 2</p>
+
+
+<p>读取 C1 的 CommittedKV，当前 Chunk 内完整可见。t = 0 重新计算并提交本 Chunk 的 K/V。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-4.svg"><img src="../assets/masks/lb-attn-mask-4.svg" alt="SelfAttention · Attention · Subsequent Chunk · C2 · Clean KV · 示例 6 × 12"></a>
+</details>
+
+
+
+<details><summary>满窗口 · C6 · DMD Probe 1–4</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,28080,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1 → Chunk 2 → Chunk 3 → Chunk 4 → Chunk 5 → Chunk 6</p>
+
+
+<p>18 个 Latent Frame 填满窗口，C1–C3 为 Sink。四次预测共用同一历史，不提交。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-5.svg"><img src="../assets/masks/lb-attn-mask-5.svg" alt="SelfAttention · Attention · 满窗口 · C6 · DMD Probe 1–4 · 示例 6 × 36"></a>
+</details>
+
+
+
+<details><summary>满窗口 · C6 · Clean KV</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,28080,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1 → Chunk 2 → Chunk 3 → Chunk 4 → Chunk 5 → Chunk 6</p>
+
+
+<p>18 个 Latent Frame 填满窗口，C1–C3 为 Sink。t = 0 重新计算并提交本 Chunk 的 K/V。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-6.svg"><img src="../assets/masks/lb-attn-mask-6.svg" alt="SelfAttention · Attention · 满窗口 · C6 · Clean KV · 示例 6 × 36"></a>
+</details>
+
+
+
+<details><summary>首次淘汰 · C7 · DMD Probe 1–4</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,28080,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1 → Chunk 2 → Chunk 3 → Chunk 5 → Chunk 6 → Chunk 7</p>
+
+
+<p>保留 C1–C3，移除 C4，再拼接 C5、C6 和当前 C7。四次预测共用同一历史，不提交。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-7.svg"><img src="../assets/masks/lb-attn-mask-7.svg" alt="SelfAttention · Attention · 首次淘汰 · C7 · DMD Probe 1–4 · 示例 6 × 36"></a>
+</details>
+
+
+
+<details><summary>首次淘汰 · C7 · Clean KV</summary>
+<p><b>RotatedQ</b> <code>[1,4680,40,128]</code>　<b>VisibleKV</b> <code>[1,28080,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　Chunk 1 → Chunk 2 → Chunk 3 → Chunk 5 → Chunk 6 → Chunk 7</p>
+
+
+<p>保留 C1–C3，移除 C4，再拼接 C5、C6 和当前 C7。t = 0 重新计算并提交本 Chunk 的 K/V。</p>
+
+
+<a href="../assets/masks/lb-attn-mask-8.svg"><img src="../assets/masks/lb-attn-mask-8.svg" alt="SelfAttention · Attention · 首次淘汰 · C7 · Clean KV · 示例 6 × 36"></a>
+</details>
 
 
 
 
-<p><a href="../assets/masks/lb-time.svg"><img src="../assets/masks/lb-time.svg" alt="AR · Chunk history · Q × K"></a></p>
+<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 
 
+<p>每个 Chunk 占 6 格，深线分隔 3 个 Latent Frame。每个 Latent Frame 的 1560 个位置缩为 2 格。淘汰的历史不再占列。对照<a href="#history">Chunk 索引</a>和<a href="#parallel">SP 分片</a>。</p>
 
-<p><a href="../assets/masks/lb-probe.svg"><img src="../assets/masks/lb-probe.svg" alt="DiT · C7 Self-Attention · Q × K"></a></p>
-
-
-
-<p><a href="../assets/masks/lb-cross.svg"><img src="../assets/masks/lb-cross.svg" alt="DiT · Cross-Attention · Q × K"></a></p>
-
-
-
-
-
-<p>图中 Self-Attention 只画实际进入计算的 Key。C1 仅读自身，C2 追加 6 个位置，C6 填满窗口。C7 按 C1、C2、C3、C5、C6、C7 排列，C4 不再占列。C7 的 1–2、3–4、5–6 分别来自第 19、20、21 个 Latent Frame。4 次 DMD Probe 和 t = 0 的 Clean KV 前向共用这一范围，仅最后一次提交。<a href="#text">CrossAttention</a> 用相同的 Query 单独读取 Text，T 个位置用 4 格示意。</p>
 
 
 
@@ -517,7 +630,7 @@ CameraTokens 在同一个 AR Block 内保持固定。CameraParams 表示一对�
 
 上层　[LingBotAttentionBlock · Camera 注入位置与三次残差 / CrossAttention](#lb-block)
 
-正文与表格　[KeyLinear → 2.6　CrossAttention · 文本路径](#text) · [ValueLinear → 2.6　CrossAttention · 文本路径](#text) · [QueryLinear → 1.2.4　Dense Backbone · 每层投影与相机参数](#layer-weights)
+正文与表格　[KeyLinear → 2.6　CrossAttention · 文本路径](#text) · [ValueLinear → 2.6　CrossAttention · 文本路径](#text) · [QueryLinear → 1.2.4　Dense Backbone · 每层投影与相机参数](#layer-weights) · [CrossAttention / Attention → 2.6.1　FA Mask · CrossAttention · Attention](#mask-cross)
 
 [![图 08　CrossAttention · 文本 K/V 复用](../assets/graphs/lb-cross.svg)](../assets/graphs/lb-cross.svg)
 
@@ -530,6 +643,48 @@ CrossInput 只产生 Query。文本投影在冷路径生成，命中时可复用
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L1671-L1723">Prompt 编码 · 1671-1723</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L1558-L1620">逐层文本投影 · 1558-1620</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/transformer.py#L709-L741">文本 K/V 命中 · 709-741</a></div>
+
+
+<a name="mask-cross"></a>
+
+<h4>2.6.1　FA Mask · CrossAttention · Attention</h4>
+
+
+
+返回关联图　[图 08 CrossAttention / Attention](#lb-cross)
+
+
+
+
+<a href="#lb-cross">↑ 返回架构图</a>
+
+<details><summary>First Chunk · 投影</summary>
+<p><b>QueryHeads</b> <code>[1,4680,40,128]</code>　<b>TextK / TextV</b> <code>[1,T,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　TextTokens</p>
+
+
+<p>当前视频 Query 只读 T 个文本位置。冷路径计算并保存每层的 TextK、TextV。</p>
+
+
+<a href="../assets/masks/lb-cross-mask-cross-1.svg"><img src="../assets/masks/lb-cross-mask-cross-1.svg" alt="CrossAttention · Attention · First Chunk · 投影 · 示例 6 × 4"></a>
+</details>
+
+
+
+<details><summary>Subsequent Chunk · 复用</summary>
+<p><b>QueryHeads</b> <code>[1,4680,40,128]</code>　<b>TextK / TextV</b> <code>[1,T,40,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　TextTokens</p>
+
+
+<p>以 C7 为例。文本缓存命中后仍执行 Attention，视频历史淘汰不影响文本序列。</p>
+
+
+<a href="../assets/masks/lb-cross-mask-cross-2.svg"><img src="../assets/masks/lb-cross-mask-cross-2.svg" alt="CrossAttention · Attention · Subsequent Chunk · 复用 · 示例 6 × 4"></a>
+</details>
 
 <a name="variants"></a>
 
@@ -592,8 +747,6 @@ CrossInput 只产生 Query。文本投影在冷路径生成，命中时可复用
 <h3>4.1　NPU · Ulysses SP4 与宽度切分</h3>
 
 
-
-返回关联图　[图 07 Attention](#lb-attn)
 
 
 <p>上游 a2_sp4 使用 4 卡 BF16、TP1、Ulysses SP4、Eager，Text Encoder 按模块卸载。每卡 1170 个位置和 40 个头，经 AllToAll 变为完整 4680 个位置与 10 个头，计算后做逆交换。WanDecoder 按宽度切分。a2_sp8 是独立配置，按 8 卡均分则为 585 个位置和 5 个本地 Attention 头。</p>

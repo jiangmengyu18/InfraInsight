@@ -31,6 +31,16 @@ def graph(match):
             f"\n\n{legend}\n\n[Mermaid 源码]({base}.mmd)\n\n")
 
 
+def mask_reader(match):
+    # GitHub sanitizes scripts. Keep each stage as a native disclosure.
+    block = match.group()
+    back = re.search(r'<a class="fa-return".*?</a>', block)[0]
+    entries = re.findall(r'<details data-stage="[^>]*>(.*?)</details>', block, re.S)
+    panels = ["<details>" + entry + "</details>" for entry in entries]
+    assert len(panels) == block.count("<details")
+    return "\n\n" + back + "\n\n" + "\n\n".join(panels) + "\n\n"
+
+
 for report in sorted((root / "reports").glob("*.html")):
     html = report.read_text(encoding="utf8")
     title = re.search(r"<title>(.*?)</title>", html)[1]
@@ -81,8 +91,7 @@ for report in sorted((root / "reports").glob("*.html")):
         body = re.sub(r'<div class="panel"><div class="line">.*?</p></div>',
                       '<p>First Chunk 的视频 K/V 长度为 2337 + T。Subsequent Chunk 从 4090 + T 增至 12855 + T。'
                       'First Chunk 额外执行 PortraitPrefill 和 CleanForward。</p>', body, flags=re.S)
-        body = re.sub(r'<div class="fa-grid">(.*?)</div>',
-                      lambda m: '\n\n<p>' + m[1].replace('</a><a', '</a></p>\n\n<p><a') + '</p>\n\n', body)
+        body = re.sub(r'<!-- fa [^>]+-->.*?<!-- /fa -->', mask_reader, body, flags=re.S)
         body = HEADING.sub(render_heading, body)
         body = re.sub(r' (class|style|id|data-tensor)="[^"]*"', '', body)
         body = re.sub(r'</(p|h[34]|details)>', r'</\1>\n\n', body)

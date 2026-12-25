@@ -85,6 +85,9 @@ function jump(key, title, fn) {
   return link;
 }
 function descend(from, link) {
+  if (from === 'vi-editstep' && link.to === 'mask-target-pro') {
+    maskViews.get(link.to)?.('phase',link.op);
+  }
   navigate(link.to, [...routeFor(from), {from, to:link.to, id:link.id, op:callSite(link), kind:link.kind}]);
 }
 const detailReturn = make('div','detail-return');
@@ -257,3 +260,48 @@ function setupEditingTrace(panel) {
 }
 const editTrace = document.getElementById('edit-trace');
 if (editTrace) setupEditingTrace(editTrace);
+
+// Each panel follows one attention call. Static details remain usable without JS.
+const maskViews = new Map();
+for (const panel of document.querySelectorAll('.fa-panel')) {
+  const entries = Array.from(panel.querySelectorAll('details'));
+  const controls = make('div','fa-controls');
+  const status = make('div','fa-status');
+  status.setAttribute('aria-live','polite');
+  panel.prepend(controls, status);
+  let selected = entries[0];
+  const selectors = [];
+  for (const [field, name] of [['stage','执行阶段'],['phase','前向']]) {
+    const values = [...new Set(entries.map(entry => entry.dataset[field]))];
+    if (values.length < 2) continue;
+    const group = make('div','fa-options');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label',name);
+    group.append(make('span','',name));
+    for (const value of values) {
+      const button = make('button','',value);
+      button.type = 'button';
+      button.onclick = () => select(field, value);
+      selectors.push({field, value, button});
+      group.append(button);
+    }
+    controls.append(group);
+  }
+  function select(field, value) {
+    if (field) {
+      const matches = entries.filter(entry => entry.dataset[field] === value);
+      const other = field === 'stage' ? 'phase' : 'stage';
+      selected = matches.find(entry => entry.dataset[other] === selected.dataset[other]) || matches[0] || selected;
+    }
+    for (const entry of entries) {
+      entry.hidden = entry !== selected;
+      entry.open = !entry.hidden;
+    }
+    for (const item of selectors) item.button.setAttribute('aria-pressed',String(selected.dataset[item.field] === item.value));
+    status.textContent = selected.querySelector('summary').textContent +
+      (selected.querySelector('img') ? '　·　示例 ' + selected.querySelector('img').alt.split('示例 ').pop() : '　·　未调用 FA');
+  }
+  panel.classList.add('fa-live');
+  maskViews.set(panel.dataset.fa,select);
+  select();
+}
