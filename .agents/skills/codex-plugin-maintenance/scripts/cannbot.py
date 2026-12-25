@@ -90,7 +90,7 @@ def profiles(root=SOURCE):
 if __name__=="__main__":
     data=inventory(sys.argv[1:]==["--apply"])
     print({k:len(v) for k,v in data.items()})
-    for k in ("missing","invalid","conflicts","stale"):
+    for k in ("missing","invalid","conflicts","pending","stale"):
         if data[k]: print(k,data[k][:12])
     chips=profiles()
     print(chips)

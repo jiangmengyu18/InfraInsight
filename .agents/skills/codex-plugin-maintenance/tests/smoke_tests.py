@@ -81,6 +81,12 @@ class Tests(unittest.TestCase):
             for invalid in (dict(valid,from_cache=True),dict(valid,available_version="0.8.0"),dict(valid,ok=False)):
                 self.assertIsNone(channels.fallback("0.2.0",lambda *_:invalid)[1])
 
+    def test_token_efficiency_context(self):
+        for msg in ("Token 布局", "tokenizer", "每个 token 的维度", "Token 数量", "减少 Token 维度", "节Token", "省 tokenizer"):
+            self.assertNotIn("efficiency", delta.signals(msg))
+        for msg in ("节省 Token", "减少token", "token 用量", "TOKEN budget", "save tokens", "重复读取"):
+            self.assertIn("efficiency", delta.signals(msg))
+
     def test_wrapper_categories(self):
         self.assertEqual(delta.category("exec",{"input":"await tools.exec_command({})"}),"wrapper_exec_command")
         self.assertEqual(delta.category("functions.exec",{"input":"tools.web__run({}); tools.exec_command({})"}),"mixed_wrapper")

@@ -52,7 +52,11 @@ def signals(text):
     rules={"correction":r"不对|有误|纠正|应该是|不是这个|说错|搞错|不需要|改成|不要再|不符合|wrong|incorrect",
            "confusion":r"为什么|怎么会|不明白|不理解|没懂|疑问|困惑|why\b",
            "failure":r"漏调|调用失败|没有调用|忘记使用|报错|超时|没生效|失败|无法|异常|error|failed",
-           "efficiency":r"重复|冗余|太慢|提效|耗时|浪费|token|反复"}
+           "efficiency":(
+               r"重复|冗余|太慢|提效|耗时|浪费|反复"
+               r"|(?:节省|消耗|花费|省|费|cost of|save)\s*tokens?(?![a-z_])"
+               r"|(?<![a-z_])tokens?\s*(?:开销|消耗|成本|预算|用量|太多|usage|cost|budget)"
+               r"|(?:减少|降低)\s*tokens?\s*(?:[?？。！!,，]|$)")}
     return [key for key,pattern in rules.items() if re.search(pattern,text,re.I)]
 
 
