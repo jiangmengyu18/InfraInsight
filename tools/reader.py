@@ -7,7 +7,7 @@ from contents import HEADING, number_headings
 root = Path(__file__).resolve().parents[1]
 reader = root / "read"
 reader.mkdir(exist_ok=True)
-index = ["# InfraInsight · 模型架构与推理", "选择模型进入报告。点击结构图可查看原图，图下附有 Mermaid 源码。"]
+index = ["# InfraInsight · 模型结构分析", "选择模型进入报告。点击结构图可查看原图，图下附有 Mermaid 源码。"]
 
 
 def site(link):
@@ -97,5 +97,5 @@ for report in sorted((root / "reports").glob("*.html")):
         body = re.sub(r'</(p|h[34]|details)>', r'</\1>\n\n', body)
         assert '<button' not in body and '<figure' not in body and '<script' not in body
         out.append(f'<a name="{key}"></a>\n\n## {heading}\n\n{body.strip()}')
-    (reader / (report.stem + ".md")).write_text("\n\n".join(out)+"\n", encoding="utf8")
-(reader / "README.md").write_text("\n\n".join(index)+"\n", encoding="utf8")
+    (reader / (report.stem + ".md")).write_text("\n\n".join(out)+"\n", encoding="utf8", newline="\n")
+(reader / "README.md").write_text("\n\n".join(index)+"\n", encoding="utf8", newline="\n")

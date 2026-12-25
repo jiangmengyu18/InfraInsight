@@ -1,4 +1,4 @@
-# InfraInsight · 模型架构与推理
+# InfraInsight · 模型结构分析
 
 选择模型进入报告。点击结构图可查看原图，图下附有 Mermaid 源码。
 
