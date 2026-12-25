@@ -97,12 +97,21 @@ def request_key(file,begin):
     return hashlib.sha256(f"{file}:{begin}".encode()).hexdigest()
 
 
-def collect(home=HOME,state=STATE,manager="",metrics=None,review=None):
+def collect(home=HOME,state=STATE,manager="",metrics=None,review=None,checkpoint=None):
     path=state/"offsets.json"
-    old=json.loads(path.read_text("utf8")) if path.exists() else None
+    counts=Counter()
+    try:
+        old=json.loads(path.read_text("utf8")) if path.exists() else None
+        if path.exists() and (not isinstance(old,dict) or not isinstance(old.get("_automated",{}),dict)
+                or any(type(v)!=int or v<0 for k,v in old.items() if k.endswith(".jsonl"))):
+            raise ValueError("invalid offsets")
+    except ValueError:
+        import time
+        path.rename(state/f"offsets.invalid-{time.time_ns()}.json")
+        old=None
+        counts["cursor_rebuilt"]=1
     current=dict(old or {})
     modes=dict(current.get("_automated",{}))
-    counts=Counter()
     blocked=archived(home)
     for f in sorted((home/"sessions").rglob("*.jsonl")):
         if f.is_symlink() or is_archived(f,blocked) or not f.resolve().is_relative_to((home/"sessions").resolve()):
@@ -225,27 +234,62 @@ def collect(home=HOME,state=STATE,manager="",metrics=None,review=None):
         current["_manager"]=manager
     if modes:
         current["_automated"]=modes
-    if old!=current:
+    if checkpoint is not None:
+        checkpoint(current,dict(counts))
+    elif old!=current:
         save(path,current)
     return dict(counts)
+
+
+def capabilities(index):
+    names={}
+    descriptions={}
+    for rel,entry in index.items():
+        names.setdefault(entry["name"],[]).append(rel)
+        if entry["description"]:
+            descriptions.setdefault(entry["description"],set()).add(entry["name"])
+    return {"entries":len(index),"by_name":names,
+            "same_name":{k:sorted(v) for k,v in names.items() if len(v)>1},
+            "same_description":[sorted(v) for v in descriptions.values() if len(v)>1]}
 
 
 def descriptions(home=HOME,state=STATE):
     path=state/"descriptions.json"
     old=json.loads(path.read_text("utf8")) if path.exists() else {}
     now={}
+    index={}
     for base in (home/"skills",home/"plugins/cache"):
         for p in base.rglob("SKILL.md"):
             try:
-                header=p.read_text("utf-8-sig").split("---",2)[1]
+                with p.open(encoding="utf-8-sig") as stream:
+                    header=stream.read(16384).split("---",2)[1]
+                name=re.search(r"(?m)^name:\s*['\"]?([A-Za-z0-9_.-]+)",header)
+                desc=re.search(r"(?ms)^description:[ \t]*(.*?)(?=^\S|\Z)",header)
+                if name:
+                    norm=" ".join(desc[1].casefold().split()) if desc else ""
+                    index[p.relative_to(home).as_posix()]={"name":name[1],
+                        "description":hashlib.sha256(norm.encode()).hexdigest() if norm else ""}
                 policy=p.parent/"agents/openai.yaml"
                 source=header.encode()+(policy.read_bytes() if policy.exists() else b"")
                 now[p.relative_to(home).as_posix()]=hashlib.sha256(source).hexdigest()
             except (OSError,IndexError,UnicodeError):
                 now[p.relative_to(home).as_posix()]="unreadable"
+    catalog=state/"capabilities.json"
+    expected=capabilities(index)
+    try:
+        previous=json.loads(catalog.read_text("utf8"))
+    except (OSError,ValueError):
+        previous=None
+    if previous!=expected:
+        save(catalog,expected)
     if now!=old:
         save(path,now)
     return {"baseline":len(now)} if not old else sorted(k for k in old.keys()|now.keys() if now.get(k)!=old.get(k))
 
-if __name__=="__main__":
+if __name__=="__main__" and sys.argv[1:]==["capabilities"]:
+    descriptions()
+    catalog=json.loads((STATE/"capabilities.json").read_text("utf8"))
+    catalog.pop("by_name",None)
+    print(json.dumps(catalog,ensure_ascii=False))
+elif __name__=="__main__":
     print(json.dumps(dict(events=collect(manager=sys.argv[1] if len(sys.argv)>1 else ""),skill_metadata=descriptions()),ensure_ascii=False))

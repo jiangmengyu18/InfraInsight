@@ -3,11 +3,11 @@ import hashlib, json, re, sys, time
 from pathlib import Path
 from core import ROOT, STATE, save
 
-KINDS={"structure":7*86400,"hardware":86400,"environment":3600}
-FIELDS={"structure":{"model","revision","input","precision","parallelism","tool"},
+KINDS={"symbols":7*86400,"structure":7*86400,"hardware":86400,"environment":3600}
+FIELDS={"symbols":{"revision","tool"},"structure":{"model","revision","input","precision","parallelism","tool"},
         "hardware":{"host","device","driver","topology","tool"},
         "environment":{"host","image","runtime","tool"}}
-DATA={"structure":{"parameters","layers","shapes","weights","operators","kv_heads","heads","flops"},
+DATA={"symbols":{"symbols"},"structure":{"parameters","layers","shapes","weights","operators","kv_heads","heads","flops"},
       "hardware":{"device_count","memory_bytes","bandwidth","compute","model","topology"},
       "environment":{"versions","capabilities","available_tools"}}
 
@@ -24,6 +24,13 @@ def cache_key(kind,scope):
     return digest([1,kind,scope])
 
 
+def valid_symbols(data):
+    return (isinstance(data,dict) and isinstance(data.get("symbols"),list)
+            and all(isinstance(row,list) and len(row)==3 and isinstance(row[0],str)
+                    and row[0].isidentifier() and type(row[1])==type(row[2])==int
+                    and 0<row[1]<=row[2] for row in data["symbols"]))
+
+
 def share(kind,scope,data=None,state=STATE,now=None):
     """Scope is hashed. Only non-sensitive, stable summaries may be supplied."""
     key=cache_key(kind,scope)
@@ -31,6 +38,8 @@ def share(kind,scope,data=None,state=STATE,now=None):
     folder=state/"shared"/kind
     path=folder/(key+".json")
     if data is not None:
+        if kind=="symbols" and not valid_symbols(data):
+            raise ValueError("invalid symbol rows")
         if not isinstance(data,dict) or not data or not data.keys()<=DATA[kind]:
             raise ValueError("unexpected fields")
         encoded=json.dumps(data,allow_nan=False,ensure_ascii=False)
@@ -42,6 +51,8 @@ def share(kind,scope,data=None,state=STATE,now=None):
     try:
         obj=json.loads(path.read_text("utf8"))
         age=now-obj["created"]
+        if kind=="symbols" and not valid_symbols(obj["value"]):
+            return {"hit":False}
         if 0<=age<KINDS[kind] and obj["check"]==digest([key,obj["created"],obj["value"]]):
             return {"hit":True,"age_seconds":int(age),"value":obj["value"]}
     except (OSError,ValueError,KeyError,TypeError):
@@ -49,9 +60,36 @@ def share(kind,scope,data=None,state=STATE,now=None):
     return {"hit":False}
 
 
+def log_index(stats,state=STATE):
+    import uuid
+    save(state/"index-usage"/(uuid.uuid4().hex+".json"),
+         {k:stats[k] for k in ("files","eligible","hits","parsed","errors","cache_errors","elapsed_ms")})
+
+
+def index_summary(state,now):
+    totals={}
+    for f in (state/"index-usage").glob("*.json"):
+        try:
+            if f.is_symlink() or not f.resolve().is_relative_to(state.resolve()):
+                continue
+            if now-f.stat().st_mtime>7*86400:
+                f.unlink()
+                continue
+            data=json.loads(f.read_text("utf8"))
+            for k in ("files","eligible","hits","parsed","errors","cache_errors","elapsed_ms"):
+                totals[k]=totals.get(k,0)+data[k]
+        except (OSError,ValueError,KeyError,TypeError):
+            continue
+    if totals.get("eligible"):
+        totals["hit_pct"]=round(100*totals["hits"]/totals["eligible"],1)
+    return totals
+
+
 def prune(state,now):
-    for kind,ttl in KINDS.items():
-        for f in (state/"shared"/kind).glob("*.json"):
+    folders={state/"shared"/kind:ttl for kind,ttl in KINDS.items()}
+    folders[state/"handoffs"]=7*86400
+    for directory,ttl in folders.items():
+        for f in directory.glob("*.json"):
             try:
                 if (re.fullmatch("[a-f0-9]{64}",f.stem) and not f.is_symlink()
                         and f.resolve().is_relative_to(state.resolve()) and now-f.stat().st_mtime>ttl):
@@ -143,6 +181,53 @@ def effects(rows,changes):
     return out
 
 
+def handoff(project,task,revision,note=None,state=STATE,now=None):
+    """Link a small private project summary, never copy its contents to shared state."""
+    root=Path(project).resolve(strict=True)
+    if not root.is_dir() or not task.strip() or revision.strip().lower() in ("","latest","unknown"):
+        raise ValueError("require project, task and exact revision")
+    key=digest([str(root),task,revision])
+    path=state/"handoffs"/(key+".json")
+    now=time.time() if now is None else now
+    try:
+        old=json.loads(path.read_text("utf8")) if note is None else None
+        rel=Path(old["note"] if old is not None else note)
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError("relative private note required")
+        src=(root/rel).resolve(strict=True)
+        if not src.is_relative_to(root) or src.suffix!=".json" or src.stat().st_size>16384:
+            raise ValueError("invalid handoff file")
+        raw=src.read_bytes()
+        signature=hashlib.sha256(raw).hexdigest()
+        if note is None and (old["sha"]!=signature or not 0<=now-old["time"]<7*86400):
+            return {"hit":False,"reason":"expired or changed"}
+        doc=json.loads(raw.decode("utf-8-sig"))
+        if (not isinstance(doc,dict) or set(doc)!={"verified","open","artifacts","revision","task"}
+                or doc["revision"]!=revision or doc["task"]!=task):
+            raise ValueError("task or revision mismatch")
+        for field in ("verified","open","artifacts"):
+            if not isinstance(doc[field],list) or len(doc[field])>10 or not all(
+                    isinstance(s,str) and len(s)<=240 for s in doc[field]):
+                raise ValueError("bounded lists of short strings required")
+        artifacts={}
+        for name in doc["artifacts"]:
+            target=(root/name).resolve(strict=True)
+            if Path(name).is_absolute() or not target.is_relative_to(root) or not target.is_file():
+                raise ValueError("invalid artifact")
+            stat=target.stat()
+            artifacts[name]=[stat.st_size,stat.st_mtime_ns]
+        if note is None:
+            if old["artifacts"]!=digest(artifacts):
+                return {"hit":False,"reason":"artifact changed"}
+            return {"hit":True,"untrusted_local_summary":doc}
+        save(path,dict(note=rel.as_posix(),time=now,sha=signature,artifacts=digest(artifacts)))
+        return {"stored":True}
+    except (OSError,KeyError,TypeError,ValueError):
+        if note is not None:
+            raise
+        return {"hit":False,"reason":"missing or invalid"}
+
+
 def daily(rows,state=STATE):
     now=time.time()
     prune(state,now)
@@ -155,12 +240,14 @@ def daily(rows,state=STATE):
         except (OSError,ValueError,KeyError,TypeError):
             continue
     latest=dict(sorted(changes.items(),key=lambda kv:kv[1])[-5:])
-    return {"skills":skill_sizes(state,True),"comparable_tools":compare(rows),"fix_windows":effects(rows,latest)}
+    return {"index_7d":index_summary(state,now),"skills":skill_sizes(state,True),"comparable_tools":compare(rows),"fix_windows":effects(rows,latest)}
 
 
 if __name__=="__main__":
     args=sys.argv[1:]
-    if args==["audit"]:
+    if (len(args)==5 and args[0]=="handoff") or (len(args)==4 and args[0]=="resume"):
+        result=handoff(*args[1:])
+    elif args==["audit"]:
         result=skill_sizes()
     elif args==["baseline"]:
         result=skill_sizes(record=True)
@@ -168,5 +255,5 @@ if __name__=="__main__":
         obj=json.loads(Path(args[2]).read_text("utf-8-sig"))
         result=share(args[1],obj["scope"],obj["data"] if args[0]=="put" else None)
     else:
-        raise SystemExit("audit | baseline | put/get structure|hardware|environment local.json")
+        raise SystemExit("handoff PROJECT TASK REV NOTE | resume PROJECT TASK REV | audit | baseline | put/get structure|hardware|environment local.json")
     print(json.dumps(result,ensure_ascii=False))

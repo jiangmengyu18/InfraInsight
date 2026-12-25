@@ -228,6 +228,74 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(a["duplicate_lines"]),1)
         self.assertEqual(a["growth"]["demo"]["bytes"],62)
 
+    def test_resume_scan(self):
+        folder=self.h/"sessions"
+        folder.mkdir()
+        log=folder/"one.jsonl"
+        log.write_bytes(b"")
+        delta.collect(self.h,self.state)
+        log.write_bytes(b'{"type":"response_item","payload":{"type":"message","role":"user","content":"test feedback"}}\n')
+        with patch.object(efficiency,"restore_checkpoint",side_effect=[False,OSError("interrupt")]):
+            with self.assertRaises(OSError):
+                efficiency.start("manager",self.h,self.state)
+        self.assertNotIn("test feedback",(self.state/"scan-pending.json").read_text())
+        result=efficiency.start("manager",self.h,self.state)
+        self.assertTrue(result["recovered"])
+        self.assertEqual(result["review_count"],1)
+        efficiency.finish(self.state)
+        self.assertFalse(delta.collect(self.h,self.state))
+        (self.state/"offsets.json").write_text("{")
+        self.assertEqual(delta.collect(self.h,self.state),{"cursor_rebuilt":1,"baseline":1})
+        self.assertEqual(len(list(self.state.glob("offsets.invalid*"))),1)
+
+    def test_handoff(self):
+        import quality as q
+        data={"verified":["shape"],"open":["profile"],"revision":"r1","task":"demo","artifacts":["result.md"]}
+        note=self.h/"local.json"
+        core.save(note,data)
+        (self.h/"result.md").write_text("abc")
+        def resume():
+            return q.handoff(self.h,"demo","r1",state=self.state,now=2)
+        q.handoff(self.h,"demo","r1",note.name,self.state,1)
+        self.assertTrue(resume()["hit"])
+        self.assertFalse(q.handoff(self.h,"demo","r2",state=self.state,now=2)["hit"])
+        self.assertFalse(q.handoff(self.h,"demo","r1",state=self.state,now=999999)["hit"])
+        (self.h/"result.md").write_text("new results")
+        self.assertFalse(resume()["hit"])
+        with self.assertRaises(ValueError):
+            q.handoff(self.h,"demo","r1","../outside.json",self.state,1)
+
+    def test_capability_aliases(self):
+        for path,name in [("skills/a","one"),("skills/b","one"),("plugins/cache/c","two")]:
+            f=self.h/path/"SKILL.md"
+            f.parent.mkdir(parents=True)
+            f.write_text("---\nname: "+name+"\ndescription: shared text\n---\n")
+        delta.descriptions(self.h,self.state)
+        raw=(self.state/"capabilities.json").read_text()
+        self.assertNotIn("shared text",raw)
+        data=json.loads(raw)
+        self.assertEqual(len(data["same_name"]["one"]),2)
+        self.assertEqual(data["same_description"],[["one","two"]])
+        (self.state/"capabilities.json").write_text("{")
+        self.assertFalse(delta.descriptions(self.h,self.state))
+        self.assertEqual(json.loads((self.state/"capabilities.json").read_text()),data)
+
+    def test_stop_repeat(self):
+        import time
+        for i in range(2):
+            core.save(self.state/"fixes"/"example"/f"{i}.json",dict(
+                time=time.time(),issue=efficiency.issue_key("model.shape"),commit=str(i)*40))
+        self.assertTrue(efficiency.recurrence("model.shape",self.state)["review_before_change"])
+        self.assertFalse(efficiency.recurrence("model.other",self.state)["review_before_change"])
+
+    def test_symbol_integrity(self):
+        import quality as q
+        scope={"project":"p","revision":"v","tool":"t"}
+        q.share("symbols",scope,{"symbols":[["Foo",1,3]]},self.state)
+        self.assertTrue(q.share("symbols",scope,state=self.state)["hit"])
+        with self.assertRaises(ValueError):
+            q.share("symbols",scope,{"symbols":[["Foo",3,1]]},self.state)
+
     def test_delta(self):
         f=self.h/"sessions/one.jsonl"
         f.parent.mkdir()

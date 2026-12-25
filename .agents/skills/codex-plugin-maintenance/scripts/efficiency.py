@@ -50,7 +50,27 @@ def source_key(thread,home=HOME):
     return None
 
 
-def record_fix(key,commit,state=STATE,root=ROOT):
+def issue_key(issue):
+    if not re.fullmatch(r"[a-z][a-z0-9.-]{2,63}",issue):
+        raise ValueError("use a short generic issue name")
+    from quality import digest
+    return digest(issue)
+
+
+def recurrence(issue,state=STATE):
+    key=issue_key(issue)
+    commits=set()
+    for f in (state/"fixes").glob("*/*.json"):
+        try:
+            r=json.loads(f.read_text("utf8"))
+            if r.get("issue")==key and 0<=time.time()-r["time"]<=30*86400:
+                commits.add(r["commit"])
+        except (ValueError,OSError,TypeError,KeyError,AttributeError):
+            continue
+    return {"fixes":len(commits),"review_before_change":len(commits)>=2}
+
+
+def record_fix(key,commit,state=STATE,root=ROOT,issue=None):
     """One receipt per fix, separate files allow concurrent windows."""
     if not re.fullmatch("[0-9a-f]{64}",key) or not re.fullmatch("[0-9a-f]{7,40}",commit):
         raise ValueError("require request key and commit")
@@ -61,7 +81,9 @@ def record_fix(key,commit,state=STATE,root=ROOT):
     paths=git("diff-tree","--root","--no-commit-id","--name-only","-r",sha).splitlines()
     if not any(path.startswith(".agents/skills/") for path in paths):
         raise ValueError("no managed skill change")
-    save(state/"fixes"/key/(sha+".json"),{"commit":sha,"time":time.time()})
+    receipt=state/"fixes"/key/(sha+".json")
+    if not receipt.exists():
+        save(receipt,{"commit":sha,"time":time.time(),"issue":issue_key(issue) if issue else None})
     return sha
 
 
@@ -72,21 +94,45 @@ def attach_fixes(row,item,state):
         row["verified_commits"]=commits
 
 
+def restore_checkpoint(state):
+    path=state/"scan-pending.json"
+    if not path.exists():
+        return False
+    batch=json.loads(path.read_text("utf8"))
+    save(state/"review-index.json",batch["index"])
+    save(state/"running.json",batch["record"])
+    save(state/"offsets.json",batch["offsets"])
+    path.unlink()
+    return True
+
+
 def start(manager, home=HOME, state=STATE):
     if not manager.strip():
         raise ValueError("management session id required")
     path=state/"running.json"
+    if restore_checkpoint(state):
+        return {"recovered":True,**json.loads(path.read_text("utf8"))}
     if path.exists():
         return {"unfinished":json.loads(path.read_text("utf8"))}
     started=time.time()
     metrics=Counter()
     review=[]
-    events=collect(home,state,manager,metrics,review)
-    review.sort(key=lambda r:not bool(r["tags"]))
-    save(state/"review-index.json",dict(started=started,items=review))
-    record={"started":started,"events":events,"review_count":len(review),"flagged":sum(bool(r["tags"]) for r in review),"metrics":dict(metrics)}
-    save(path,record)
-    return {**record,"skill_metadata":descriptions(home,state)}
+    def checkpoint(offsets,events):
+        review.sort(key=lambda r:not bool(r["tags"]))
+        record={"started":started,"events":events,"review_count":len(review),
+                "flagged":sum(bool(r["tags"]) for r in review),"metrics":dict(metrics)}
+        save(state/"scan-pending.json",dict(record=record,offsets=offsets,
+                                             index=dict(started=started,items=review)))
+    collect(home,state,manager,metrics,review,checkpoint)
+    restore_checkpoint(state)
+    record=json.loads(path.read_text("utf8"))
+    result={**record,"skill_metadata":descriptions(home,state)}
+    catalog=state/"capabilities.json"
+    if catalog.exists():
+        data=json.loads(catalog.read_text("utf8"))
+        result["capabilities"]={"entries":data["entries"],"names":len(data["by_name"]),
+                                "same_name":len(data["same_name"]),"same_description":len(data["same_description"])}
+    return result
 
 
 def finish(state=STATE):
@@ -181,8 +227,10 @@ def review_page(page=1,context=None,home=HOME,state=STATE):
 if __name__=="__main__":
     if sys.argv[1:]==["source"]:
         result={"key":source_key(os.environ.get("CODEX_THREAD_ID",""))}
-    elif len(sys.argv)==4 and sys.argv[1]=="record-fix":
-        result={"commit":record_fix(sys.argv[2],sys.argv[3])}
+    elif len(sys.argv)==3 and sys.argv[1]=="check-issue":
+        result=recurrence(sys.argv[2])
+    elif len(sys.argv) in (4,5) and sys.argv[1]=="record-fix":
+        result={"commit":record_fix(sys.argv[2],sys.argv[3],issue=sys.argv[4] if len(sys.argv)==5 else None)}
     elif len(sys.argv)==3 and sys.argv[1]=="start":
         result=start(sys.argv[2])
     elif len(sys.argv)==3 and sys.argv[1]=="baseline-manager":
@@ -194,5 +242,5 @@ if __name__=="__main__":
     elif sys.argv[1:]==["finish"]:
         result=finish()
     else:
-        raise SystemExit("source | record-fix KEY SHA | start SESSION_ID | review PAGE | context ID | finish")
+        raise SystemExit("source | check-issue ISSUE | record-fix KEY SHA [ISSUE] | start SESSION_ID | review PAGE | context ID | finish")
     print(json.dumps(result,ensure_ascii=False))
