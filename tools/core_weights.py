@@ -73,6 +73,8 @@ def render(model, listing, seen):
              + "</tr></thead><tbody>"]
     for line in listing.strip().splitlines():
         graph, op, group, key, *logical = line.split()
+        # Validate the operator against the graph even when a task has its own section.
+        graph, _, section = graph.partition("#")
         source = (ROOT / "assets/graphs" / f"{graph}.mmd").read_text(encoding="utf8")
         assert op in re.findall(r'\["([\w.]+)(?: ×\d+)?"\]', source), (graph, op)
         key, _, width = key.partition("@")
@@ -104,7 +106,7 @@ def render(model, listing, seen):
                 label = {0: "Pro", 3: "Mini", 8: "Refiner"}[group] + " · "
             else:
                 label = groups[group]["name"].split(" · ")[0] + " · "
-        lines.append(f'<tr><td>{label}<a href="#{graph}">{op}</a></td><td><code>{escape(key)}</code></td>'
+        lines.append(f'<tr><td>{label}<a href="#{section or graph}">{op}</a></td><td><code>{escape(key)}</code></td>'
                      f'<td>[{dims}]</td>{disk}<td>{count}</td></tr>')
     return "\n".join(lines + ["</tbody></table></div>"])
 

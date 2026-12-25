@@ -12,7 +12,7 @@
 <a href="#moe"><span>Pro MoE · 每层</span><b>Top-K = 8</b><span>256 Routed Experts · 0 Shared Experts</span></a>
 <a href="#mini"><span>Mini Backbone</span><b>24 Dense</b><span>24 Layers</span></a>
 </div></section>
-<nav aria-label="章节目录"><strong>目录</strong><div class="toc-list"><div class="toc-group"><a class="chapter" href="#spec"><span>00</span>模型介绍与系列规格</a><a class="subsection" href="#output-spec"><span>0.1　</span>视频与音频输出规格</a></div><div class="toc-group"><a class="chapter" href="#path"><span>01</span>整体架构与张量流</a><a class="subsection" href="#architecture"><span>1.1　</span>模型整体架构</a><a class="subsection" href="#core-weights"><span>1.2　</span>模型参数与分模块权重分析</a><a class="detail" href="#weight-summary"><span>1.2.1　</span>系列模型参数量与权重大小</a><a class="detail" href="#weights"><span>1.2.2　</span>权重布局与逐层明细</a><a class="detail" href="#core-pro"><span>1.2.3　</span>Backbone 权重 Shape</a><a class="detail" href="#attention-weights"><span>1.2.4　</span>Attention 权重 Shape</a><a class="detail" href="#backbone-weights"><span>1.2.5　</span>MoE 路由与专家权重 Shape</a><a class="detail" href="#core-other"><span>1.2.6　</span>Refiner 权重 Shape</a><a class="detail" href="#video-vae"><span>1.2.7　</span>VAE 权重 Shape 与卷积参数</a><a class="subsection" href="#shape-example"><span>1.3　</span>符号与数值对照 · 5 秒 Avatar Pro</a><a class="subsection" href="#schedule"><span>1.4　</span>流式与离线调度</a><a class="subsection" href="#avatar-stream"><span>1.5　</span>Avatar Pro · First Chunk 与 Subsequent Chunk</a><a class="detail" href="#projections"><span>1.5.1　</span>条件张量与投影</a><a class="detail" href="#tensor-layout"><span>1.5.2　</span>First Chunk 与 Subsequent Chunk 的张量布局</a><a class="detail" href="#layer-spec"><span>1.5.3　</span>层数与专家规格</a><a class="subsection" href="#editing-stream"><span>1.6　</span>Editing Pro · First Chunk 与 Subsequent Chunk</a><a class="subsection" href="#refine-stream"><span>1.7　</span>流式调度 · Refiner、解码与 AnchorLatent 更新</a><a class="detail" href="#frame-output"><span>1.7.1　</span>有效 Video Frame 裁剪与 RGB24 输出</a></div><div class="toc-group"><a class="chapter" href="#modules"><span>02</span>核心模块与推理机制</a><a class="subsection" href="#condition"><span>2.1　</span>条件编码与视频编解码</a><a class="detail" href="#text-projection"><span>2.1.1　</span>T5Gemma 与文本投影</a><a class="detail" href="#audio-encoding"><span>2.1.2　</span>DAC 与 Wav2Vec2</a><a class="detail" href="#video-codecs"><span>2.1.3　</span>Wan2.2 与 LightVAE</a><a class="subsection" href="#block"><span>2.2　</span>Avatar Pro · Backbone</a><a class="detail" href="#portrait-prefill"><span>2.2.1　</span>PortraitPrefill · 肖像与条件写入</a><a class="detail" href="#decode-chunk"><span>2.2.2　</span>DecodeChunk · 速度预测与 Euler 更新</a><a class="detail" href="#steps"><span>2.2.3　</span>First Chunk · CleanForward 与固定前缀写回</a><a class="detail" href="#kv-window"><span>2.2.4　</span>Subsequent Chunk · 音视频历史与滑动窗口</a><a class="detail" href="#avatar-chunks"><span>2.2.5　</span>Chunk 索引 · 源码推演</a><a class="subsection" href="#moe-block"><span>2.3　</span>Avatar Pro · MoEBlock</a><a class="detail" href="#residual-block"><span>2.3.1　</span>单层残差结构</a><a class="detail" href="#mask"><span>2.3.2　</span>MoEAttention.avatar · 音视频分支与 FA Mask</a><a class="detail" href="#positions"><span>2.3.3　</span>RoPE · 视频三轴与音频时间轴</a><a class="detail" href="#moe"><span>2.3.4　</span>MoE · 专家路由与 TP4</a><a class="subsection" href="#editing"><span>2.4　</span>Editing Pro · Backbone</a><a class="detail" href="#mask-edit"><span>2.4.1　</span>Static Prefill · 静态条件与 FA Mask</a><a class="detail" href="#mask-target-pro"><span>2.4.2　</span>EditChunk · 两次前向与 FA Mask</a><a class="detail" href="#edit-history"><span>2.4.3　</span>目标 KV 写回与滑动窗口</a><a class="detail" href="#edit-chunks"><span>2.4.4　</span>Chunk 索引 · 源码推演</a><a class="subsection" href="#mini"><span>2.5　</span>Mini · 24 层 Dense Backbone</a><a class="detail" href="#mask-mini"><span>2.5.1　</span>Avatar Mini · Conditions 与 Video FA Mask</a><a class="detail" href="#mask-target-mini"><span>2.5.2　</span>Editing Mini · Target 与 Source FA Mask</a><a class="detail" href="#mini-ffn"><span>2.5.3　</span>Dense FFN</a><a class="subsection" href="#refine"><span>2.6　</span>Refiner · Avatar 与 Editing</a><a class="detail" href="#refine-forward"><span>2.6.1　</span>Refiner Forward · 单步更新与跨 Chunk 复用</a><a class="detail" href="#refiner-block"><span>2.6.2　</span>RefinerBlock · 视频分支与可选音频分支</a><a class="detail" href="#mask-refiner"><span>2.6.3　</span>Joint Attention 与 FA Mask</a><a class="subsection" href="#inference-comparison"><span>2.7　</span>Avatar 与 Editing · 推理机制对比</a></div><div class="toc-group"><a class="chapter" href="#partition"><span>03</span>并行与数据流</a><a class="subsection" href="#parallel-communication"><span>3.1　</span>并行策略与通信分析</a></div><div class="toc-group"><a class="chapter" href="#refs"><span>04</span>参考资料</a></div></div></nav>
+<nav aria-label="章节目录"><strong>目录</strong><div class="toc-list"><div class="toc-group"><a class="chapter" href="#spec"><span>00</span>模型介绍与系列规格</a><a class="subsection" href="#output-spec"><span>0.1　</span>视频与音频输出规格</a></div><div class="toc-group"><a class="chapter" href="#path"><span>01</span>整体架构与张量流</a><a class="subsection" href="#architecture"><span>1.1　</span>模型整体架构</a><a class="subsection" href="#core-weights"><span>1.2　</span>模型参数与分模块权重分析</a><a class="detail" href="#weight-summary"><span>1.2.1　</span>系列模型参数量与权重大小</a><a class="detail" href="#weights"><span>1.2.2　</span>权重布局与逐层明细</a><a class="detail" href="#core-pro"><span>1.2.3　</span>Backbone 权重 Shape</a><a class="detail" href="#attention-weights"><span>1.2.4　</span>Attention 权重 Shape</a><a class="detail" href="#backbone-weights"><span>1.2.5　</span>MoE 路由与专家权重 Shape</a><a class="detail" href="#core-other"><span>1.2.6　</span>Refiner 权重 Shape</a><a class="detail" href="#video-vae"><span>1.2.7　</span>VAE 权重 Shape 与卷积参数</a><a class="subsection" href="#shape-example"><span>1.3　</span>符号与数值对照 · 5 秒 Avatar Pro</a><a class="subsection" href="#schedule"><span>1.4　</span>流式与离线调度</a><a class="subsection" href="#avatar-stream"><span>1.5　</span>Avatar Pro · First Chunk 与 Subsequent Chunk</a><a class="detail" href="#projections"><span>1.5.1　</span>条件张量与投影</a><a class="detail" href="#tensor-layout"><span>1.5.2　</span>First Chunk 与 Subsequent Chunk 的张量布局</a><a class="detail" href="#layer-spec"><span>1.5.3　</span>层数与专家规格</a><a class="subsection" href="#editing-stream"><span>1.6　</span>Editing Pro · First Chunk 与 Subsequent Chunk</a><a class="subsection" href="#refine-stream"><span>1.7　</span>流式调度 · Refiner、解码与 AnchorLatent 更新</a><a class="detail" href="#frame-output"><span>1.7.1　</span>有效 Video Frame 裁剪与 RGB24 输出</a></div><div class="toc-group"><a class="chapter" href="#modules"><span>02</span>核心模块与推理机制</a><a class="subsection" href="#condition"><span>2.1　</span>条件编码与视频编解码</a><a class="detail" href="#text-projection"><span>2.1.1　</span>T5Gemma 与文本投影</a><a class="detail" href="#audio-encoding"><span>2.1.2　</span>DAC 与 Wav2Vec2</a><a class="detail" href="#video-codecs"><span>2.1.3　</span>Wan2.2 与 LightVAE</a><a class="subsection" href="#block"><span>2.2　</span>Avatar Pro · Backbone</a><a class="detail" href="#portrait-prefill"><span>2.2.1　</span>PortraitPrefill · 肖像与条件写入</a><a class="detail" href="#decode-chunk"><span>2.2.2　</span>DecodeChunk · 速度预测与 Euler 更新</a><a class="detail" href="#steps"><span>2.2.3　</span>First Chunk · CleanForward 与固定前缀写回</a><a class="detail" href="#kv-window"><span>2.2.4　</span>Subsequent Chunk · 音视频历史与滑动窗口</a><a class="detail" href="#avatar-chunks"><span>2.2.5　</span>Chunk 索引 · 源码推演</a><a class="detail" href="#moe-block"><span>2.2.6　</span>MoEBlock.avatar · 单层残差与 FFN</a><a class="detail" href="#mask"><span>2.2.7　</span>MoEAttention.avatar · 音视频分支与 FA Mask</a><a class="detail" href="#positions"><span>2.2.8　</span>RoPE · 视频三轴与音频时间轴</a><a class="detail" href="#moe"><span>2.2.9　</span>MoE · 专家路由与 TP4</a><a class="subsection" href="#editing"><span>2.3　</span>Editing Pro · Backbone</a><a class="detail" href="#mask-edit"><span>2.3.1　</span>Static Prefill · 静态条件与 FA Mask</a><a class="detail" href="#mask-target-pro"><span>2.3.2　</span>EditChunk · 两次前向与 FA Mask</a><a class="detail" href="#edit-moe-block"><span>2.3.3　</span>MoEBlock.editing · Target 与 Source 的残差和 FFN</a><a class="detail" href="#edit-history"><span>2.3.4　</span>目标 KV 写回与滑动窗口</a><a class="detail" href="#edit-chunks"><span>2.3.5　</span>Chunk 索引 · 源码推演</a><a class="subsection" href="#mini"><span>2.4　</span>Mini · 24 层 Dense Backbone</a><a class="detail" href="#mask-mini"><span>2.4.1　</span>Avatar Mini · Conditions 与 Video FA Mask</a><a class="detail" href="#mask-target-mini"><span>2.4.2　</span>Editing Mini · Target 与 Source FA Mask</a><a class="detail" href="#mini-ffn"><span>2.4.3　</span>Dense FFN</a><a class="subsection" href="#refine"><span>2.5　</span>Refiner · Avatar 与 Editing</a><a class="detail" href="#refine-forward"><span>2.5.1　</span>Refiner Forward · 单步更新与跨 Chunk 复用</a><a class="detail" href="#refiner-block"><span>2.5.2　</span>RefinerBlock · 视频分支与可选音频分支</a><a class="detail" href="#mask-refiner"><span>2.5.3　</span>Joint Attention 与 FA Mask</a><a class="subsection" href="#inference-comparison"><span>2.6　</span>Avatar 与 Editing · 推理机制对比</a></div><div class="toc-group"><a class="chapter" href="#partition"><span>03</span>并行与数据流</a><a class="subsection" href="#parallel-communication"><span>3.1　</span>并行策略与通信分析</a></div><div class="toc-group"><a class="chapter" href="#refs"><span>04</span>参考资料</a></div></div></nav>
 <section id="spec"><h2>0. 模型介绍与系列规格</h2>
 <p>Vidu S3 按 Chunk 自回归生成视频，每个 Chunk 内执行扩散去噪。<b>Avatar</b> 根据肖像、驱动音频和提示词生成有声人物视频。<b>Editing</b> 按编辑指令和 Reference Image 修改 Source Video，输出编辑后的视频画面。两种任务的输出帧率均为 24 fps。</p>
 <div class="scroll"><table><thead><tr><th>任务 / 版本</th><th>Backbone 与量化</th><th>每个 Chunk 去噪</th><th>输入</th><th>输出</th></tr></thead><tbody>
@@ -68,9 +68,9 @@ vi-decode a_embed 0 a_embed.*.weight
 vi-prefill c_embed 0 c_embed.y_proj.weight
 vi-decode FinalLayer 0 final_layer.linear.weight
 vi-block DenseMLP 0 vidu_blocks.*.x_mlp.linear_fc1.weight 24576,4096
-vi-block DenseMLP 5 vidu_blocks.*.x_mlp.linear_fc1.weight 24576,4096
+vi-block#edit-moe-block DenseMLP 5 vidu_blocks.*.x_mlp.linear_fc1.weight 24576,4096
 vi-block DenseMLP 0 vidu_blocks.*.x_mlp.linear_fc2.weight 4096,24576
-vi-block DenseMLP 5 vidu_blocks.*.x_mlp.linear_fc2.weight 4096,24576
+vi-block#edit-moe-block DenseMLP 5 vidu_blocks.*.x_mlp.linear_fc2.weight 4096,24576
 vi-mini Int8Linear 3 vidu_blocks.*.x_mlp.linear_fc1.weight 21760,4096
 -->
 <div class="scroll"><table><thead><tr><th>图中算子</th><th>检查点权重名</th><th>逻辑 Shape</th><th>原始文件</th><th>量化文件</th><th>数量</th></tr></thead><tbody>
@@ -79,9 +79,9 @@ vi-mini Int8Linear 3 vidu_blocks.*.x_mlp.linear_fc1.weight 21760,4096
 <tr><td>Pro · <a href="#vi-prefill">c_embed</a></td><td><code>c_embed.y_proj.weight</code></td><td>[4096,3584]</td><td colspan="2">[4096,3584] · BF16 · 28 MiB</td><td>1</td></tr>
 <tr><td>Pro · <a href="#vi-decode">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td colspan="2">[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[4,6144,4096] · BF16 · 192 MiB</td><td>[4,6144,2048] · U8 · 48 MiB</td><td>1</td></tr>
-<tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[24576,4096] · BF16 · 192 MiB</td><td>[24576,2048] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Editing Pro · <a href="#edit-moe-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[24576,4096] · BF16 · 192 MiB</td><td>[24576,2048] · U8 · 48 MiB</td><td>1</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4,4096,6144] · BF16 · 192 MiB</td><td>[4,4096,3072] · U8 · 48 MiB</td><td>1</td></tr>
-<tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4096,24576] · BF16 · 192 MiB</td><td>[4096,12288] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Editing Pro · <a href="#edit-moe-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4096,24576] · BF16 · 192 MiB</td><td>[4096,12288] · U8 · 48 MiB</td><td>1</td></tr>
 <tr><td>Mini · <a href="#vi-mini">Int8Linear</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · BF16 · 170 MiB</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
 </tbody></table></div>
 <!-- /core -->
@@ -308,8 +308,9 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <div class="math">完整 Chunk 示例　N = (F − 1) / 12　 ·　Backbone 前向 = 3N + 2　 ·　25 个 Video Frame 对应 8 次 × 29 层 = 232 次层调用 / rank</div>
 <p>单一提示词、默认 KV Cache 策略下，37 个 Video Frame 会得到 5 + 3 + 3 = 11 次前向。KV Cache 按层保存未旋转的视频和音频 K，以及对应 V，读取历史时重新施加位置编码。离线列表 KV Cache 与可选的分页历史有独立的写入分支。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L957-L1009">pipeline_vidu_s3.py · 957–1009</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L249-L328">moe_backbone.py · 249–328</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L397-L411">moe_backbone.py · 397–411</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L519-L529">moe_backbone.py · 519–529</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/kv_history.py#L10-L28">kv_history.py · 10–28</a></div>
-<h3 id="moe-block"><span>2.3　</span>Avatar Pro · MoEBlock</h3>
-<h4 id="residual-block"><span>2.3.1　</span>单层残差结构</h4>
+<a id="residual-block" name="residual-block"></a>
+<h4 id="moe-block"><span>2.2.6　</span>MoEBlock.avatar · 单层残差与 FFN</h4>
+<p><a href="#vi-decode">DecodeChunk</a> 每次前向依次调用 29 层 <code>MoEBlock.avatar</code>。每层先通过 <a href="#mask">MoEAttention.avatar</a> 更新 Video 和 Audio 残差，再分别执行 FFN。Video 走 <code>x_mlp</code>，Block 0 为 DenseMLP，Block 1–28 为 <a href="#vi-moe">MoE</a>。Audio 始终走独立的 Dense <code>a_mlp</code>。<a href="#edit-moe-block">Editing Pro</a> 复用同一 Block 类，单独处理 Target 和 Source。</p>
 <figure data-graph="vi-block" id="vi-block">
 <figcaption><b>图 09　MoEBlock.avatar · Chunk 的单层残差</b><a href="../assets/graphs/vi-block.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-block.svg" aria-label="放大MoEBlock.avatar · Chunk 的单层残差"><img src="../assets/graphs/vi-block.svg" alt="MoEBlock.avatar · Chunk 的单层残差"></a>
@@ -317,7 +318,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 </figure><p>Attention 和 FFN 都采用 RMSNorm、缩放、子层计算、输出归一化、门控和残差相加的顺序。文本 KV 命中时跳过文本投影。</p>
 <a id="attention" name="attention"></a>
 <span id="mask-audio" class="fa-legacy"></span><span id="mask-text" class="fa-legacy"></span><span id="mask-ref" class="fa-legacy"></span>
-<h4 id="mask"><span>2.3.2　</span>MoEAttention.avatar · 音视频分支与 FA Mask</h4>
+<h4 id="mask"><span>2.2.7　</span>MoEAttention.avatar · 音视频分支与 FA Mask</h4>
 <figure data-graph="vi-attn" id="vi-attn">
 <figcaption><b>图 10　MoEAttention.avatar · 视频与音频 Query</b><a href="../assets/graphs/vi-attn.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-attn.svg" aria-label="放大MoEAttention.avatar · 视频与音频 Query"><img src="../assets/graphs/vi-attn.svg" alt="MoEAttention.avatar · 视频与音频 Query"></a>
@@ -418,14 +419,14 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <p>以下按 TP4 每卡 8 头展示非末层。每个 Latent Frame 的 576 个位置缩为 3 格，深线分隔相邻 Latent Frame。Prefill 与当前 Chunk 的 8、25 个音频位置分别缩为 2、3 格，文本用 2 格表示。按调用顺序合并 Query 行，Key 列按各分支的相对顺序对齐。对照<a href="#vi-history">历史淘汰</a>和<a href="#vi-clean">CleanForward</a>。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L989-L1051">Avatar 的 K/V 拼接与分路调用</a></div>
 <a id="qk-position" name="qk-position"></a>
-<h4 id="positions"><span>2.3.3　</span>RoPE · 视频三轴与音频时间轴</h4>
+<h4 id="positions"><span>2.2.8　</span>RoPE · 视频三轴与音频时间轴</h4>
 <figure data-graph="vi-rope" id="vi-rope">
 <figcaption><b>图 11　apply_rotary · 视频三轴与音频时间轴</b><a href="../assets/graphs/vi-rope.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-rope.svg" aria-label="放大apply_rotary · 视频三轴与音频时间轴"><img src="../assets/graphs/vi-rope.svg" alt="apply_rotary · 视频三轴与音频时间轴"></a>
 <p class="legend">每头 128 维。视频按时间、高度和宽度分成 32、48、48 维，音频使用独立时间坐标。V 不旋转。</p>
 </figure><p>视频 Q/K 按头归一化，旋转后再加身份向量。KV Cache 保存旋转前的 K，窗口滚动后按新位置重新旋转。Editing 对参考和源片段另施加 Segment RoPE。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L433-L482">moe_backbone.py · 433–482</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L958-L1051">moe_backbone.py · 958–1051</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/kernels/rope.py#L321-L355">kernels/rope.py · 321–355</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/utils.py#L188-L206">utils.py · 188–206</a></div>
-<h4 id="moe"><span>2.3.4　</span>MoE · 专家路由与 TP4</h4>
+<h4 id="moe"><span>2.2.9　</span>MoE · 专家路由与 TP4</h4>
 <figure data-graph="vi-moe" id="vi-moe">
 <figcaption><b>图 12　MoE · 路由、专家计算与 ReduceScatter</b><a href="../assets/graphs/vi-moe.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-moe.svg" aria-label="放大MoE · 路由、专家计算与 ReduceScatter"><img src="../assets/graphs/vi-moe.svg" alt="MoE · 路由、专家计算与 ReduceScatter"></a>
@@ -437,11 +438,11 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <div class="scroll"><table><tr><th>位置</th><th>TP4 计算</th><th>容易说明之处</th></tr><tr><td>Attention</td><td>32 头 ÷ 4 = 每卡 8 头，头维 128</td><td>视频输出通过 heads_to_sequence 交换后投影</td></tr><tr><td>专家 FFN</td><td>逻辑宽度 1920，按 4 × 128 对齐为 2048，每卡 512</td><td>256 个专家各自切片，不等同于每卡独占 64 个专家</td></tr><tr><td>集合通信</td><td>Attention、条件流、Router 和专家输出分别通信</td><td>每层固定两次通信不足以描述这条路径</td></tr></table></div>
 <p class="note">按一次乘加计 2 FLOPs，First Chunk 的 28 个 MoE 层在一次前向中，仅专家两次线性投影的逻辑计算量为 4 × 1728 × 8 × 4096 × 1920 × 28 ≈ 12.18 TFLOP。未计补齐、Attention、条件流、路由和通信。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L734-L795">moe_backbone.py · 734–795</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L835-L868">moe_backbone.py · 835–868</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1160-L1206">moe_backbone.py · 1160–1206</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1236-L1277">moe_backbone.py · 1236–1277</a></div>
-<h3 id="editing"><span>2.4　</span>Editing Pro · Backbone</h3>
+<h3 id="editing"><span>2.3　</span>Editing Pro · Backbone</h3>
 <p>沿用<a href="#edit-chunks">Chunk 索引</a>中的单张 Reference Image 示例。M = hw = R = 576，T = 128。目标、源和参考网格各缩为 3 格，文本缩为 2 格。切换前向阶段可见哪些位置仅保留 K/V。</p>
 <a id="edit-conditions" name="edit-conditions"></a>
 <span id="mask-edit-text" class="fa-legacy"></span>
-<h4 id="mask-edit"><span>2.4.1　</span>Static Prefill · 静态条件与 FA Mask</h4>
+<h4 id="mask-edit"><span>2.3.1　</span>Static Prefill · 静态条件与 FA Mask</h4>
 <figure data-graph="vi-static" id="vi-static">
 <figcaption><b>图 13　prefill_editing · 静态条件预计算</b><a href="../assets/graphs/vi-static.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-static.svg" aria-label="放大prefill_editing · 静态条件预计算"><img src="../assets/graphs/vi-static.svg" alt="prefill_editing · 静态条件预计算"></a>
@@ -464,7 +465,8 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <!-- /fa -->
 <a id="edit-forward" name="edit-forward"></a>
 <span id="mask-source" class="fa-legacy"></span>
-<h4 id="mask-target-pro"><span>2.4.2　</span>EditChunk · 两次前向与 FA Mask</h4>
+<h4 id="mask-target-pro"><span>2.3.2　</span>EditChunk · 两次前向与 FA Mask</h4>
+<p>两次前向通过 ChunkKVWorkspace 传递 SourceKV，层内计算见 <a href="#edit-moe-block">MoEBlock.editing</a>。</p>
 <figure data-graph="vi-editstep" id="vi-editstep">
 <figcaption><b>图 14　EditChunk · 两次前向与目标 KV 写回</b><a href="../assets/graphs/vi-editstep.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-editstep.svg" aria-label="放大EditChunk · 两次前向与目标 KV 写回"><img src="../assets/graphs/vi-editstep.svg" alt="EditChunk · 两次前向与目标 KV 写回"></a>
@@ -549,9 +551,21 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <a class="fa-return" href="#vi-editstep">↑ 返回架构图</a>
 </div>
 <!-- /fa -->
-<h4 id="edit-history"><span>2.4.3　</span>目标 KV 写回与滑动窗口</h4>
+<h4 id="edit-moe-block"><span>2.3.3　</span>MoEBlock.editing · Target 与 Source 的残差和 FFN</h4>
+<p><a href="#mask-edit">Static Prefill</a> 调用 <code>MoEBlock.prefill_editing</code>，将每层的 EditRefKV 和 EditTextKV 写入缓存。Block 0–27 在每卡保留完整的 Reference 序列，Reference 走 <code>x_mlp</code>，MoE 专家输出通过 AllReduce 合并。Text 走 Dense <code>c_mlp</code>。Block 28 只生成静态 KV。</p>
+<p><a href="#vi-editstep">EditChunk</a> 的两次前向均调用 29 层 <code>MoEBlock.editing</code>。每层先按 <a href="#mask-target-pro">FA Mask</a> 计算 Attention，再将输出经 RMSNorm 和门控加回各自的残差。Target 的调制参数随 Timestep 变化，Source 使用固定参数。Block 0 的 <code>x_mlp</code> 为 DenseMLP，Block 1–28 使用 256 个 Routed Experts，Top-K = 8。Editing 没有 Audio 分支。</p>
+<p>以 TP4、h = w = 24 为例，每个 Latent Frame 有 576 个 token。下表按单层、单次前向统计。<a href="#vi-moe">专家路由图</a>中的 1,728 行对应 Avatar 的 3 个 Latent Frame，Editing 的行数随前向和层号变化。</p>
+<div class="scroll"><table>
+<thead><tr><th>执行阶段</th><th>每卡 FFN 输入与残差更新</th><th>Router 输入行数（全局）</th><th>参与专家计算的 token 数 × Top-K</th></tr></thead>
+<tbody>
+<tr><td>FirstForward · t = 1<br>Block 1–27</td><td>Target 和 Source 各 [144,4096]，按行拼成 [288,4096]。FFN 输出拆回两组，各自更新残差。</td><td>1,152</td><td>1,152 × 8 = 9,216</td></tr>
+<tr><td>SecondForward · t = 0.75<br>Block 1–27</td><td>Target [144,4096] 复用 SourceKV。<code>editing_targets</code> 为每卡的 Source 位置填零，路由后只取 Target 的权重和专家索引，输出 [144,4096]。</td><td>1,152，含 576 行零占位</td><td>576 × 8 = 4,608</td></tr>
+<tr><td>两次前向各自的 Block 28</td><td>仅 Target [144,4096] 进入 FFN，直接调用 <code>x_mlp</code>，输出 [144,4096]。无需 Source 占位。</td><td>576</td><td>576 × 8 = 4,608</td></tr>
+</tbody></table></div>
+<p>Block 0 沿用相同的分支选择。FirstForward 拼接 Target 与 Source，SecondForward 仅输入 Target。DenseMLP 不执行路由。跨 Chunk 仅追加 SecondForward 的 <a href="#edit-history">TargetKV</a>。</p>
+<h4 id="edit-history"><span>2.3.4　</span>目标 KV 写回与滑动窗口</h4>
 <p>目标 Q 长度为 M，ChunkKVWorkspace（源码 workspace）的长度 K = Kh + 2M + R + T。Kh 只统计进入当前 Chunk 前的 EditHistory。FirstForward 输出 FirstVelocity，EulerStep 得到 MidLatent。SecondForward 原地更新 TargetKV 并输出 SecondVelocity，源 Latent Frame 仍参与 Attention。TargetKV 追加后形成 PendingEditKV，裁剪后得到 NextEditHistory。提交后仅保留 C1 与最近 6 个非固定目标 Latent Frame 的 KV，Reference Image 和指令的 K/V 分别保存在 EditRefKV 和 EditTextKV。</p>
-<h4 id="edit-chunks"><span>2.4.4　</span>Chunk 索引 · 源码推演</h4>
+<h4 id="edit-chunks"><span>2.3.5　</span>Chunk 索引 · 源码推演</h4>
 <p>以 31 个 Video Frame 的 Source Video 为例，补齐至 33 个 Video Frame 后编码为 9 个源 Latent Frame，每个 Chunk 读取 1 个源 Latent Frame。设源网格与一张 Reference Image 均为 24 × 24，M = hw = R = 576，T = 128。以下为 TP4 每层、每卡的逻辑形状。</p>
 <div class="panel" id="edit-trace">
 <p>仅 C1 执行静态条件 Prefill。每个 Chunk 都有两次 Backbone 预测（1 → 0.75 → 0），随后调用一次 Refiner（0.5 → 0）。全程共 18 次 Backbone 预测，无 CleanForward。</p>
@@ -568,7 +582,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 </tbody></table></div></div>
 <p>First Chunk 输出 1 个 Video Frame，每个 Subsequent Chunk 最多输出 4 个 Video Frame。C9 解码的最后 2 个 Video Frame 属于补齐部分，裁剪后交付第 30–31 个 Video Frame。</p>
 <a id="variants" name="variants"></a>
-<h3 id="mini"><span>2.5　</span>Mini · 24 层 Dense Backbone</h3>
+<h3 id="mini"><span>2.4　</span>Mini · 24 层 Dense Backbone</h3>
 <p>Mini 的视频 FFN 为 Dense。下表对照 Editing 两个版本的可见范围、Key 排列和 FFN。</p>
 <div class="scroll"><table>
 <tr><th>操作</th><th>Mini</th><th>Pro</th></tr>
@@ -578,7 +592,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层 Routed Experts</td></tr></table></div>
 <p>以下采用 CP4 每卡 8 头。Mini 在去噪循环前计算一次条件，视频预测单独展示。Mini 的 VideoQuery 直接读取当前音频条件，历史音频仅在条件计算时使用。Editing 的静态条件与 Source 路径见<a href="#mask-edit">Static Prefill</a>和<a href="#mask-target-mini">Source FA</a>。</p>
 <span id="mask-mini-text" class="fa-legacy"></span><span id="mask-mini-ref" class="fa-legacy"></span>
-<h4 id="mask-mini"><span>2.5.1　</span>Avatar Mini · Conditions 与 Video FA Mask</h4>
+<h4 id="mask-mini"><span>2.4.1　</span>Avatar Mini · Conditions 与 Video FA Mask</h4>
 <p><b>Conditions</b>　每个 Chunk 在视频预测前计算条件，复用 CaptionCache 时省略文本 Query。</p>
 <a id="mask-mini-audio" name="mask-mini-audio"></a>
 <!-- fa mask-mini-audio -->
@@ -699,7 +713,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <a class="fa-return" href="#mini">↑ 返回Mini</a>
 </div>
 <!-- /fa -->
-<h4 id="mask-target-mini"><span>2.5.2　</span>Editing Mini · Target 与 Source FA Mask</h4>
+<h4 id="mask-target-mini"><span>2.4.2　</span>Editing Mini · Target 与 Source FA Mask</h4>
 <!-- fa mask-target-mini -->
 <div class="fa-panel" data-fa="mask-target-mini">
 <details data-stage="First Chunk · C1" data-phase="FirstForward" open><summary>First Chunk · C1 · FirstForward</summary>
@@ -774,15 +788,15 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 </div>
 <!-- /fa -->
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L997-L1036">条件分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1152-L1165">视频分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1229-L1240">Editing</a></div>
-<h4 id="mini-ffn"><span>2.5.3　</span>Dense FFN</h4>
+<h4 id="mini-ffn"><span>2.4.3　</span>Dense FFN</h4>
 
 <figure data-graph="vi-mini" id="vi-mini">
 <figcaption><b>图 15　DenseFFN · Mini 视频分支的 SwiGLU</b><a href="../assets/graphs/vi-mini.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-mini.svg" aria-label="放大DenseFFN · Mini 视频分支的 SwiGLU"><img src="../assets/graphs/vi-mini.svg" alt="DenseFFN · Mini 视频分支的 SwiGLU"></a>
 <p class="legend">N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘积保留 10880 维。</p>
 </figure><p>令 N 为进入本次线性层的本地视频行数。每行宽 4096。两种 Mini 的 FC1 都是 [21760,4096]，一分为二得到 [N,10880] 的门控和内容，SiLU 后相乘，再经 [4096,10880] 回到残差宽度。没有专家分派。以 1728 个主体视频位置为例，CP4 均匀切分时每卡 432 行，单卡保留 1728 行。</p>
-<h3 id="refine"><span>2.6　</span>Refiner · Avatar 与 Editing</h3>
-<h4 id="refine-forward"><span>2.6.1　</span>Refiner Forward · 单步更新与跨 Chunk 复用</h4>
+<h3 id="refine"><span>2.5　</span>Refiner · Avatar 与 Editing</h3>
+<h4 id="refine-forward"><span>2.5.1　</span>Refiner Forward · 单步更新与跨 Chunk 复用</h4>
 <figure data-graph="vi-refine" id="vi-refine">
 <figcaption><b>图 16　Refiner · 单步更新与前缀处理</b><a href="../assets/graphs/vi-refine.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-refine.svg" aria-label="放大Refiner · 单步更新与前缀处理"><img src="../assets/graphs/vi-refine.svg" alt="Refiner · 单步更新与前缀处理"></a>
@@ -790,14 +804,14 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 </figure><div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L268-L305">视频分片与音频投影 · 268–305</a></div>
 <p>以 Avatar Pro 为例，Backbone 使用 TP 组，Refiner 单独传入 world 作为 CP 组。每卡处理一部分序列。Refiner 为 24 层 Dense INT8，隐藏维 4096，32 头，FFN 宽度 10880。学习式上采样将高宽分别放大两倍，在新增 Latent Frame 混入一半噪声，然后以 t = 0.5 做一次速度修正。</p>
 <div class="scroll"><table><tr><th>Avatar Chunk</th><th>Refiner 输入与前缀</th><th>输出 Latent</th><th>实际解码</th></tr><tr><td>First Chunk</td><td>1 个肖像 Latent Frame + 3 个生成 Latent Frame，首位用高分辨率肖像覆盖，25 个 DAC token</td><td>[1,48,4,48,48]</td><td>13 个 Video Frame</td></tr><tr><td>Subsequent Chunk</td><td>1 个历史 Latent Frame + 3 个生成 Latent Frame，复用 2 个 DAC token 再接 25 个</td><td>[1,48,3,48,48]</td><td>12 个 Video Frame</td></tr></table></div>
-<h4 id="refiner-block"><span>2.6.2　</span>RefinerBlock · 视频分支与可选音频分支</h4>
+<h4 id="refiner-block"><span>2.5.2　</span>RefinerBlock · 视频分支与可选音频分支</h4>
 <figure data-graph="vi-refblock" id="vi-refblock">
 <figcaption><b>图 17　RefinerBlock · 共享视频分支与可选音频分支</b><a href="../assets/graphs/vi-refblock.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-refblock.svg" aria-label="放大RefinerBlock · 共享视频分支与可选音频分支"><img src="../assets/graphs/vi-refblock.svg" alt="RefinerBlock · 共享视频分支与可选音频分支"></a>
 <p class="legend">Sv 为 Refiner 视频位置总数，Sl = Sv / 4。以 h = w = 24 为例，Avatar 的 Sl = 2304，Editing First Chunk Sl = 576、Subsequent Chunk 的 Sl = 1152。视频与音频 FFN 独立，Editing 跳过全部 RefAudio 节点。</p>
 </figure>
 <p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L576-L596">RefinerBlock.forward</a></p>
-<h4 id="mask-refiner"><span>2.6.3　</span>Joint Attention 与 FA Mask</h4>
+<h4 id="mask-refiner"><span>2.5.3　</span>Joint Attention 与 FA Mask</h4>
 <figure data-graph="vi-joint" id="vi-joint">
 <figcaption><b>图 18　RefinerAttention · 视频 Self-Attention 与音视频 Joint Attention</b><a href="../assets/graphs/vi-joint.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/vi-joint.svg" aria-label="放大RefinerAttention · 视频 Self-Attention 与音视频 Joint Attention"><img src="../assets/graphs/vi-joint.svg" alt="RefinerAttention · 视频 Self-Attention 与音视频 Joint Attention"></a>
@@ -841,7 +855,7 @@ vi-refine FinalLayer 8 final_layer.linear.weight
 <!-- /fa -->
 <p>CP4，h = w = 24。每个高分辨率 Latent Frame 的 2304 个位置缩为 6 格，25 行 RefinerDAC 缩为 4 格。上一 Chunk 末尾 2 行 DAC 保留 2 格。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L504-L516">联合与拆分</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L204-L221">Anchor 和 DAC 顺序</a></div>
-<h3 id="inference-comparison"><span>2.7　</span>Avatar 与 Editing · 推理机制对比</h3>
+<h3 id="inference-comparison"><span>2.6　</span>Avatar 与 Editing · 推理机制对比</h3>
 <p>下表采用 Pro 默认配置。Timestep 指生成目标 K/V 时 Backbone 读取的 Latent 时间。两种任务都在 Euler 更新到 t = 0 后将结果交给 Refiner。</p>
 <div class="scroll"><table><thead><tr><th>推理阶段</th><th><a href="#avatar-inference">Avatar Pro</a></th><th><a href="#editing">Editing Pro</a></th></tr></thead><tbody>
 <tr><td>First Chunk Prefill</td><td>肖像、起始音频和文本</td><td>Reference Image 和文本。当前源 Latent Frame 在第一次去噪时处理</td></tr>

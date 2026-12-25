@@ -45,25 +45,25 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
     - [2.2.3　First Chunk · CleanForward 与固定前缀写回](#steps)
     - [2.2.4　Subsequent Chunk · 音视频历史与滑动窗口](#kv-window)
     - [2.2.5　Chunk 索引 · 源码推演](#avatar-chunks)
-  - [2.3　Avatar Pro · MoEBlock](#moe-block)
-    - [2.3.1　单层残差结构](#residual-block)
-    - [2.3.2　MoEAttention.avatar · 音视频分支与 FA Mask](#mask)
-    - [2.3.3　RoPE · 视频三轴与音频时间轴](#positions)
-    - [2.3.4　MoE · 专家路由与 TP4](#moe)
-  - [2.4　Editing Pro · Backbone](#editing)
-    - [2.4.1　Static Prefill · 静态条件与 FA Mask](#mask-edit)
-    - [2.4.2　EditChunk · 两次前向与 FA Mask](#mask-target-pro)
-    - [2.4.3　目标 KV 写回与滑动窗口](#edit-history)
-    - [2.4.4　Chunk 索引 · 源码推演](#edit-chunks)
-  - [2.5　Mini · 24 层 Dense Backbone](#mini)
-    - [2.5.1　Avatar Mini · Conditions 与 Video FA Mask](#mask-mini)
-    - [2.5.2　Editing Mini · Target 与 Source FA Mask](#mask-target-mini)
-    - [2.5.3　Dense FFN](#mini-ffn)
-  - [2.6　Refiner · Avatar 与 Editing](#refine)
-    - [2.6.1　Refiner Forward · 单步更新与跨 Chunk 复用](#refine-forward)
-    - [2.6.2　RefinerBlock · 视频分支与可选音频分支](#refiner-block)
-    - [2.6.3　Joint Attention 与 FA Mask](#mask-refiner)
-  - [2.7　Avatar 与 Editing · 推理机制对比](#inference-comparison)
+    - [2.2.6　MoEBlock.avatar · 单层残差与 FFN](#moe-block)
+    - [2.2.7　MoEAttention.avatar · 音视频分支与 FA Mask](#mask)
+    - [2.2.8　RoPE · 视频三轴与音频时间轴](#positions)
+    - [2.2.9　MoE · 专家路由与 TP4](#moe)
+  - [2.3　Editing Pro · Backbone](#editing)
+    - [2.3.1　Static Prefill · 静态条件与 FA Mask](#mask-edit)
+    - [2.3.2　EditChunk · 两次前向与 FA Mask](#mask-target-pro)
+    - [2.3.3　MoEBlock.editing · Target 与 Source 的残差和 FFN](#edit-moe-block)
+    - [2.3.4　目标 KV 写回与滑动窗口](#edit-history)
+    - [2.3.5　Chunk 索引 · 源码推演](#edit-chunks)
+  - [2.4　Mini · 24 层 Dense Backbone](#mini)
+    - [2.4.1　Avatar Mini · Conditions 与 Video FA Mask](#mask-mini)
+    - [2.4.2　Editing Mini · Target 与 Source FA Mask](#mask-target-mini)
+    - [2.4.3　Dense FFN](#mini-ffn)
+  - [2.5　Refiner · Avatar 与 Editing](#refine)
+    - [2.5.1　Refiner Forward · 单步更新与跨 Chunk 复用](#refine-forward)
+    - [2.5.2　RefinerBlock · 视频分支与可选音频分支](#refiner-block)
+    - [2.5.3　Joint Attention 与 FA Mask](#mask-refiner)
+  - [2.6　Avatar 与 Editing · 推理机制对比](#inference-comparison)
 - [3. 并行与数据流](#partition)
   - [3.1　并行策略与通信分析](#parallel-communication)
 - [4. 参考资料](#refs)
@@ -210,9 +210,9 @@ S 是输入音频采样点数，N 在 Editing 分支表示请求的 Source Video
 <tr><td>Pro · <a href="#vi-prefill">c_embed</a></td><td><code>c_embed.y_proj.weight</code></td><td>[4096,3584]</td><td colspan="2">[4096,3584] · BF16 · 28 MiB</td><td>1</td></tr>
 <tr><td>Pro · <a href="#vi-decode">FinalLayer</a></td><td><code>final_layer.linear.weight</code></td><td>[48,4096]</td><td colspan="2">[48,4096] · BF16 · 384 KiB</td><td>1</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[4,6144,4096] · BF16 · 192 MiB</td><td>[4,6144,2048] · U8 · 48 MiB</td><td>1</td></tr>
-<tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[24576,4096] · BF16 · 192 MiB</td><td>[24576,2048] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Editing Pro · <a href="#edit-moe-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[24576,4096]</td><td>[24576,4096] · BF16 · 192 MiB</td><td>[24576,2048] · U8 · 48 MiB</td><td>1</td></tr>
 <tr><td>Avatar Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4,4096,6144] · BF16 · 192 MiB</td><td>[4,4096,3072] · U8 · 48 MiB</td><td>1</td></tr>
-<tr><td>Editing Pro · <a href="#vi-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4096,24576] · BF16 · 192 MiB</td><td>[4096,12288] · U8 · 48 MiB</td><td>1</td></tr>
+<tr><td>Editing Pro · <a href="#edit-moe-block">DenseMLP</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc2.weight</code></td><td>[4096,24576]</td><td>[4096,24576] · BF16 · 192 MiB</td><td>[4096,12288] · U8 · 48 MiB</td><td>1</td></tr>
 <tr><td>Mini · <a href="#vi-mini">Int8Linear</a></td><td><code>vidu_blocks.*.x_mlp.linear_fc1.weight</code></td><td>[21760,4096]</td><td>[21760,4096] · BF16 · 170 MiB</td><td>[21760,4096] · I8 · 85 MiB</td><td>24</td></tr>
 </tbody></table></div>
 
@@ -788,22 +788,17 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L957-L1009">pipeline_vidu_s3.py · 957–1009</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L249-L328">moe_backbone.py · 249–328</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L397-L411">moe_backbone.py · 397–411</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L519-L529">moe_backbone.py · 519–529</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/kv_history.py#L10-L28">kv_history.py · 10–28</a></div>
+<a name="residual-block"></a>
 
 
 <a name="moe-block"></a>
 
-<h3>2.3　Avatar Pro · MoEBlock</h3>
+<h4>2.2.6　MoEBlock.avatar · 单层残差与 FFN</h4>
 
 
 
 
-
-
-<a name="residual-block"></a>
-
-<h4>2.3.1　单层残差结构</h4>
-
-
+<p><a href="#vi-decode">DecodeChunk</a> 每次前向依次调用 29 层 <code>MoEBlock.avatar</code>。每层先通过 <a href="#mask">MoEAttention.avatar</a> 更新 Video 和 Audio 残差，再分别执行 FFN。Video 走 <code>x_mlp</code>，Block 0 为 DenseMLP，Block 1–28 为 <a href="#vi-moe">MoE</a>。Audio 始终走独立的 Dense <code>a_mlp</code>。<a href="#edit-moe-block">Editing Pro</a> 复用同一 Block 类，单独处理 Target 和 Source。</p>
 
 
 
@@ -835,7 +830,7 @@ TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 
 
 <a name="mask"></a>
 
-<h4>2.3.2　MoEAttention.avatar · 音视频分支与 FA Mask</h4>
+<h4>2.2.7　MoEAttention.avatar · 音视频分支与 FA Mask</h4>
 
 
 
@@ -854,7 +849,7 @@ TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 
 
 下层与关联图　[VideoQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [VideoK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope)
 
-正文与表格　[x_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [a_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [VideoQuery / attend → 2.3.2　MoEAttention.avatar · 音视频分支与 FA Mask](#mask) · [RotAudioQ / attend → 2.3.2　MoEAttention.avatar · 音视频分支与 FA Mask](#mask)
+正文与表格　[x_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [a_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [VideoQuery / attend → 2.2.7　MoEAttention.avatar · 音视频分支与 FA Mask](#mask) · [RotAudioQ / attend → 2.2.7　MoEAttention.avatar · 音视频分支与 FA Mask](#mask)
 
 [![图 10　MoEAttention.avatar · 视频与音频 Query](../assets/graphs/vi-attn.svg)](../assets/graphs/vi-attn.svg)
 
@@ -1116,7 +1111,7 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 <a name="positions"></a>
 
-<h4>2.3.3　RoPE · 视频三轴与音频时间轴</h4>
+<h4>2.2.8　RoPE · 视频三轴与音频时间轴</h4>
 
 
 
@@ -1145,7 +1140,7 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 <a name="moe"></a>
 
-<h4>2.3.4　MoE · 专家路由与 TP4</h4>
+<h4>2.2.9　MoE · 专家路由与 TP4</h4>
 
 
 
@@ -1185,7 +1180,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 <a name="editing"></a>
 
-<h3>2.4　Editing Pro · Backbone</h3>
+<h3>2.3　Editing Pro · Backbone</h3>
 
 
 
@@ -1199,7 +1194,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 
 <a name="mask-edit"></a>
 
-<h4>2.4.1　Static Prefill · 静态条件与 FA Mask</h4>
+<h4>2.3.1　Static Prefill · 静态条件与 FA Mask</h4>
 
 
 
@@ -1216,7 +1211,7 @@ Reference Image 网格展平为 R 行，每个位置 48 维。Reference Image �
 
 上层　[Editing Pro · First Chunk 与 Subsequent Chunk 的流式推理 / prefill_editing](#vi-editing)
 
-正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 1.2.3　Backbone 权重 Shape](#core-pro) · [Reference / MoEBlock.prefill_editing → 2.4.1　Static Prefill · 静态条件与 FA Mask](#mask-edit)
+正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 1.2.3　Backbone 权重 Shape](#core-pro) · [Reference / MoEBlock.prefill_editing → 2.3.1　Static Prefill · 静态条件与 FA Mask](#mask-edit)
 
 [![图 13　prefill_editing · 静态条件预计算](../assets/graphs/vi-static.svg)](../assets/graphs/vi-static.svg)
 
@@ -1265,11 +1260,14 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="mask-target-pro"></a>
 
-<h4>2.4.2　EditChunk · 两次前向与 FA Mask</h4>
+<h4>2.3.2　EditChunk · 两次前向与 FA Mask</h4>
 
 
 
 返回关联图　[图 14 Target / FirstForward / Target / SecondForward](#vi-editstep)
+
+
+<p>两次前向通过 ChunkKVWorkspace 传递 SourceKV，层内计算见 <a href="#edit-moe-block">MoEBlock.editing</a>。</p>
 
 
 
@@ -1282,7 +1280,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 上层　[Editing Pro · First Chunk 与 Subsequent Chunk 的流式推理 / EditChunk](#vi-editing)
 
-正文与表格　[Target / FirstForward → 2.4.2　EditChunk · 两次前向与 FA Mask](#mask-target-pro) · [Target / SecondForward → 2.4.2　EditChunk · 两次前向与 FA Mask](#mask-target-pro)
+正文与表格　[Target / FirstForward → 2.3.2　EditChunk · 两次前向与 FA Mask](#mask-target-pro) · [Target / SecondForward → 2.3.2　EditChunk · 两次前向与 FA Mask](#mask-target-pro)
 
 [![图 14　EditChunk · 两次前向与目标 KV 写回](../assets/graphs/vi-editstep.svg)](../assets/graphs/vi-editstep.svg)
 
@@ -1484,9 +1482,37 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 
 
+<a name="edit-moe-block"></a>
+
+<h4>2.3.3　MoEBlock.editing · Target 与 Source 的残差和 FFN</h4>
+
+
+
+
+<p><a href="#mask-edit">Static Prefill</a> 调用 <code>MoEBlock.prefill_editing</code>，将每层的 EditRefKV 和 EditTextKV 写入缓存。Block 0–27 在每卡保留完整的 Reference 序列，Reference 走 <code>x_mlp</code>，MoE 专家输出通过 AllReduce 合并。Text 走 Dense <code>c_mlp</code>。Block 28 只生成静态 KV。</p>
+
+
+<p><a href="#vi-editstep">EditChunk</a> 的两次前向均调用 29 层 <code>MoEBlock.editing</code>。每层先按 <a href="#mask-target-pro">FA Mask</a> 计算 Attention，再将输出经 RMSNorm 和门控加回各自的残差。Target 的调制参数随 Timestep 变化，Source 使用固定参数。Block 0 的 <code>x_mlp</code> 为 DenseMLP，Block 1–28 使用 256 个 Routed Experts，Top-K = 8。Editing 没有 Audio 分支。</p>
+
+
+<p>以 TP4、h = w = 24 为例，每个 Latent Frame 有 576 个 token。下表按单层、单次前向统计。<a href="#vi-moe">专家路由图</a>中的 1,728 行对应 Avatar 的 3 个 Latent Frame，Editing 的行数随前向和层号变化。</p>
+
+
+<div><table>
+<thead><tr><th>执行阶段</th><th>每卡 FFN 输入与残差更新</th><th>Router 输入行数（全局）</th><th>参与专家计算的 token 数 × Top-K</th></tr></thead>
+<tbody>
+<tr><td>FirstForward · t = 1<br>Block 1–27</td><td>Target 和 Source 各 [144,4096]，按行拼成 [288,4096]。FFN 输出拆回两组，各自更新残差。</td><td>1,152</td><td>1,152 × 8 = 9,216</td></tr>
+<tr><td>SecondForward · t = 0.75<br>Block 1–27</td><td>Target [144,4096] 复用 SourceKV。<code>editing_targets</code> 为每卡的 Source 位置填零，路由后只取 Target 的权重和专家索引，输出 [144,4096]。</td><td>1,152，含 576 行零占位</td><td>576 × 8 = 4,608</td></tr>
+<tr><td>两次前向各自的 Block 28</td><td>仅 Target [144,4096] 进入 FFN，直接调用 <code>x_mlp</code>，输出 [144,4096]。无需 Source 占位。</td><td>576</td><td>576 × 8 = 4,608</td></tr>
+</tbody></table></div>
+<p>Block 0 沿用相同的分支选择。FirstForward 拼接 Target 与 Source，SecondForward 仅输入 Target。DenseMLP 不执行路由。跨 Chunk 仅追加 SecondForward 的 <a href="#edit-history">TargetKV</a>。</p>
+
+
+
+
 <a name="edit-history"></a>
 
-<h4>2.4.3　目标 KV 写回与滑动窗口</h4>
+<h4>2.3.4　目标 KV 写回与滑动窗口</h4>
 
 
 
@@ -1498,7 +1524,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="edit-chunks"></a>
 
-<h4>2.4.4　Chunk 索引 · 源码推演</h4>
+<h4>2.3.5　Chunk 索引 · 源码推演</h4>
 
 
 
@@ -1529,7 +1555,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="mini"></a>
 
-<h3>2.5　Mini · 24 层 Dense Backbone</h3>
+<h3>2.4　Mini · 24 层 Dense Backbone</h3>
 
 
 
@@ -1551,7 +1577,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="mask-mini"></a>
 
-<h4>2.5.1　Avatar Mini · Conditions 与 Video FA Mask</h4>
+<h4>2.4.1　Avatar Mini · Conditions 与 Video FA Mask</h4>
 
 
 
@@ -1856,7 +1882,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="mask-target-mini"></a>
 
-<h4>2.5.2　Editing Mini · Target 与 Source FA Mask</h4>
+<h4>2.4.2　Editing Mini · Target 与 Source FA Mask</h4>
 
 
 
@@ -2051,7 +2077,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="mini-ffn"></a>
 
-<h4>2.5.3　Dense FFN</h4>
+<h4>2.4.3　Dense FFN</h4>
 
 
 
@@ -2080,7 +2106,7 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 <a name="refine"></a>
 
-<h3>2.6　Refiner · Avatar 与 Editing</h3>
+<h3>2.5　Refiner · Avatar 与 Editing</h3>
 
 
 
@@ -2089,7 +2115,7 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 <a name="refine-forward"></a>
 
-<h4>2.6.1　Refiner Forward · 单步更新与跨 Chunk 复用</h4>
+<h4>2.5.1　Refiner Forward · 单步更新与跨 Chunk 复用</h4>
 
 
 
@@ -2123,7 +2149,7 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 <a name="refiner-block"></a>
 
-<h4>2.6.2　RefinerBlock · 视频分支与可选音频分支</h4>
+<h4>2.5.2　RefinerBlock · 视频分支与可选音频分支</h4>
 
 
 
@@ -2156,7 +2182,7 @@ Sv 为 Refiner 视频位置总数，Sl = Sv / 4。以 h = w = 24 为例，Avatar
 
 <a name="mask-refiner"></a>
 
-<h4>2.6.3　Joint Attention 与 FA Mask</h4>
+<h4>2.5.3　Joint Attention 与 FA Mask</h4>
 
 
 
@@ -2173,7 +2199,7 @@ Avatar 将 Sv 个视频位置与 Ad 个音频位置拼接做 Joint Attention，�
 
 上层　[RefinerBlock · 共享视频分支与可选音频分支 / RefinerAttention](#vi-refblock)
 
-正文与表格　[Refiner / Attention → 2.6.3　Joint Attention 与 FA Mask](#mask-refiner)
+正文与表格　[Refiner / Attention → 2.5.3　Joint Attention 与 FA Mask](#mask-refiner)
 
 [![图 18　RefinerAttention · 视频 Self-Attention 与音视频 Joint Attention](../assets/graphs/vi-joint.svg)](../assets/graphs/vi-joint.svg)
 
@@ -2274,7 +2300,7 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 <a name="inference-comparison"></a>
 
-<h3>2.7　Avatar 与 Editing · 推理机制对比</h3>
+<h3>2.6　Avatar 与 Editing · 推理机制对比</h3>
 
 
 
