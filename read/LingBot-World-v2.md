@@ -599,7 +599,7 @@ CameraTokens 在同一个 AR Block 内保持固定。CameraParams 表示一对�
 
 
 
-<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
+<p>纵轴为 Query，横轴为 Key。可见格按 Key 类型着色，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 
 
 <p>每个 Chunk 占 6 格，深线分隔 3 个 Latent Frame。每个 Latent Frame 的 1560 个位置缩为 2 格。淘汰的历史不再占列。对照<a href="#history">Chunk 索引</a>和<a href="#parallel">SP 分片</a>。</p>

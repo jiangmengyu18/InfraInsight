@@ -241,6 +241,7 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <p class="fa-seq"><b>Key 顺序</b>　PrefixText → BOI → BaseSize → Ratio → TimeToken → VAE → joint_img_sep → ViT → EOI → SuffixText</p>
 <p class="fa-note">启用 Prefix LM 时，VAE、joint_img_sep 和 ViT 形成连续双向区间。BOI、EOI 和图像头仍按因果顺序读取。</p>
 <a class="fa-image" href="../assets/masks/hy-ar-layer-mask-ar-2.svg"><img src="../assets/masks/hy-ar-layer-mask-ar-2.svg" alt="AR · CausalAttention · Multimodal Prefill · 示例 22 × 22"></a>
+<p class="fa-alias"><b>Time</b> = TimeToken　·　<b>Sep</b> = joint_img_sep</p>
 </details>
 <details data-stage="Decode" data-phase=""><summary>Decode</summary>
 <p class="fa-shape"><b>ARNormQ</b> <code>[B,1,32,128]</code>　<b>ARCache</b> <code>[B,Pa,8,128]</code>（K、V 各自）</p>
@@ -251,7 +252,7 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <a class="fa-return" href="#hy-ar-layer">↑ 返回架构图</a>
 </div>
 <!-- /fa -->
-<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
+<p>纵轴为 Query，横轴为 Key。可见格按 Key 类型着色，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 <h3 id="stages"><span>1.5　</span>AR → DiT · 请求重建与 KV 交接</h3>
 <figure data-graph="hy-bridge" id="hy-bridge">
 <figcaption><b>图 04　PreparePrefix · 文本重建与逐层 KV 注入</b><a href="../assets/graphs/hy-bridge.mmd" download>Mermaid 源码 ↓</a></figcaption>
@@ -332,7 +333,7 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <div class="note">仅计算 4096 个图像位置，每层有 32,768 次 Routed Experts 分配，另有 4096 次 Shared Expert 计算。路由负载取决于输入，各专家实际收到的位置数会变化。</div>
 <p class="source"><a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1639-L1779">MLP 与 MoE</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1780-L1942">QKV 和图像 Attention</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L1943-L2060">DecoderLayer</a></p>
 <h3 id="mask"><span>2.2　</span>FA Mask · AR 与 DiT 的可见范围</h3>
-<p>对照 <a href="#mask-ar">AR 的 CausalAttention</a>。以下沿用<a href="#stages">交接示例</a>，P = 128，前 96 个位置缩为 6 格，后 32 个缩为 2 格。切换阶段时保留全部 Key，仅移除命中的 Query。蓝格可见，灰格不可见。</p>
+<p>对照 <a href="#mask-ar">AR 的 CausalAttention</a>。以下沿用<a href="#stages">交接示例</a>，P = 128，前 96 个位置缩为 6 格，后 32 个缩为 2 格。切换阶段时保留全部 Key，仅移除命中的 Query。可见格按 Key 类型着色，灰格不可见。</p>
 <h4 id="mask-dit"><span>2.2.1　</span>FA Mask · DiT · Attention</h4>
 <!-- fa mask-dit -->
 <div class="fa-panel" data-fa="mask-dit">
@@ -341,18 +342,21 @@ hy-series VAEDecoder 0 vae.decoder.conv_out.weight
 <p class="fa-seq"><b>Key 顺序</b>　Prefix 1–96 → Prefix 97–128 → TimeToken → GuidanceToken → NextTimeToken → ImageTokens</p>
 <p class="fa-note">Pkv = 0，Pq = 128。已命中的位置只提供 PrefixKey 和 PrefixValue，三个特殊位置保持因果。4096 个 ImageTokens 缩为 16 格，区间内双向可见。</p>
 <a class="fa-image" href="../assets/masks/hy-attn-mask-dit-1.svg"><img src="../assets/masks/hy-attn-mask-dit-1.svg" alt="DiT · Attention · 首步 · 无缓存 · 示例 27 × 27"></a>
+<p class="fa-alias"><b>Time</b> = TimeToken　·　<b>Guide</b> = GuidanceToken　·　<b>Next t</b> = NextTimeToken</p>
 </details>
 <details data-stage="首步 · 部分命中" data-phase=""><summary>首步 · 部分命中</summary>
 <p class="fa-shape"><b>NormQ</b> <code>[B,4131,32,128]</code>　<b>VisibleKeys / VisibleValues</b> <code>[B,4227,8,128]</code>（K、V 各自）</p>
 <p class="fa-seq"><b>Key 顺序</b>　Prefix 1–96 → Prefix 97–128 → TimeToken → GuidanceToken → NextTimeToken → ImageTokens</p>
 <p class="fa-note">Pkv = 96，Pq = 32。已命中的位置只提供 PrefixKey 和 PrefixValue，三个特殊位置保持因果。4096 个 ImageTokens 缩为 16 格，区间内双向可见。</p>
 <a class="fa-image" href="../assets/masks/hy-attn-mask-dit-2.svg"><img src="../assets/masks/hy-attn-mask-dit-2.svg" alt="DiT · Attention · 首步 · 部分命中 · 示例 21 × 27"></a>
+<p class="fa-alias"><b>Time</b> = TimeToken　·　<b>Guide</b> = GuidanceToken　·　<b>Next t</b> = NextTimeToken</p>
 </details>
 <details data-stage="后续步 · 完整命中" data-phase=""><summary>后续步 · 完整命中</summary>
 <p class="fa-shape"><b>NormQ</b> <code>[B,4099,32,128]</code>　<b>VisibleKeys / VisibleValues</b> <code>[B,4227,8,128]</code>（K、V 各自）</p>
 <p class="fa-seq"><b>Key 顺序</b>　Prefix 1–96 → Prefix 97–128 → TimeToken → GuidanceToken → NextTimeToken → ImageTokens</p>
 <p class="fa-note">Pkv = 128，Pq = 0。已命中的位置只提供 PrefixKey 和 PrefixValue，三个特殊位置保持因果。4096 个 ImageTokens 缩为 16 格，区间内双向可见。</p>
 <a class="fa-image" href="../assets/masks/hy-attn-mask-dit-3.svg"><img src="../assets/masks/hy-attn-mask-dit-3.svg" alt="DiT · Attention · 后续步 · 完整命中 · 示例 19 × 27"></a>
+<p class="fa-alias"><b>Time</b> = TimeToken　·　<b>Guide</b> = GuidanceToken　·　<b>Next t</b> = NextTimeToken</p>
 </details>
 <a class="fa-return" href="#hy-attn">↑ 返回架构图</a>
 </div>

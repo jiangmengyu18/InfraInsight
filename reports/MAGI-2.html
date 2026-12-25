@@ -185,7 +185,7 @@ mg-moe ModalityFC2 0 block.layers.*.mlp.modality_specific_shared_expert_fc2.weig
 <a class="fa-return" href="#mg-attn">↑ 返回架构图</a>
 </div>
 <!-- /fa -->
-<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
+<p>纵轴为 Query，横轴为 Key。可见格按 Key 类型着色，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 <p>正、负分支按 Video、Audio、Text 顺序打包。每条分支的 14336 个视频位置缩为 20 格，深线区分 4 个示例 Latent Frame。250 个音频位置缩为 5 格，128、64 个文本位置分别缩为 4、2 格。切换 CFG 布局或输入条件查看差异。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/modeling_magi2.py#L140-L204">投影与门控 · 140-204</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/preview_data_proxy.py#L285-L309">模态顺序</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/attention_ops.py#L62-L98">分段与 Sink · 62-98</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">Ulysses · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/common_layers.py#L270-L283">位置频带 · 270-283</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/rope.py#L20-L39">部分旋转 · 20-39</a></div>
 <h3 id="routing"><span>2.4　</span>MultiHeadMoE · 每个 Token 的 72 次路由分配</h3>

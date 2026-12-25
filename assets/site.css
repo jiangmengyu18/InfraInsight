@@ -132,6 +132,9 @@ h3[id],h4[id]{scroll-margin-top:14px}
 .fa-panel .fa-image{display:block;overflow:auto;max-width:100%;border-radius:8px;background:#f7fafe;margin-top:12px}
 .fa-panel .fa-image img{display:block;max-width:none;width:auto;height:auto}
 .fa-panel .fa-image img{margin-inline:auto}
+.fa-panel details .fa-alias{margin:10px 0 0;color:#485e79;font-size:13px}
+.fa-panel details .fa-key{color:#415b76}
+.fa-legacy{display:block;scroll-margin-top:24px}
 .detail-return + .fa-panel .fa-return{display:none}
 @media(max-width:700px){
 .fa-options span{width:100%}

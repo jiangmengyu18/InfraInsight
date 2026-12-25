@@ -41,11 +41,8 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
     - [2.1.3　Wan2.2 与 LightVAE](#video-codecs)
   - [2.2　Avatar Pro Backbone 与视频残差块](#block)
   - [2.3　Avatar Pro · 按 Query 划分的可见范围](#attention)
-    - [2.3.1　FA Mask · Avatar Pro · Video FA](#mask)
-    - [2.3.2　FA Mask · Avatar Pro · Audio FA](#mask-audio)
-    - [2.3.3　FA Mask · Avatar Pro · Text FA](#mask-text)
-    - [2.3.4　FA Mask · Avatar Pro · Reference FA](#mask-ref)
-    - [2.3.5　Backbone Q/K 的位置编码](#qk-position)
+    - [2.3.1　FA Mask · Avatar Pro · 音视频与条件分支](#mask)
+    - [2.3.2　Backbone Q/K 的位置编码](#qk-position)
   - [2.4　位置编码](#positions)
   - [2.5　Pro · 专家路由与 TP4](#moe)
   - [2.6　Avatar 与 Editing · Refiner 与跨 Chunk 重用](#refine)
@@ -53,23 +50,19 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
 - [3. 模型变体与推理机制](#variants)
   - [3.1　Mini · 24 层 Dense Backbone](#mini)
     - [3.1.1　FA Mask · Avatar Mini · Video FA](#mask-mini)
-    - [3.1.2　FA Mask · Avatar Mini · Audio FA](#mask-mini-audio)
-    - [3.1.3　FA Mask · Avatar Mini · Text FA](#mask-mini-text)
-    - [3.1.4　FA Mask · Avatar Mini · Reference FA](#mask-mini-ref)
-    - [3.1.5　FA Mask · Editing Mini · Target FA](#mask-target-mini)
-    - [3.1.6　Dense FFN](#mini-ffn)
+    - [3.1.2　FA Mask · Avatar Mini · Conditions](#mask-mini-audio)
+    - [3.1.3　FA Mask · Editing Mini · Target 与 Source](#mask-target-mini)
+    - [3.1.4　Dense FFN](#mini-ffn)
   - [3.2　Avatar Pro · Chunk 推理与 KV 管理](#avatar-inference)
     - [3.2.1　First Chunk · CleanForward 与固定前缀写回](#steps)
     - [3.2.2　Subsequent Chunk · 音视频历史与滑动窗口](#kv-window)
     - [3.2.3　Chunk 索引 · 源码推演](#avatar-chunks)
   - [3.3　Editing Pro · Chunk 推理与 KV 管理](#editing)
     - [3.3.1　两次前向与目标 KV 写回](#edit-forward)
-    - [3.3.2　FA Mask · Editing Pro · Target FA](#mask-target-pro)
-    - [3.3.3　FA Mask · Editing · Source FA](#mask-source)
-    - [3.3.4　静态条件预计算](#edit-conditions)
-    - [3.3.5　FA Mask · Editing · Static Prefill · Reference FA](#mask-edit)
-    - [3.3.6　FA Mask · Editing · Static Prefill · Text FA](#mask-edit-text)
-    - [3.3.7　Chunk 索引 · 源码推演](#edit-chunks)
+    - [3.3.2　FA Mask · Editing Pro · Target 与 Source](#mask-target-pro)
+    - [3.3.3　静态条件预计算](#edit-conditions)
+    - [3.3.4　FA Mask · Editing · Static Prefill](#mask-edit)
+    - [3.3.5　Chunk 索引 · 源码推演](#edit-chunks)
   - [3.4　Avatar 与 Editing · 推理机制对比](#inference-comparison)
 - [4. 并行与数据流](#partition)
   - [4.1　并行策略与通信分析](#parallel-communication)
@@ -723,7 +716,7 @@ TP4 每卡视频 432 行，音频 Na 行。视频第 0 层使用 DenseMLP，第 
 
 下层与关联图　[VideoQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [VideoK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioQ / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope) · [AudioK / apply_rotary · 展开 → apply_rotary · 视频三轴与音频时间轴](#vi-rope)
 
-正文与表格　[x_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [a_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [VideoQuery / attend → 2.3.1　FA Mask · Avatar Pro · Video FA](#mask) · [RotAudioQ / attend → 2.3.2　FA Mask · Avatar Pro · Audio FA](#mask-audio)
+正文与表格　[x_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [a_qkv → 1.2.4　Attention 权重 Shape](#attention-weights) · [VideoQuery / attend → 2.3.1　FA Mask · Avatar Pro · 音视频与条件分支](#mask) · [RotAudioQ / attend → 2.3.1　FA Mask · Avatar Pro · 音视频与条件分支](#mask)
 
 [![图 08　MoEAttention.avatar · 视频与音频 Query](../assets/graphs/vi-attn.svg)](../assets/graphs/vi-attn.svg)
 
@@ -734,15 +727,16 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p><b>音频 Query 在哪里计算？</b> 每层的 <code>MoEBlock.avatar</code> 将调制后的视频和音频一起传给 <code>self_attention.avatar</code>。在 <code>MoEAttention.avatar</code> 内，<code>a_qkv</code> 生成 AudioQ、AudioK、AudioV。视频预测读取 RotAudioK、AudioV。随后 <code>attend</code> 使用 RotAudioQ，只读取音频和文本，结果经 <code>a_proj</code> 和 ReduceScatter 返回 AudioAttnOut，再进入本层音频残差与 <code>a_mlp</code>。这里没有独立的 AudioAttention 类。Refiner 则将音视频 Query 拼接后执行 Joint Attention。</p>
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1239-L1272">调用与残差 · 1239–1272</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L960-L1009">音视频投影 · 960–1009</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1039-L1051">两次 attend 与文本条件 · 1039–1051</a></div>
+<span></span><span></span><span></span>
 
 
 <a name="mask"></a>
 
-<h4>2.3.1　FA Mask · Avatar Pro · Video FA</h4>
+<h4>2.3.1　FA Mask · Avatar Pro · 音视频与条件分支</h4>
 
 
 
-返回关联图　[图 08 VideoQuery / attend](#vi-attn)
+返回关联图　[图 08 VideoQuery / attend / RotAudioQ / attend](#vi-attn)
 
 
 
@@ -750,149 +744,46 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <a href="#vi-attn">↑ 返回架构图</a>
 
 <details><summary>PortraitPrefill</summary>
-<p><b>VideoQuery</b> <code>[576,8,128]</code>　<b>VideoContext</b> <code>[584 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　VideoQuery</b> <code>[576,8,128]</code>　<b>VideoContext</b> <code>[584 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PortraitLatent → PrefillAudioTokens → CaptionCache</p>
 
 
-<p>t = 0。肖像与起始音频写入历史，提示词建立 CaptionCache。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-1.svg"><img src="../assets/masks/vi-attn-mask-1.svg" alt="Avatar Pro · Video FA · PortraitPrefill · 示例 3 × 7"></a>
-</details>
-
-
-
-<details><summary>First Chunk · C1</summary>
-<p><b>VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[2337 + T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastAudioKV · Prefill → ChunkVideoKV · C1 → ChunkAudioKV · C1 → CaptionCache</p>
-
-
-<p>t = 1、0.953125、0.75。三次预测读取同一肖像历史，暂不提交视频。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-2.svg"><img src="../assets/masks/vi-attn-mask-2.svg" alt="Avatar Pro · Video FA · First Chunk · C1 · 示例 9 × 19"></a>
-</details>
-
-
-
-<details><summary>CleanForward</summary>
-<p><b>VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[2337 + T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastAudioKV · Prefill → ChunkVideoKV · C1 → ChunkAudioKV · C1 → CaptionCache</p>
-
-
-<p>t = 0。使用最终 BodyLatent 重算视频 KV，连同音频固定为前缀。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-3.svg"><img src="../assets/masks/vi-attn-mask-3.svg" alt="Avatar Pro · Video FA · CleanForward · 示例 9 × 19"></a>
-</details>
-
-
-
-<details><summary>Subsequent Chunk · C2</summary>
-<p><b>VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[4090 + T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastAudioKV · Prefill → PastAudioKV · C1 → ChunkVideoKV · C2 → ChunkAudioKV · C2 → CaptionCache</p>
-
-
-<p>末次预测提交 t = 0.75 的 KV，随后更新视频至 t = 0。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-4.svg"><img src="../assets/masks/vi-attn-mask-4.svg" alt="Avatar Pro · Video FA · Subsequent Chunk · C2 · 示例 9 × 31"></a>
-</details>
-
-
-
-<details><summary>C2 · Reference Image</summary>
-<p><b>VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[4090 + R + T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastAudioKV · Prefill → PastAudioKV · C1 → ReferenceKV → ChunkVideoKV · C2 → ChunkAudioKV · C2 → CaptionCache</p>
-
-
-<p>额外输入一张 Reference Image。ReferenceKV 仅加入视频路径，音频仍按原顺序读取。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-5.svg"><img src="../assets/masks/vi-attn-mask-5.svg" alt="Avatar Pro · Video FA · C2 · Reference Image · 示例 9 × 34"></a>
-</details>
-
-
-
-<details><summary>满历史 · C7</summary>
-<p><b>VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[12855 + T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastVideoKV · C2 → PastVideoKV · C3 → PastVideoKV · C4 → PastVideoKV · C5 → PastVideoKV · C6 → PastAudioKV · Prefill → PastAudioKV · C1 → PastAudioKV · C2 → PastAudioKV · C3 → PastAudioKV · C4 → PastAudioKV · C5 → PastAudioKV · C6 → ChunkVideoKV · C7 → ChunkAudioKV · C7 → CaptionCache</p>
-
-
-<p>读取固定前缀和 C2–C6。提交 C7 后淘汰 C2。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-6.svg"><img src="../assets/masks/vi-attn-mask-6.svg" alt="Avatar Pro · Video FA · 满历史 · C7 · 示例 9 × 91"></a>
-</details>
-
-
-
-<details><summary>首次淘汰后 · C8</summary>
-<p><b>VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[12855 + T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastVideoKV · C3 → PastVideoKV · C4 → PastVideoKV · C5 → PastVideoKV · C6 → PastVideoKV · C7 → PastAudioKV · Prefill → PastAudioKV · C1 → PastAudioKV · C3 → PastAudioKV · C4 → PastAudioKV · C5 → PastAudioKV · C6 → PastAudioKV · C7 → ChunkVideoKV · C8 → ChunkAudioKV · C8 → CaptionCache</p>
-
-
-<p>保留肖像、C1 和 C3–C7。视频和音频历史均无 C2。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-7.svg"><img src="../assets/masks/vi-attn-mask-7.svg" alt="Avatar Pro · Video FA · 首次淘汰后 · C8 · 示例 9 × 91"></a>
-</details>
-
-
-
-
-<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
-
-
-<p>以下按 TP4 每卡 8 头展示非末层。每个 Latent Frame 的 576 个位置缩为 3 格，深线分隔相邻 Latent Frame。Prefill 与当前 Chunk 的 8、25 个音频位置分别缩为 2、3 格，文本用 2 格表示。独立调用只画实际传入的 Key。对照<a href="#vi-history">历史淘汰</a>和<a href="#vi-clean">CleanForward</a>。</p>
-
-
-
-
-<a name="mask-audio"></a>
-
-<h4>2.3.2　FA Mask · Avatar Pro · Audio FA</h4>
-
-
-
-返回关联图　[图 08 RotAudioQ / attend](#vi-attn)
-
-
-
-
-<a href="#vi-attn">↑ 返回架构图</a>
-
-<details><summary>PortraitPrefill</summary>
-<p><b>RotAudioQ</b> <code>[8,8,128]</code>　<b>AudioContext</b> <code>[8 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 2　RotAudioQ</b> <code>[8,8,128]</code>　<b>AudioContext</b> <code>[8 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PrefillAudioTokens → CaptionCache</p>
 
 
-<p>t = 0。肖像与起始音频写入历史，提示词建立 CaptionCache。</p>
+<p><b>FA 3　Text Query</b> <code>[T,8,128]</code>　<b>CaptionCache</b> <code>[T,8,128]</code>（K、V 各自）</p>
 
 
-<a href="../assets/masks/vi-attn-mask-audio-1.svg"><img src="../assets/masks/vi-attn-mask-audio-1.svg" alt="Avatar Pro · Audio FA · PortraitPrefill · 示例 2 × 4"></a>
+<p><b>Key 顺序</b>　CaptionCache</p>
+
+
+<p>t = 0。肖像与起始音频写入历史，提示词建立 CaptionCache。 文本缓存未命中，非末层计算文本 Query。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-1.svg"><img src="../assets/masks/vi-attn-mask-1.svg" alt="Avatar Pro · Attention · PortraitPrefill · 示例 7 × 7"></a>
+<p><b>Portrait</b> = PortraitLatent　·　<b>Audio</b> = PrefillAudioTokens　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ　·　<b>Text Q</b> = Text Query</p>
+
+
 </details>
 
 
 
 <details><summary>First Chunk · C1</summary>
-<p><b>RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[33 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[2337 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastAudioKV · Prefill → ChunkVideoKV · C1 → ChunkAudioKV · C1 → CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[33 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PastAudioKV · Prefill → ChunkAudioKV · C1 → CaptionCache</p>
@@ -901,13 +792,25 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p>t = 1、0.953125、0.75。三次预测读取同一肖像历史，暂不提交视频。</p>
 
 
-<a href="../assets/masks/vi-attn-mask-audio-2.svg"><img src="../assets/masks/vi-attn-mask-audio-2.svg" alt="Avatar Pro · Audio FA · First Chunk · C1 · 示例 3 × 7"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-2.svg"><img src="../assets/masks/vi-attn-mask-2.svg" alt="Avatar Pro · Attention · First Chunk · C1 · 示例 12 × 19"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
 
 <details><summary>CleanForward</summary>
-<p><b>RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[33 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[2337 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastAudioKV · Prefill → ChunkVideoKV · C1 → ChunkAudioKV · C1 → CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[33 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PastAudioKV · Prefill → ChunkAudioKV · C1 → CaptionCache</p>
@@ -916,13 +819,25 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p>t = 0。使用最终 BodyLatent 重算视频 KV，连同音频固定为前缀。</p>
 
 
-<a href="../assets/masks/vi-attn-mask-audio-3.svg"><img src="../assets/masks/vi-attn-mask-audio-3.svg" alt="Avatar Pro · Audio FA · CleanForward · 示例 3 × 7"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-3.svg"><img src="../assets/masks/vi-attn-mask-3.svg" alt="Avatar Pro · Attention · CleanForward · 示例 12 × 19"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
 
 <details><summary>Subsequent Chunk · C2</summary>
-<p><b>RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[58 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[4090 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastAudioKV · Prefill → PastAudioKV · C1 → ChunkVideoKV · C2 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[58 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → ChunkAudioKV · C2 → CaptionCache</p>
@@ -931,13 +846,91 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p>末次预测提交 t = 0.75 的 KV，随后更新视频至 t = 0。</p>
 
 
-<a href="../assets/masks/vi-attn-mask-audio-4.svg"><img src="../assets/masks/vi-attn-mask-audio-4.svg" alt="Avatar Pro · Audio FA · Subsequent Chunk · C2 · 示例 3 × 10"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-4.svg"><img src="../assets/masks/vi-attn-mask-4.svg" alt="Avatar Pro · Attention · Subsequent Chunk · C2 · 示例 12 × 31"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
+</details>
+
+
+
+<details><summary>C2 · 更新提示词</summary>
+<p><b>FA 1　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[4090 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastAudioKV · Prefill → PastAudioKV · C1 → ChunkVideoKV · C2 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[58 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p><b>FA 3　Text Query</b> <code>[T,8,128]</code>　<b>CaptionCache</b> <code>[T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　CaptionCache</p>
+
+
+<p>末次预测提交 t = 0.75 的 KV，随后更新视频至 t = 0。 文本缓存未命中，非末层计算文本 Query。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-5.svg"><img src="../assets/masks/vi-attn-mask-5.svg" alt="Avatar Pro · Attention · C2 · 更新提示词 · 示例 14 × 31"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ　·　<b>Text Q</b> = Text Query</p>
+
+
+</details>
+
+
+
+<details><summary>C2 · Reference Image</summary>
+<p><b>FA 1　Reference Query</b> <code>[R,8,128]</code>　<b>ReferenceKV</b> <code>[R,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　ReferenceKV</p>
+
+
+<p><b>FA 2　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[4090 + R + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastAudioKV · Prefill → PastAudioKV · C1 → ReferenceKV → ChunkVideoKV · C2 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p><b>FA 3　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[58 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p>一张 Reference Image，构建 ReferenceKV。 额外输入一张 Reference Image。ReferenceKV 仅加入视频路径，音频仍按原顺序读取。 末次预测提交 t = 0.75 的 KV，随后更新视频至 t = 0。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-6.svg"><img src="../assets/masks/vi-attn-mask-6.svg" alt="Avatar Pro · Attention · C2 · Reference Image · 示例 15 × 34"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Ref</b> = ReferenceKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Ref Q</b> = Reference Query　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
 
 <details><summary>满历史 · C7</summary>
-<p><b>RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[183 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[12855 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastVideoKV · C2 → PastVideoKV · C3 → PastVideoKV · C4 → PastVideoKV · C5 → PastVideoKV · C6 → PastAudioKV · Prefill → PastAudioKV · C1 → PastAudioKV · C2 → PastAudioKV · C3 → PastAudioKV · C4 → PastAudioKV · C5 → PastAudioKV · C6 → ChunkVideoKV · C7 → ChunkAudioKV · C7 → CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[183 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → PastAudioKV · C2 → PastAudioKV · C3 → PastAudioKV · C4 → PastAudioKV · C5 → PastAudioKV · C6 → ChunkAudioKV · C7 → CaptionCache</p>
@@ -946,13 +939,25 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p>读取固定前缀和 C2–C6。提交 C7 后淘汰 C2。</p>
 
 
-<a href="../assets/masks/vi-attn-mask-audio-5.svg"><img src="../assets/masks/vi-attn-mask-audio-5.svg" alt="Avatar Pro · Audio FA · 满历史 · C7 · 示例 3 × 25"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-attn-mask-7.svg"><img src="../assets/masks/vi-attn-mask-7.svg" alt="Avatar Pro · Attention · 满历史 · C7 · 示例 12 × 91"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
 
 <details><summary>首次淘汰后 · C8</summary>
-<p><b>RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[183 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　VideoQuery</b> <code>[1728,8,128]</code>　<b>VideoContext</b> <code>[12855 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastVideoKV · Portrait → PastVideoKV · C1 → PastVideoKV · C3 → PastVideoKV · C4 → PastVideoKV · C5 → PastVideoKV · C6 → PastVideoKV · C7 → PastAudioKV · Prefill → PastAudioKV · C1 → PastAudioKV · C3 → PastAudioKV · C4 → PastAudioKV · C5 → PastAudioKV · C6 → PastAudioKV · C7 → ChunkVideoKV · C8 → ChunkAudioKV · C8 → CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[183 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → PastAudioKV · C3 → PastAudioKV · C4 → PastAudioKV · C5 → PastAudioKV · C6 → PastAudioKV · C7 → ChunkAudioKV · C8 → CaptionCache</p>
@@ -961,42 +966,11 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 <p>保留肖像、C1 和 C3–C7。视频和音频历史均无 C2。</p>
 
 
-<a href="../assets/masks/vi-attn-mask-audio-6.svg"><img src="../assets/masks/vi-attn-mask-audio-6.svg" alt="Avatar Pro · Audio FA · 首次淘汰后 · C8 · 示例 3 × 25"></a>
-</details>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
 
 
-
-
-
-
-<a name="mask-text"></a>
-
-<h4>2.3.3　FA Mask · Avatar Pro · Text FA</h4>
-
-
-
-
-
-
-<a href="#vi-attn">↑ 返回架构图</a>
-
-<details><summary>CaptionCache 未命中</summary>
-<p><b>Text Query</b> <code>[T,8,128]</code>　<b>CaptionCache</b> <code>[T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　CaptionCache</p>
-
-
-<p>非末层仅对有效文本位置做 Self-Attention。提示词变化时重新建立 CaptionCache。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-text-1.svg"><img src="../assets/masks/vi-attn-mask-text-1.svg" alt="Avatar Pro · Text FA · CaptionCache 未命中 · 示例 2 × 2"></a>
-</details>
-
-
-
-<details><summary>CaptionCache 命中</summary>
-<p>复用文本 K/V，不再投影文本 Query。视频与音频仍可读取 CaptionCache。</p>
+<a href="../assets/masks/vi-attn-mask-8.svg"><img src="../assets/masks/vi-attn-mask-8.svg" alt="Avatar Pro · Attention · 首次淘汰后 · C8 · 示例 12 × 91"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Hist A</b> = PastAudioKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery　·　<b>Audio Q</b> = RotAudioQ</p>
 
 
 </details>
@@ -1004,33 +978,10 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 
 
+<p>纵轴为 Query，横轴为 Key。可见格按 Key 类型着色，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 
 
-<a name="mask-ref"></a>
-
-<h4>2.3.4　FA Mask · Avatar Pro · Reference FA</h4>
-
-
-
-
-
-
-<a href="#vi-attn">↑ 返回架构图</a>
-
-<details><summary>单张 Reference Image</summary>
-<p><b>Reference Query</b> <code>[R,8,128]</code>　<b>ReferenceKV</b> <code>[R,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　ReferenceKV</p>
-
-
-<p>参考 Query 只读参考集合。未输入额外 Reference Image 时省略该调用。</p>
-
-
-<a href="../assets/masks/vi-attn-mask-ref-1.svg"><img src="../assets/masks/vi-attn-mask-ref-1.svg" alt="Avatar Pro · Reference FA · 单张 Reference Image · 示例 3 × 3"></a>
-</details>
-
-
+<p>以下按 TP4 每卡 8 头展示非末层。每个 Latent Frame 的 576 个位置缩为 3 格，深线分隔相邻 Latent Frame。Prefill 与当前 Chunk 的 8、25 个音频位置分别缩为 2、3 格，文本用 2 格表示。按调用顺序合并 Query 行，Key 列按各分支的相对顺序对齐。对照<a href="#vi-history">历史淘汰</a>和<a href="#vi-clean">CleanForward</a>。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L989-L1051">Avatar 的 K/V 拼接与分路调用</a></div>
@@ -1038,7 +989,7 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 <a name="qk-position"></a>
 
-<h4>2.3.5　Backbone Q/K 的位置编码</h4>
+<h4>2.3.2　Backbone Q/K 的位置编码</h4>
 
 
 
@@ -1232,6 +1183,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/vi-joint-mask-refiner-1.svg"><img src="../assets/masks/vi-joint-mask-refiner-1.svg" alt="Refiner · Joint Attention · Avatar · First Chunk · 示例 28 × 28"></a>
+<p><b>Anchor</b> = AnchorLatent　·　<b>Video</b> = RefVideoAttnIn　·　<b>Audio</b> = RefAudioAttnIn</p>
+
+
 </details>
 
 
@@ -1247,6 +1201,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/vi-joint-mask-refiner-2.svg"><img src="../assets/masks/vi-joint-mask-refiner-2.svg" alt="Refiner · Joint Attention · Avatar · Subsequent Chunk · 示例 30 × 30"></a>
+<p><b>Anchor</b> = AnchorLatent　·　<b>Video</b> = RefVideoAttnIn　·　<b>DAC</b> = RefinerDAC　·　<b>Audio</b> = RefAudioAttnIn</p>
+
+
 </details>
 
 
@@ -1262,6 +1219,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/vi-joint-mask-refiner-3.svg"><img src="../assets/masks/vi-joint-mask-refiner-3.svg" alt="Refiner · Joint Attention · Editing · First Chunk · 示例 6 × 6"></a>
+<p><b>Video</b> = RefVideoAttnIn</p>
+
+
 </details>
 
 
@@ -1277,6 +1237,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/vi-joint-mask-refiner-4.svg"><img src="../assets/masks/vi-joint-mask-refiner-4.svg" alt="Refiner · Joint Attention · Editing · Subsequent Chunk · 示例 12 × 12"></a>
+<p><b>Anchor</b> = AnchorLatent　·　<b>Video</b> = RefVideoAttnIn</p>
+
+
 </details>
 
 
@@ -1298,7 +1261,7 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 
-<p>以下采用 CP4 每卡 8 头，分开查看条件与视频调用。Mini 的 VideoQuery 直接读取当前音频条件，历史音频仅在条件计算时使用。Editing 的静态条件与 Source 路径见<a href="#mask-edit">Static Prefill</a>和<a href="#mask-source">Source FA</a>。</p>
+<p>以下采用 CP4 每卡 8 头。Mini 在去噪循环前计算一次条件，视频预测单独展示。Mini 的 VideoQuery 直接读取当前音频条件，历史音频仅在条件计算时使用。Editing 的静态条件与 Source 路径见<a href="#mask-edit">Static Prefill</a>和<a href="#mask-target-mini">Source FA</a>。</p>
 
 
 
@@ -1325,6 +1288,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-1.svg"><img src="../assets/masks/mini-mask-mini-1.svg" alt="Avatar Mini · Video FA · PortraitPrefill · 示例 3 × 7"></a>
+<p><b>Portrait</b> = PortraitLatent　·　<b>Audio</b> = PrefillAudioTokens　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
@@ -1340,6 +1306,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-2.svg"><img src="../assets/masks/mini-mask-mini-2.svg" alt="Avatar Mini · Video FA · First Chunk · C1 · 示例 9 × 17"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
@@ -1355,6 +1324,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-3.svg"><img src="../assets/masks/mini-mask-mini-3.svg" alt="Avatar Mini · Video FA · CleanForward · 示例 9 × 17"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
@@ -1370,6 +1342,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-4.svg"><img src="../assets/masks/mini-mask-mini-4.svg" alt="Avatar Mini · Video FA · Subsequent Chunk · C2 · 示例 9 × 26"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
@@ -1385,6 +1360,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-5.svg"><img src="../assets/masks/mini-mask-mini-5.svg" alt="Avatar Mini · Video FA · C2 · Reference Image · 示例 9 × 29"></a>
+<p><b>Ref</b> = ReferenceKV　·　<b>Hist V</b> = PastVideoKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
@@ -1400,6 +1378,9 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-6.svg"><img src="../assets/masks/mini-mask-mini-6.svg" alt="Avatar Mini · Video FA · 满历史 · C7 · 示例 9 × 71"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
@@ -1415,16 +1396,20 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 
 <a href="../assets/masks/mini-mask-mini-7.svg"><img src="../assets/masks/mini-mask-mini-7.svg" alt="Avatar Mini · Video FA · 首次淘汰后 · C8 · 示例 9 × 71"></a>
+<p><b>Hist V</b> = PastVideoKV　·　<b>Video</b> = ChunkVideoKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Video Q</b> = VideoQuery</p>
+
+
 </details>
 
 
 
 
+<span></span><span></span>
 
 
 <a name="mask-mini-audio"></a>
 
-<h4>3.1.2　FA Mask · Avatar Mini · Audio FA</h4>
+<h4>3.1.2　FA Mask · Avatar Mini · Conditions</h4>
 
 
 
@@ -1434,16 +1419,28 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <a href="#mini">↑ 返回Mini</a>
 
 <details><summary>PortraitPrefill</summary>
-<p><b>RotAudioQ</b> <code>[8,8,128]</code>　<b>AudioContext</b> <code>[8 + T,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Text Query</b> <code>[T,8,128]</code>　<b>CaptionCache</b> <code>[T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[8,8,128]</code>　<b>AudioContext</b> <code>[8 + T,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　PrefillAudioTokens → CaptionCache</p>
 
 
-<p>进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。</p>
+<p>文本缓存未命中，非末层计算文本 Query。 进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。</p>
 
 
-<a href="../assets/masks/mini-mask-mini-audio-1.svg"><img src="../assets/masks/mini-mask-mini-audio-1.svg" alt="Avatar Mini · Audio FA · PortraitPrefill · 示例 2 × 4"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-mini-audio-1.svg"><img src="../assets/masks/mini-mask-mini-audio-1.svg" alt="Avatar Mini · Conditions · PortraitPrefill · 示例 4 × 4"></a>
+<p><b>Audio</b> = PrefillAudioTokens　·　<b>Text</b> = CaptionCache　·　<b>Text Q</b> = Text Query　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
@@ -1458,7 +1455,10 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p>进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。</p>
 
 
-<a href="../assets/masks/mini-mask-mini-audio-2.svg"><img src="../assets/masks/mini-mask-mini-audio-2.svg" alt="Avatar Mini · Audio FA · First Chunk · C1 · 示例 3 × 7"></a>
+<a href="../assets/masks/mini-mask-mini-audio-2.svg"><img src="../assets/masks/mini-mask-mini-audio-2.svg" alt="Avatar Mini · Conditions · First Chunk · C1 · 示例 3 × 7"></a>
+<p><b>Hist A</b> = PastAudioKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
@@ -1473,7 +1473,64 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p>进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。</p>
 
 
-<a href="../assets/masks/mini-mask-mini-audio-3.svg"><img src="../assets/masks/mini-mask-mini-audio-3.svg" alt="Avatar Mini · Audio FA · Subsequent Chunk · C2 · 示例 3 × 10"></a>
+<a href="../assets/masks/mini-mask-mini-audio-3.svg"><img src="../assets/masks/mini-mask-mini-audio-3.svg" alt="Avatar Mini · Conditions · Subsequent Chunk · C2 · 示例 3 × 10"></a>
+<p><b>Hist A</b> = PastAudioKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
+</details>
+
+
+
+<details><summary>C2 · 更新提示词</summary>
+<p><b>FA 1　Text Query</b> <code>[T,8,128]</code>　<b>CaptionCache</b> <code>[T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　CaptionCache</p>
+
+
+<p><b>FA 2　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[58 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p>文本缓存未命中，非末层计算文本 Query。 进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-mini-audio-4.svg"><img src="../assets/masks/mini-mask-mini-audio-4.svg" alt="Avatar Mini · Conditions · C2 · 更新提示词 · 示例 5 × 10"></a>
+<p><b>Hist A</b> = PastAudioKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Text Q</b> = Text Query　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
+</details>
+
+
+
+<details><summary>C2 · Reference Image</summary>
+<p><b>FA 1　RotAudioQ</b> <code>[25,8,128]</code>　<b>AudioContext</b> <code>[58 + T,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　PastAudioKV · Prefill → PastAudioKV · C1 → ChunkAudioKV · C2 → CaptionCache</p>
+
+
+<p><b>FA 2　Reference Query</b> <code>[R,8,128]</code>　<b>ReferenceKV</b> <code>[R,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　ReferenceKV</p>
+
+
+<p>进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。 一张 Reference Image，构建 ReferenceKV。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-mini-audio-5.svg"><img src="../assets/masks/mini-mask-mini-audio-5.svg" alt="Avatar Mini · Conditions · C2 · Reference Image · 示例 6 × 13"></a>
+<p><b>Hist A</b> = PastAudioKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Ref</b> = ReferenceKV　·　<b>Audio Q</b> = RotAudioQ　·　<b>Ref Q</b> = Reference Query</p>
+
+
 </details>
 
 
@@ -1488,7 +1545,10 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p>进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。提交后淘汰 C2。</p>
 
 
-<a href="../assets/masks/mini-mask-mini-audio-4.svg"><img src="../assets/masks/mini-mask-mini-audio-4.svg" alt="Avatar Mini · Audio FA · 满历史 · C7 · 示例 3 × 25"></a>
+<a href="../assets/masks/mini-mask-mini-audio-6.svg"><img src="../assets/masks/mini-mask-mini-audio-6.svg" alt="Avatar Mini · Conditions · 满历史 · C7 · 示例 3 × 25"></a>
+<p><b>Hist A</b> = PastAudioKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Audio Q</b> = RotAudioQ</p>
+
+
 </details>
 
 
@@ -1503,73 +1563,10 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p>进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。</p>
 
 
-<a href="../assets/masks/mini-mask-mini-audio-5.svg"><img src="../assets/masks/mini-mask-mini-audio-5.svg" alt="Avatar Mini · Audio FA · 首次淘汰后 · C8 · 示例 3 × 25"></a>
-</details>
+<a href="../assets/masks/mini-mask-mini-audio-7.svg"><img src="../assets/masks/mini-mask-mini-audio-7.svg" alt="Avatar Mini · Conditions · 首次淘汰后 · C8 · 示例 3 × 25"></a>
+<p><b>Hist A</b> = PastAudioKV　·　<b>Audio</b> = ChunkAudioKV　·　<b>Text</b> = CaptionCache　·　<b>Audio Q</b> = RotAudioQ</p>
 
 
-
-
-
-
-<a name="mask-mini-text"></a>
-
-<h4>3.1.3　FA Mask · Avatar Mini · Text FA</h4>
-
-
-
-
-
-
-<a href="#mini">↑ 返回Mini</a>
-
-<details><summary>CaptionCache 未命中</summary>
-<p><b>Text Query</b> <code>[T,8,128]</code>　<b>CaptionCache</b> <code>[T,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　CaptionCache</p>
-
-
-<p>非末层仅对有效文本位置做 Self-Attention。提示词变化时重新建立 CaptionCache。</p>
-
-
-<a href="../assets/masks/mini-mask-mini-text-1.svg"><img src="../assets/masks/mini-mask-mini-text-1.svg" alt="Avatar Mini · Text FA · CaptionCache 未命中 · 示例 2 × 2"></a>
-</details>
-
-
-
-<details><summary>CaptionCache 命中</summary>
-<p>复用文本 K/V，不再投影文本 Query。视频与音频仍可读取 CaptionCache。</p>
-
-
-</details>
-
-
-
-
-
-
-<a name="mask-mini-ref"></a>
-
-<h4>3.1.4　FA Mask · Avatar Mini · Reference FA</h4>
-
-
-
-
-
-
-<a href="#mini">↑ 返回Mini</a>
-
-<details><summary>单张 Reference Image</summary>
-<p><b>Reference Query</b> <code>[R,8,128]</code>　<b>ReferenceKV</b> <code>[R,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　ReferenceKV</p>
-
-
-<p>参考 Query 只读参考集合。未输入额外 Reference Image 时省略该调用。</p>
-
-
-<a href="../assets/masks/mini-mask-mini-ref-1.svg"><img src="../assets/masks/mini-mask-mini-ref-1.svg" alt="Avatar Mini · Reference FA · 单张 Reference Image · 示例 3 × 3"></a>
 </details>
 
 
@@ -1579,7 +1576,7 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 <a name="mask-target-mini"></a>
 
-<h4>3.1.5　FA Mask · Editing Mini · Target FA</h4>
+<h4>3.1.3　FA Mask · Editing Mini · Target 与 Source</h4>
 
 
 
@@ -1589,16 +1586,28 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <a href="#mini">↑ 返回Mini</a>
 
 <details><summary>First Chunk · C1 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[1856,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[1856,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　EditRefKV → EditTextKV → TargetKV · C1 → SourceKV · C1</p>
 
 
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-1.svg"><img src="../assets/masks/mini-mask-target-mini-1.svg" alt="Editing Mini · Target FA · First Chunk · C1 · FirstForward · 示例 3 × 11"></a>
+<p><b>Key 顺序</b>　SourceKV · C1</p>
+
+
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-target-mini-1.svg"><img src="../assets/masks/mini-mask-target-mini-1.svg" alt="Editing Mini · Target 与 Source · First Chunk · C1 · FirstForward · 示例 6 × 11"></a>
+<p><b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
@@ -1610,25 +1619,40 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p><b>Key 顺序</b>　EditRefKV → EditTextKV → TargetKV · C1 → SourceKV · C1</p>
 
 
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。</p>
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-2.svg"><img src="../assets/masks/mini-mask-target-mini-2.svg" alt="Editing Mini · Target FA · First Chunk · C1 · SecondForward · 示例 3 × 11"></a>
+<a href="../assets/masks/mini-mask-target-mini-2.svg"><img src="../assets/masks/mini-mask-target-mini-2.svg" alt="Editing Mini · Target 与 Source · First Chunk · C1 · SecondForward · 示例 3 × 11"></a>
+<p><b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query</p>
+
+
 </details>
 
 
 
 <details><summary>Subsequent Chunk · C2 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[2432,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[2432,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　EditHistory · C1 → EditRefKV → EditTextKV → TargetKV · C2 → SourceKV · C2</p>
 
 
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-3.svg"><img src="../assets/masks/mini-mask-target-mini-3.svg" alt="Editing Mini · Target FA · Subsequent Chunk · C2 · FirstForward · 示例 3 × 14"></a>
+<p><b>Key 顺序</b>　SourceKV · C2</p>
+
+
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-target-mini-3.svg"><img src="../assets/masks/mini-mask-target-mini-3.svg" alt="Editing Mini · Target 与 Source · Subsequent Chunk · C2 · FirstForward · 示例 6 × 14"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
@@ -1640,25 +1664,40 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p><b>Key 顺序</b>　EditHistory · C1 → EditRefKV → EditTextKV → TargetKV · C2 → SourceKV · C2</p>
 
 
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。</p>
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-4.svg"><img src="../assets/masks/mini-mask-target-mini-4.svg" alt="Editing Mini · Target FA · Subsequent Chunk · C2 · SecondForward · 示例 3 × 14"></a>
+<a href="../assets/masks/mini-mask-target-mini-4.svg"><img src="../assets/masks/mini-mask-target-mini-4.svg" alt="Editing Mini · Target 与 Source · Subsequent Chunk · C2 · SecondForward · 示例 3 × 14"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query</p>
+
+
 </details>
 
 
 
 <details><summary>满历史 · C8 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[5888,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[5888,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C2 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditRefKV → EditTextKV → TargetKV · C8 → SourceKV · C8</p>
 
 
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-5.svg"><img src="../assets/masks/mini-mask-target-mini-5.svg" alt="Editing Mini · Target FA · 满历史 · C8 · FirstForward · 示例 3 × 32"></a>
+<p><b>Key 顺序</b>　SourceKV · C8</p>
+
+
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-target-mini-5.svg"><img src="../assets/masks/mini-mask-target-mini-5.svg" alt="Editing Mini · Target 与 Source · 满历史 · C8 · FirstForward · 示例 6 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
@@ -1670,25 +1709,40 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C2 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditRefKV → EditTextKV → TargetKV · C8 → SourceKV · C8</p>
 
 
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。提交后淘汰 C2。</p>
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。提交后淘汰 C2。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-6.svg"><img src="../assets/masks/mini-mask-target-mini-6.svg" alt="Editing Mini · Target FA · 满历史 · C8 · SecondForward · 示例 3 × 32"></a>
+<a href="../assets/masks/mini-mask-target-mini-6.svg"><img src="../assets/masks/mini-mask-target-mini-6.svg" alt="Editing Mini · Target 与 Source · 满历史 · C8 · SecondForward · 示例 3 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query</p>
+
+
 </details>
 
 
 
 <details><summary>首次淘汰后 · C9 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[5888,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>Target K/V</b> <code>[5888,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditHistory · C8 → EditRefKV → EditTextKV → TargetKV · C9 → SourceKV · C9</p>
 
 
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-7.svg"><img src="../assets/masks/mini-mask-target-mini-7.svg" alt="Editing Mini · Target FA · 首次淘汰后 · C9 · FirstForward · 示例 3 × 32"></a>
+<p><b>Key 顺序</b>　SourceKV · C9</p>
+
+
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+
+
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/mini-mask-target-mini-7.svg"><img src="../assets/masks/mini-mask-target-mini-7.svg" alt="Editing Mini · Target 与 Source · 首次淘汰后 · C9 · FirstForward · 示例 6 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
@@ -1700,10 +1754,13 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 <p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditHistory · C8 → EditRefKV → EditTextKV → TargetKV · C9 → SourceKV · C9</p>
 
 
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。</p>
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
 
 
-<a href="../assets/masks/mini-mask-target-mini-8.svg"><img src="../assets/masks/mini-mask-target-mini-8.svg" alt="Editing Mini · Target FA · 首次淘汰后 · C9 · SecondForward · 示例 3 × 32"></a>
+<a href="../assets/masks/mini-mask-target-mini-8.svg"><img src="../assets/masks/mini-mask-target-mini-8.svg" alt="Editing Mini · Target 与 Source · 首次淘汰后 · C9 · SecondForward · 示例 3 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Target Q</b> = Target Query</p>
+
+
 </details>
 
 
@@ -1714,7 +1771,7 @@ CP4 每卡 8 头。Sv = 4mhw，Sl = Sv / 4。Avatar 的 Ad First Chunk 为 25、
 
 <a name="mini-ffn"></a>
 
-<h4>3.1.6　Dense FFN</h4>
+<h4>3.1.4　Dense FFN</h4>
 
 
 
@@ -1870,7 +1927,7 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 上层　[Editing Pro · First Chunk 与 Subsequent Chunk 的流式推理 / EditChunk](#vi-editing)
 
-正文与表格　[Target / FirstForward → 3.3.2　FA Mask · Editing Pro · Target FA](#mask-target-pro) · [Target / SecondForward → 3.3.2　FA Mask · Editing Pro · Target FA](#mask-target-pro)
+正文与表格　[Target / FirstForward → 3.3.2　FA Mask · Editing Pro · Target 与 Source](#mask-target-pro) · [Target / SecondForward → 3.3.2　FA Mask · Editing Pro · Target 与 Source](#mask-target-pro)
 
 [![图 17　EditChunk · 两次前向与目标 KV 写回](../assets/graphs/vi-editstep.svg)](../assets/graphs/vi-editstep.svg)
 
@@ -1885,11 +1942,12 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 <tr><td>TargetKV [Kh, Kh + hw)</td><td>从当前噪声投影</td><td>用更新后的目标覆盖该区间，提交新历史</td></tr>
 <tr><td>SourceFrame 的 KV [Kh + hw, Kh + 2hw)</td><td>从当前 Chunk 源 Latent Frame 投影并施加源段位置编码</td><td>复用，不再传入源 Latent Frame</td></tr>
 <tr><td>EditRefKV 与 EditTextKV · R + T 行</td><td>依次写入 Reference Image 和静态文本 KV</td><td>复用</td></tr></table></div>
+<span></span>
 
 
 <a name="mask-target-pro"></a>
 
-<h4>3.3.2　FA Mask · Editing Pro · Target FA</h4>
+<h4>3.3.2　FA Mask · Editing Pro · Target 与 Source</h4>
 
 
 
@@ -1901,156 +1959,44 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 <a href="#vi-editstep">↑ 返回架构图</a>
 
 <details><summary>First Chunk · C1 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[1856,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[1856,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　TargetKV · C1 → SourceKV · C1 → EditRefKV → EditTextKV</p>
 
 
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-1.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-1.svg" alt="Editing Pro · Target FA · First Chunk · C1 · FirstForward · 示例 3 × 11"></a>
-</details>
-
-
-
-<details><summary>First Chunk · C1 · SecondForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[1856,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　TargetKV · C1 → SourceKV · C1 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-2.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-2.svg" alt="Editing Pro · Target FA · First Chunk · C1 · SecondForward · 示例 3 × 11"></a>
-</details>
-
-
-
-<details><summary>Subsequent Chunk · C2 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[2432,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　EditHistory · C1 → TargetKV · C2 → SourceKV · C2 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-3.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-3.svg" alt="Editing Pro · Target FA · Subsequent Chunk · C2 · FirstForward · 示例 3 × 14"></a>
-</details>
-
-
-
-<details><summary>Subsequent Chunk · C2 · SecondForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[2432,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　EditHistory · C1 → TargetKV · C2 → SourceKV · C2 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-4.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-4.svg" alt="Editing Pro · Target FA · Subsequent Chunk · C2 · SecondForward · 示例 3 × 14"></a>
-</details>
-
-
-
-<details><summary>满历史 · C8 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C2 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → TargetKV · C8 → SourceKV · C8 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-5.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-5.svg" alt="Editing Pro · Target FA · 满历史 · C8 · FirstForward · 示例 3 × 32"></a>
-</details>
-
-
-
-<details><summary>满历史 · C8 · SecondForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C2 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → TargetKV · C8 → SourceKV · C8 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。提交后淘汰 C2。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-6.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-6.svg" alt="Editing Pro · Target FA · 满历史 · C8 · SecondForward · 示例 3 × 32"></a>
-</details>
-
-
-
-<details><summary>首次淘汰后 · C9 · FirstForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditHistory · C8 → TargetKV · C9 → SourceKV · C9 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-7.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-7.svg" alt="Editing Pro · Target FA · 首次淘汰后 · C9 · FirstForward · 示例 3 × 32"></a>
-</details>
-
-
-
-<details><summary>首次淘汰后 · C9 · SecondForward</summary>
-<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
-
-
-<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditHistory · C8 → TargetKV · C9 → SourceKV · C9 → EditRefKV → EditTextKV</p>
-
-
-<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。</p>
-
-
-<a href="../assets/masks/vi-editstep-mask-target-pro-8.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-8.svg" alt="Editing Pro · Target FA · 首次淘汰后 · C9 · SecondForward · 示例 3 × 32"></a>
-</details>
-
-
-
-
-
-
-<a name="mask-source"></a>
-
-<h4>3.3.3　FA Mask · Editing · Source FA</h4>
-
-
-
-
-
-
-<a href="#vi-editstep">↑ 返回架构图</a>
-
-<details><summary>First Chunk · C1 · FirstForward</summary>
-<p><b>Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　SourceKV · C1</p>
 
 
-<p>仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
 
 
-<a href="../assets/masks/vi-editstep-mask-source-1.svg"><img src="../assets/masks/vi-editstep-mask-source-1.svg" alt="Editing · Source FA · First Chunk · C1 · FirstForward · 示例 3 × 3"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-1.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-1.svg" alt="Editing Pro · Target 与 Source · First Chunk · C1 · FirstForward · 示例 6 × 11"></a>
+<p><b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
 
 <details><summary>First Chunk · C1 · SecondForward</summary>
-<p>Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[1856,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　TargetKV · C1 → SourceKV · C1 → EditRefKV → EditTextKV</p>
+
+
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-2.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-2.svg" alt="Editing Pro · Target 与 Source · First Chunk · C1 · SecondForward · 示例 3 × 11"></a>
+<p><b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query</p>
 
 
 </details>
@@ -2058,22 +2004,44 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 
 <details><summary>Subsequent Chunk · C2 · FirstForward</summary>
-<p><b>Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[2432,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditHistory · C1 → TargetKV · C2 → SourceKV · C2 → EditRefKV → EditTextKV</p>
+
+
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　SourceKV · C2</p>
 
 
-<p>仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
 
 
-<a href="../assets/masks/vi-editstep-mask-source-3.svg"><img src="../assets/masks/vi-editstep-mask-source-3.svg" alt="Editing · Source FA · Subsequent Chunk · C2 · FirstForward · 示例 3 × 3"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-3.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-3.svg" alt="Editing Pro · Target 与 Source · Subsequent Chunk · C2 · FirstForward · 示例 6 × 14"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
 
 <details><summary>Subsequent Chunk · C2 · SecondForward</summary>
-<p>Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[2432,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditHistory · C1 → TargetKV · C2 → SourceKV · C2 → EditRefKV → EditTextKV</p>
+
+
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-4.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-4.svg" alt="Editing Pro · Target 与 Source · Subsequent Chunk · C2 · SecondForward · 示例 3 × 14"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query</p>
 
 
 </details>
@@ -2081,22 +2049,44 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 
 <details><summary>满历史 · C8 · FirstForward</summary>
-<p><b>Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C2 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → TargetKV · C8 → SourceKV · C8 → EditRefKV → EditTextKV</p>
+
+
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　SourceKV · C8</p>
 
 
-<p>仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
 
 
-<a href="../assets/masks/vi-editstep-mask-source-5.svg"><img src="../assets/masks/vi-editstep-mask-source-5.svg" alt="Editing · Source FA · 满历史 · C8 · FirstForward · 示例 3 × 3"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-5.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-5.svg" alt="Editing Pro · Target 与 Source · 满历史 · C8 · FirstForward · 示例 6 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
 
 <details><summary>满历史 · C8 · SecondForward</summary>
-<p>Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C2 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → TargetKV · C8 → SourceKV · C8 → EditRefKV → EditTextKV</p>
+
+
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。提交后淘汰 C2。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-6.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-6.svg" alt="Editing Pro · Target 与 Source · 满历史 · C8 · SecondForward · 示例 3 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query</p>
 
 
 </details>
@@ -2104,22 +2094,44 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 
 <details><summary>首次淘汰后 · C9 · FirstForward</summary>
-<p><b>Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditHistory · C8 → TargetKV · C9 → SourceKV · C9 → EditRefKV → EditTextKV</p>
+
+
+<p><b>FA 2　Source Query</b> <code>[576,8,128]</code>　<b>SourceKV</b> <code>[576,8,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　SourceKV · C9</p>
 
 
-<p>仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
+<p>t = 1。写入当前 SourceKV 与 TargetKV，暂不提交。 仅当前 SourceFrame 参与 Self-Attention，与 Target 分开归一化。Pro 末层省略此调用。</p>
 
 
-<a href="../assets/masks/vi-editstep-mask-source-7.svg"><img src="../assets/masks/vi-editstep-mask-source-7.svg" alt="Editing · Source FA · 首次淘汰后 · C9 · FirstForward · 示例 3 × 3"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-7.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-7.svg" alt="Editing Pro · Target 与 Source · 首次淘汰后 · C9 · FirstForward · 示例 6 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query　·　<b>Source Q</b> = Source Query</p>
+
+
 </details>
 
 
 
 <details><summary>首次淘汰后 · C9 · SecondForward</summary>
-<p>Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+<p><b>Target Query</b> <code>[576,8,128]</code>　<b>ChunkKVWorkspace</b> <code>[5888,8,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditHistory · C1 → EditHistory · C3 → EditHistory · C4 → EditHistory · C5 → EditHistory · C6 → EditHistory · C7 → EditHistory · C8 → TargetKV · C9 → SourceKV · C9 → EditRefKV → EditTextKV</p>
+
+
+<p>t = 0.75。复用 SourceKV，更新并提交 TargetKV。 Source 不再产生 Query。Target FA 仍保留 SourceKV 列。</p>
+
+
+<a href="../assets/masks/vi-editstep-mask-target-pro-8.svg"><img src="../assets/masks/vi-editstep-mask-target-pro-8.svg" alt="Editing Pro · Target 与 Source · 首次淘汰后 · C9 · SecondForward · 示例 3 × 32"></a>
+<p><b>Hist</b> = EditHistory　·　<b>Target</b> = TargetKV　·　<b>Source</b> = SourceKV　·　<b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Target Q</b> = Target Query</p>
 
 
 </details>
@@ -2131,7 +2143,7 @@ First Chunk 写入固定前缀。Subsequent Chunk 的第三次预测在 t = 0.75
 
 <a name="edit-conditions"></a>
 
-<h4>3.3.4　静态条件预计算</h4>
+<h4>3.3.3　静态条件预计算</h4>
 
 
 
@@ -2146,7 +2158,7 @@ Reference Image 网格展平为 R 行，每个位置 48 维。Reference Image �
 
 上层　[Editing Pro · First Chunk 与 Subsequent Chunk 的流式推理 / prefill_editing](#vi-editing)
 
-正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 1.2.3　Backbone 权重 Shape](#core-pro) · [Reference / MoEBlock.prefill_editing → 3.3.5　FA Mask · Editing · Static Prefill · Reference FA](#mask-edit)
+正文与表格　[c_embed → 2.1.1　T5Gemma 与文本投影](#text-projection) · [patch_embed → 1.2.3　Backbone 权重 Shape](#core-pro) · [Reference / MoEBlock.prefill_editing → 3.3.4　FA Mask · Editing · Static Prefill](#mask-edit)
 
 [![图 18　prefill_editing · 静态条件预计算](../assets/graphs/vi-static.svg)](../assets/graphs/vi-static.svg)
 
@@ -2162,11 +2174,12 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <tr><td>目标 K/V 排序</td><td>历史、参考、文本、目标、源</td><td>历史、目标、源、参考、文本</td></tr>
 <tr><td>第二次前向</td><td>复用源 K/V，更新目标</td><td>复用工作区，只替换当前目标 K/V</td></tr>
 <tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层 Routed Experts</td></tr></table></div>
+<span></span>
 
 
 <a name="mask-edit"></a>
 
-<h4>3.3.5　FA Mask · Editing · Static Prefill · Reference FA</h4>
+<h4>3.3.4　FA Mask · Editing · Static Prefill</h4>
 
 
 
@@ -2178,45 +2191,28 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <a href="#vi-static">↑ 返回架构图</a>
 
 <details><summary>Static Prefill</summary>
-<p><b>Reference Query</b> <code>[576,32,128]</code>　<b>EditRefKV / EditTextKV</b> <code>[704,32,128]</code>（K、V 各自）</p>
+<p><b>FA 1　Reference Query</b> <code>[576,32,128]</code>　<b>EditRefKV / EditTextKV</b> <code>[704,32,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　EditRefKV → EditTextKV</p>
 
 
-<p>Reference Query 读取 EditRefKV 和 EditTextKV。Pro、Mini 均先计算完整 32 头，再按本卡头范围保存。</p>
-
-
-<a href="../assets/masks/vi-static-mask-edit-1.svg"><img src="../assets/masks/vi-static-mask-edit-1.svg" alt="Editing · Static Prefill · Reference FA · Static Prefill · 示例 3 × 5"></a>
-</details>
-
-
-
-
-
-
-<a name="mask-edit-text"></a>
-
-<h4>3.3.6　FA Mask · Editing · Static Prefill · Text FA</h4>
-
-
-
-
-
-
-<a href="#vi-static">↑ 返回架构图</a>
-
-<details><summary>Static Prefill</summary>
-<p><b>Text Query</b> <code>[128,32,128]</code>　<b>EditTextKV</b> <code>[128,32,128]</code>（K、V 各自）</p>
+<p><b>FA 2　Text Query</b> <code>[128,32,128]</code>　<b>EditTextKV</b> <code>[128,32,128]</code>（K、V 各自）</p>
 
 
 <p><b>Key 顺序</b>　EditTextKV</p>
 
 
-<p>非末层仅对指令做 Self-Attention。后续复用 EditTextKV。</p>
+<p>Pro、Mini 均先计算 32 头，再分片保存。参考读取参考与指令。 非末层的文本只读指令。</p>
 
 
-<a href="../assets/masks/vi-static-mask-edit-text-1.svg"><img src="../assets/masks/vi-static-mask-edit-text-1.svg" alt="Editing · Static Prefill · Text FA · Static Prefill · 示例 2 × 2"></a>
+<p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
+
+
+<a href="../assets/masks/vi-static-mask-edit-1.svg"><img src="../assets/masks/vi-static-mask-edit-1.svg" alt="Editing · Static Prefill · Static Prefill · 示例 5 × 5"></a>
+<p><b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Ref Q</b> = Reference Query　·　<b>Text Q</b> = Text Query</p>
+
+
 </details>
 
 
@@ -2226,7 +2222,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a name="edit-chunks"></a>
 
-<h4>3.3.7　Chunk 索引 · 源码推演</h4>
+<h4>3.3.5　Chunk 索引 · 源码推演</h4>
 
 
 

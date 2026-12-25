@@ -1,5 +1,5 @@
-"""Generate one logical attention matrix per invocation and switchable report sections."""
-from dataclasses import dataclass
+"""Generate aligned token grids with one row block per attention call and switchable report sections."""
+from dataclasses import dataclass, replace
 from html import escape
 from pathlib import Path
 
@@ -32,6 +32,7 @@ class Stage:
     note: str
     rule: str = "dense"
     phase: str = ""
+    names: tuple = ()
 
     def support(self):
         rows, cols = tokens(self.q), tokens(self.k)
@@ -65,53 +66,128 @@ class Panel:
         return self.layout.replace("N", str(size)).replace("H", str(self.kh if key else 32))
 
 
-def matrix(stage):
-    grid = stage.support()
-    assert grid and all(any(row) for row in grid)
+# A row block is one actual call. The union is only a view, never a new softmax.
+@dataclass
+class View:
+    stages: list
+    keys: list
+    note: str
+
+    def grid(self):
+        columns = tokens(self.keys)
+        assert len(set(columns)) == len(columns)
+        rows, cuts = [], []
+        for call in self.stages:
+            local = tokens(call.k)
+            indices = [columns.index(token) for token in local]
+            assert indices == sorted(indices), "Conflicting KV order"
+            if rows:
+                cuts.append(len(rows))
+            for row in call.support():
+                expanded = [False] * len(columns)
+                for j, val in zip(indices, row, strict=True):
+                    expanded[j] = val
+                rows.append(expanded)
+        assert rows and all(map(any, rows)) and all(map(any, zip(*rows)))
+        return rows, cuts
+
+
+def combine(*calls, keys=None, note=None):
+    active = [call for call in calls if call.q]
+    if keys is None:
+        keys = max(active, key=lambda x: len(x.k)).k
+    return View(active, keys, note or " ".join(dict.fromkeys(c.note for c in calls)))
+
+
+SHORT = {
+    "PastVideoKV": "Hist V", "PastAudioKV": "Hist A", "ChunkVideoKV": "Video",
+    "ChunkAudioKV": "Audio", "VideoQuery": "Video Q", "RotAudioQ": "Audio Q",
+    "Reference Query": "Ref Q", "ReferenceKV": "Ref", "CaptionCache": "Text",
+    "EditHistory": "Hist", "TargetKV": "Target", "SourceKV": "Source",
+    "EditTextKV": "Text", "EditRefKV": "Ref", "Target Query": "Target Q",
+    "Source Query": "Source Q", "PortraitLatent": "Portrait", "PrefillAudioTokens": "Audio",
+    "RefVideoAttnIn": "Video", "RefAudioAttnIn": "Audio", "RefinerDAC": "DAC",
+    "AnchorLatent": "Anchor", "joint_img_sep": "Sep", "GuidanceToken": "Guide",
+    "NextTimeToken": "Next t", "TimeToken": "Time", "Text Query": "Text Q",
+}
+
+
+def short(group):
+    base, _, owner = group.name.partition(" · ")
+    return " ".join(filter(None, (SHORT.get(base, base), owner)))
+
+
+def matrix(view):
+    grid, cuts = view.grid()
     nr, nc = len(grid), len(grid[0])
-    step, left = 17, 182
-    top = max(116, 45 + max(len(g.name) for g in stage.k) * 7)
-    width, height = max(410, left + nc * step + 75), top + nr * step + 18
+    step, left = 17, 184
+    queries = [g for call in view.stages for g in call.q]
+    # Stagger horizontal labels on narrow key groups without padding the sequence.
+    tracks, labels, pos = [], [], 0
+    for g in view.keys:
+        center = left + (pos + g.count / 2) * step
+        span = 4 * len(short(g)) + 5
+        lane = next((i for i, end in enumerate(tracks) if center - span >= end), len(tracks))
+        if lane == len(tracks):
+            tracks.append(0)
+        tracks[lane] = center + span
+        labels.append((center, lane, g))
+        pos += g.count
+    top = 58 + len(tracks)*22
+    width, height = max(410, left + nc*step + 24, max(tracks)+8), top + nr*step + 18
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-           f'viewBox="0 0 {width} {height}" role="img"><title>{escape(stage.name)} · {nr} × {nc}</title>',
+           f'viewBox="0 0 {width} {height}" role="img"><title>{escape(view.stages[0].name)} · {nr} × {nc}</title>',
            '<rect width="100%" height="100%" fill="#f7fafe"/>',
            '<g font-family="Arial,sans-serif" font-weight="600">']
 
-    def label(x, y, text, size=12, anchor="middle", color="#163657", rotate=False):
-        rot = f' transform="rotate(-66 {x} {y})"' if rotate else ''
-        out.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}"{rot} '
+    def label(x, y, text, size=12, anchor="middle", color="#163657"):
+        out.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="{size}" '
                    f'fill="{color}">{escape(str(text))}</text>')
 
-    def line(x, y, dx, dy, color, thick=1):
-        out.append(f'<path d="M{x} {y}l{dx} {dy}" stroke="{color}" stroke-width="{thick}"/>')
+    def line(x, y, dx, dy, color, thick=1, dash=""):
+        pattern = f' stroke-dasharray="{dash}"' if dash else ""
+        out.append(f'<path d="M{x} {y}l{dx} {dy}" stroke="{color}" stroke-width="{thick}"{pattern}/>')
 
-    label(18, top - 52, "Query ↓    Key →", 14, "start")
-    label(18, top - 29, f"Token   {nr} × {nc}", 12, "start", "#486488")
+    label(15, top-47, "Query ↓   Key →", 13, "start")
+    label(15, top-24, f"{len(view.stages)} FA   /   {nr} × {nc}", 12, "start", "#47627c")
+    for center, lane, g in labels:
+        line(center, top-21, 0, -9-lane*22, COLORS[g.kind])
+    for center, lane, g in labels:
+        y = top-35-lane*22
+        w = len(short(g))*8 + 4
+        out.append(f'<rect x="{center-w/2}" y="{y-12}" width="{w}" height="16" fill="#f7fafe"/>')
+        label(center, y, short(g), 12, color=COLORS[g.kind])
+    palette = [COLORS[group.kind] for group, _ in tokens(view.keys)]
     for i, row in enumerate(grid):
         for j, visible in enumerate(row):
-            color = "#2467b7" if visible else "#dfe6ef"
+            color = palette[j] if visible else "#dfe6ef"
             out.append(f'<rect x="{left+j*step}" y="{top+i*step}" width="16" height="16" rx="2" fill="{color}"/>')
-    for horizontal, groups in ((True, stage.k), (False, stage.q)):
+    for horizontal, groups in ((True, view.keys), (False, queries)):
         pos = 0
         for g in groups:
             color = COLORS[g.kind]
-            length = step * g.count
-            center = pos + length / 2
+            length = step*g.count
             if horizontal:
-                label(left + center + 3, top - 27, g.name, 12, "start", color, True)
-                line(left + pos + 1, top - 20, length - 3, 0, color, 3)
+                line(left+pos+1, top-20, length-3, 0, color, 3)
             else:
-                label(left - 29, top + center + 4, g.name, 12, "end", color)
-                line(left - 22, top + pos + 1, 0, length - 3, color, 3)
-            for i in range(1, g.count + 1):
-                mid = pos + step / 2
-                label(left + mid if horizontal else left - 11, top - 5 if horizontal else top + mid + 3,
+                label(left-29, top+pos+length/2+4, short(g), 12, "end", color)
+                line(left-22, top+pos+1, 0, length-3, color, 3)
+            for i in range(1, g.count+1):
+                mid = pos + step/2
+                label(left+mid if horizontal else left-11, top-5 if horizontal else top+mid+3,
                       i, 10, color=color)
                 pos += step
                 if i == g.count or (g.frame and i % g.frame == 0):
-                    line(left + (pos if horizontal else 0) - .5, top + (0 if horizontal else pos) - .5,
+                    line(left+(pos if horizontal else 0)-.5, top+(0 if horizontal else pos)-.5,
                          0 if horizontal else step*nc, step*nr if horizontal else 0,
                          "#fff" if i == g.count else "#163657", 3 if i == g.count else 1)
+    if cuts:
+        for i, (start, end) in enumerate(zip([0]+cuts, cuts+[nr]), 1):
+            label(12, top+(start+end)*step/2+4, f"FA {i}", 11, "start")
+        for cut in cuts:
+            y = top + cut*step - .5
+            line(8, y, left+nc*step-8, 0, "#fff", 4)
+            line(8, y, left+nc*step-8, 0, "#172f50", 2, "6 4")
     return "\n".join(out + ["</g></svg>", ""])
 
 
@@ -178,7 +254,6 @@ REF = [Group("ReferenceKV", 3, "ref")]
 
 
 def avatar(mini=False):
-    prefix = "mini-" if mini else ""
     family = "Avatar Mini" if mini else "Avatar Pro"
     graph = "mini" if mini else "vi-attn"
     video, audio = [], []
@@ -211,23 +286,48 @@ def avatar(mini=False):
         if mini:
             action = "进入本 Chunk 时计算一次音频条件。各次视频预测复用该条件，CleanForward 不再执行音频 FA。" + ("提交后淘汰 C2。" if i == 7 else "")
         audio.append(Stage(name, aq, ha + a + TEXT, na, f"{audio_len} + T", action))
-    yield Panel("mask-mini" if mini else "mask", family + " · Video FA", graph,
-                "VideoQuery", "VideoContext", LOCAL, video)
-    yield Panel("mask-" + prefix + "audio", family + " · Audio FA", graph, "RotAudioQ", "AudioContext", LOCAL, audio)
-    yield Panel("mask-" + prefix + "text", family + " · Text FA", graph, "Text Query", "CaptionCache", LOCAL, [
-        Stage("CaptionCache 未命中", [Group("Text Query", 2, "text")], TEXT, "T", "T", "非末层仅对有效文本位置做 Self-Attention。提示词变化时重新建立 CaptionCache。"),
-        Stage("CaptionCache 命中", [], [], 0, 0, "复用文本 K/V，不再投影文本 Query。视频与音频仍可读取 CaptionCache。")])
-    yield Panel("mask-" + prefix + "ref", family + " · Reference FA", graph, "Reference Query", "ReferenceKV",
-                LOCAL, [Stage("单张 Reference Image", [Group("Reference Query", 3, "ref")], REF, "R", "R", "参考 Query 只读参考集合。未输入额外 Reference Image 时省略该调用。")])
+    video_views, condition_views = [], []
+    for v in video:
+        first = v.name == "PortraitPrefill"
+        ref = "Reference Image" in v.name
+        if mini:
+            video_views.append(combine(v))
+        if mini and v.name == "CleanForward":
+            continue
+        a = next(x for x in audio if x.name == ("Subsequent Chunk · C2" if ref else v.name))
+        aq = replace(a, names=("RotAudioQ", "AudioContext"))
+        text = Stage(v.name, [Group("Text Query", 2, "text")], TEXT, "T", "T",
+                     "文本缓存未命中，非末层计算文本 Query。", names=("Text Query", "CaptionCache"))
+        rq = Stage(v.name, [Group("Reference Query", 3, "ref")], REF, "R", "R",
+                   "一张 Reference Image，构建 ReferenceKV。", names=("Reference Query", "ReferenceKV"))
+        if mini:
+            # Mini computes conditions before the denoising loop, not inside its video FA.
+            calls = ([text] if first else []) + [replace(aq, name=v.name)] + ([rq] if ref else [])
+            condition_views.append(combine(*calls, keys=aq.k + (REF if ref else [])))
+        else:
+            calls = ([rq] if ref else []) + [v, aq] + ([text] if first else [])
+            video_views.append(combine(*calls))
+        if v.name == "Subsequent Chunk · C2":
+            miss = "C2 · 更新提示词"
+            if mini:
+                condition_views.append(combine(replace(text, name=miss), aq))
+            else:
+                video_views.append(combine(replace(v, name=miss), aq, text))
+    yield Panel("mask-mini" if mini else "mask", family + (" · Video FA" if mini else " · Attention"),
+                graph, "VideoQuery", "VideoContext", LOCAL, video_views)
+    if mini:
+        yield Panel("mask-mini-audio", "Avatar Mini · Conditions", graph, "RotAudioQ", "AudioContext",
+                    LOCAL, condition_views)
 
 
 def editing():
     text, ref = [Group("EditTextKV", 2, "text")], [Group("EditRefKV", 3, "ref")]
-    yield Panel("mask-edit", "Editing · Static Prefill · Reference FA", "vi-static", "Reference Query",
-                "EditRefKV / EditTextKV", "[N,32,128]", [
-        Stage("Static Prefill", [Group("Reference Query", 3, "ref")], ref + text, 576, 704, "Reference Query 读取 EditRefKV 和 EditTextKV。Pro、Mini 均先计算完整 32 头，再按本卡头范围保存。")])
-    yield Panel("mask-edit-text", "Editing · Static Prefill · Text FA", "vi-static", "Text Query",
-                "EditTextKV", "[N,32,128]", [Stage("Static Prefill", [Group("Text Query", 2, "text")], text, 128, 128, "非末层仅对指令做 Self-Attention。后续复用 EditTextKV。")])
+    reference = Stage("Static Prefill", [Group("Reference Query", 3, "ref")], ref + text, 576, 704,
+                      "Pro、Mini 均先计算 32 头，再分片保存。参考读取参考与指令。")
+    caption = Stage("Static Prefill", [Group("Text Query", 2, "text")], text, 128, 128,
+                    "非末层的文本只读指令。", names=("Text Query", "EditTextKV"))
+    yield Panel("mask-edit", "Editing · Static Prefill", "vi-static", "Reference Query",
+                "EditRefKV / EditTextKV", "[N,32,128]", [combine(reference, caption)])
     targets = [[], []]
     sources = []
     for i, label in [(1,"First Chunk · C1"), (2,"Subsequent Chunk · C2"), (8,"满历史 · C8"), (9,"首次淘汰后 · C9")]:
@@ -247,10 +347,10 @@ def editing():
             else:
                 sources.append(Stage(label, [], [], 0, 0, "Source 不再产生 Query。Target FA 仍保留 SourceKV 列。", phase=step))
     for variant, stages in zip(("Pro", "Mini"), targets):
-        yield Panel("mask-target-" + variant.lower(), f"Editing {variant} · Target FA",
+        yield Panel("mask-target-" + variant.lower(), f"Editing {variant} · Target 与 Source",
                     "vi-editstep" if variant == "Pro" else "mini", "Target Query", "ChunkKVWorkspace" if variant == "Pro" else "Target K/V",
-                    LOCAL, stages)
-    yield Panel("mask-source", "Editing · Source FA", "vi-editstep", "Source Query", "SourceKV", LOCAL, sources)
+                    LOCAL, [combine(t, replace(src, names=("Source Query", "SourceKV")))
+                            for t, src in zip(stages, sources, strict=True)])
 
 
 def refiner():
@@ -288,25 +388,41 @@ def panels():
 NAMES = {"hy": "HunyuanImage-3.0", "vi": "Vidu-S3", "mg": "MAGI-2", "lb": "LingBot-World-v2"}
 
 
+def views(panel):
+    if isinstance(panel.stages[0], View):
+        return panel.stages
+    return [combine(stage) for stage in panel.stages]
+
+
 def panel_html(panel, images):
     output = [f'<div class="fa-panel" data-fa="{panel.anchor}">']
     back = "Mini" if panel.graph == "mini" else "架构图"
-    for index, stage in enumerate(panel.stages):
+    for index, view in enumerate(views(panel)):
+        stage = view.stages[0]
+        assert all(call.phase == stage.phase for call in view.stages), "Different forward phases"
         heading = stage.name + (" · " + stage.phase if stage.phase else "")
         output.append(f'<details data-stage="{stage.name}" data-phase="{stage.phase}"' +
                       (' open' if not index else '') + f'><summary>{heading}</summary>')
-        if stage.q:
-            path = f'{panel.graph}-{panel.anchor}-{index+1}.svg'
-            images[path] = matrix(stage)
-            assert len(tokens(stage.q)) > 0 and len(tokens(stage.k)) > 0
-            output.append(f'<p class="fa-shape"><b>{panel.query}</b> <code>{panel.shape(stage.nq)}</code>　'
-                          f'<b>{panel.kv}</b> <code>{panel.shape(stage.nk, True)}</code>（K、V 各自）</p>')
-            output.append(f'<p class="fa-seq"><b>Key 顺序</b>　{" → ".join(g.name for g in stage.k)}</p>')
-        output.append(f'<p class="fa-note">{stage.note}</p>')
-        if stage.q:
-            alt = f'{panel.title} · {heading} · 示例 {len(tokens(stage.q))} × {len(tokens(stage.k))}'
-            url = "../assets/masks/" + path
-            output.append(f'<a class="fa-image" href="{url}"><img src="{url}" alt="{alt}"></a>')
+        path = f'{panel.graph}-{panel.anchor}-{index+1}.svg'
+        images[path] = matrix(view)
+        multi = len(view.stages) > 1
+        for j, call in enumerate(view.stages, 1):
+            query, kv = call.names or (panel.query, panel.kv)
+            tag = f"FA {j}　" if multi else ""
+            output.append(f'<p class="fa-shape"><b>{tag}{query}</b> <code>{panel.shape(call.nq)}</code>　'
+                          f'<b>{kv}</b> <code>{panel.shape(call.nk, True)}</code>（K、V 各自）</p>')
+            output.append(f'<p class="fa-seq"><b>Key 顺序</b>　{" → ".join(g.name for g in call.k)}</p>')
+        output.append(f'<p class="fa-note">{view.note}</p>')
+        if multi:
+            output.append('<p class="fa-key">虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>')
+        nr, nc = sum(len(tokens(c.q)) for c in view.stages), len(tokens(view.keys))
+        alt = f'{panel.title} · {heading} · 示例 {nr} × {nc}'
+        url = "../assets/masks/" + path
+        output.append(f'<a class="fa-image" href="{url}"><img src="{url}" alt="{alt}"></a>')
+        aliases = {SHORT[name]: name for g in view.keys + [g for c in view.stages for g in c.q]
+                   if (name := g.name.partition(" · ")[0]) in SHORT}
+        if aliases:
+            output.append('<p class="fa-alias">' + '　·　'.join(f'<b>{k}</b> = {v}' for k, v in aliases.items()) + '</p>')
         output.append('</details>')
     output.append(f'<a class="fa-return" href="#{panel.graph}">↑ 返回{back}</a>')
     return "\n".join(output + ['</div>'])

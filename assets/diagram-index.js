@@ -431,7 +431,7 @@ const diagramIndex = {
       {
         "id": "AA",
         "op": "attend",
-        "to": "mask-audio",
+        "to": "mask",
         "kind": "说明",
         "scope": "RotAudioQ",
         "box": [

@@ -523,6 +523,9 @@ La 行查询访问包含本轮位置的 Pa 行 K/V。ARCache 是每层 K 和 V �
 
 
 <a href="../assets/masks/hy-ar-layer-mask-ar-2.svg"><img src="../assets/masks/hy-ar-layer-mask-ar-2.svg" alt="AR · CausalAttention · Multimodal Prefill · 示例 22 × 22"></a>
+<p><b>Time</b> = TimeToken　·　<b>Sep</b> = joint_img_sep</p>
+
+
 </details>
 
 
@@ -543,7 +546,7 @@ La 行查询访问包含本轮位置的 Pa 行 K/V。ARCache 是每层 K 和 V �
 
 
 
-<p>纵轴为 Query，横轴为 Key。蓝格可见，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
+<p>纵轴为 Query，横轴为 Key。可见格按 Key 类型着色，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 
 
 
@@ -814,7 +817,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 返回关联图　[图 07 Mask](#hy-attn)
 
 
-<p>对照 <a href="#mask-ar">AR 的 CausalAttention</a>。以下沿用<a href="#stages">交接示例</a>，P = 128，前 96 个位置缩为 6 格，后 32 个缩为 2 格。切换阶段时保留全部 Key，仅移除命中的 Query。蓝格可见，灰格不可见。</p>
+<p>对照 <a href="#mask-ar">AR 的 CausalAttention</a>。以下沿用<a href="#stages">交接示例</a>，P = 128，前 96 个位置缩为 6 格，后 32 个缩为 2 格。切换阶段时保留全部 Key，仅移除命中的 Query。可见格按 Key 类型着色，灰格不可见。</p>
 
 
 
@@ -843,6 +846,9 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 
 <a href="../assets/masks/hy-attn-mask-dit-1.svg"><img src="../assets/masks/hy-attn-mask-dit-1.svg" alt="DiT · Attention · 首步 · 无缓存 · 示例 27 × 27"></a>
+<p><b>Time</b> = TimeToken　·　<b>Guide</b> = GuidanceToken　·　<b>Next t</b> = NextTimeToken</p>
+
+
 </details>
 
 
@@ -858,6 +864,9 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 
 <a href="../assets/masks/hy-attn-mask-dit-2.svg"><img src="../assets/masks/hy-attn-mask-dit-2.svg" alt="DiT · Attention · 首步 · 部分命中 · 示例 21 × 27"></a>
+<p><b>Time</b> = TimeToken　·　<b>Guide</b> = GuidanceToken　·　<b>Next t</b> = NextTimeToken</p>
+
+
 </details>
 
 
@@ -873,6 +882,9 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 
 
 <a href="../assets/masks/hy-attn-mask-dit-3.svg"><img src="../assets/masks/hy-attn-mask-dit-3.svg" alt="DiT · Attention · 后续步 · 完整命中 · 示例 19 × 27"></a>
+<p><b>Time</b> = TimeToken　·　<b>Guide</b> = GuidanceToken　·　<b>Next t</b> = NextTimeToken</p>
+
+
 </details>
 
 

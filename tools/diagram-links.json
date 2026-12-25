@@ -241,7 +241,7 @@
       "QKV": ["x_qkv", "attention-weights"],
       "AL": ["a_qkv", "attention-weights"],
       "VA": ["attend", "mask", "VideoQuery"],
-      "AA": ["attend", "mask-audio", "RotAudioQ"]
+      "AA": ["attend", "mask", "RotAudioQ"]
     }
   },
   "vi-rope": {

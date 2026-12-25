@@ -1,68 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="444" height="205" viewBox="0 0 444 205" role="img"><title>First Chunk · C1 · 3 × 11</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="171" viewBox="0 0 410 171" role="img"><title>First Chunk · C1 · 3 × 11</title>
 <rect width="100%" height="100%" fill="#f7fafe"/>
 <g font-family="Arial,sans-serif" font-weight="600">
-<text x="18" y="84" text-anchor="start" font-size="14" fill="#163657">Query ↓    Key →</text>
-<text x="18" y="107" text-anchor="start" font-size="12" fill="#486488">Token   3 × 11</text>
-<rect x="182" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="199" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="216" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="233" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="250" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="267" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="284" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="301" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="318" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="335" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="352" y="136" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="182" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="199" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="216" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="233" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="250" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="267" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="284" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="301" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="318" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="335" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="352" y="153" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="182" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="199" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="216" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="233" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="250" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="267" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="284" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="301" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="318" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="335" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<rect x="352" y="170" width="16" height="16" rx="2" fill="#2467b7"/>
-<text x="210.5" y="109" text-anchor="start" font-size="12" transform="rotate(-66 210.5 109)" fill="#a25412">EditRefKV</text>
-<path d="M183 116l48 0" stroke="#a25412" stroke-width="3"/>
-<text x="190.5" y="131" text-anchor="middle" font-size="10" fill="#a25412">1</text>
-<text x="207.5" y="131" text-anchor="middle" font-size="10" fill="#a25412">2</text>
-<text x="224.5" y="131" text-anchor="middle" font-size="10" fill="#a25412">3</text>
-<path d="M232.5 135.5l0 51" stroke="#fff" stroke-width="3"/>
-<text x="253.0" y="109" text-anchor="start" font-size="12" transform="rotate(-66 253.0 109)" fill="#8451b3">EditTextKV</text>
-<path d="M234 116l31 0" stroke="#8451b3" stroke-width="3"/>
-<text x="241.5" y="131" text-anchor="middle" font-size="10" fill="#8451b3">1</text>
-<text x="258.5" y="131" text-anchor="middle" font-size="10" fill="#8451b3">2</text>
-<path d="M266.5 135.5l0 51" stroke="#fff" stroke-width="3"/>
-<text x="295.5" y="109" text-anchor="start" font-size="12" transform="rotate(-66 295.5 109)" fill="#176ac1">TargetKV · C1</text>
-<path d="M268 116l48 0" stroke="#176ac1" stroke-width="3"/>
-<text x="275.5" y="131" text-anchor="middle" font-size="10" fill="#176ac1">1</text>
-<text x="292.5" y="131" text-anchor="middle" font-size="10" fill="#176ac1">2</text>
-<text x="309.5" y="131" text-anchor="middle" font-size="10" fill="#176ac1">3</text>
-<path d="M317.5 135.5l0 51" stroke="#fff" stroke-width="3"/>
-<text x="346.5" y="109" text-anchor="start" font-size="12" transform="rotate(-66 346.5 109)" fill="#a94161">SourceKV · C1</text>
-<path d="M319 116l48 0" stroke="#a94161" stroke-width="3"/>
-<text x="326.5" y="131" text-anchor="middle" font-size="10" fill="#a94161">1</text>
-<text x="343.5" y="131" text-anchor="middle" font-size="10" fill="#a94161">2</text>
-<text x="360.5" y="131" text-anchor="middle" font-size="10" fill="#a94161">3</text>
-<path d="M368.5 135.5l0 51" stroke="#fff" stroke-width="3"/>
-<text x="153" y="165.5" text-anchor="end" font-size="12" fill="#176ac1">Target Query · C1</text>
-<path d="M160 137l0 48" stroke="#176ac1" stroke-width="3"/>
-<text x="171" y="147.5" text-anchor="middle" font-size="10" fill="#176ac1">1</text>
-<text x="171" y="164.5" text-anchor="middle" font-size="10" fill="#176ac1">2</text>
-<text x="171" y="181.5" text-anchor="middle" font-size="10" fill="#176ac1">3</text>
-<path d="M181.5 186.5l187 0" stroke="#fff" stroke-width="3"/>
+<text x="15" y="55" text-anchor="start" font-size="13" fill="#163657">Query ↓   Key →</text>
+<text x="15" y="78" text-anchor="start" font-size="12" fill="#47627c">1 FA   /   3 × 11</text>
+<path d="M209.5 81l0 -9" stroke="#a25412" stroke-width="1"/>
+<path d="M252.0 81l0 -9" stroke="#8451b3" stroke-width="1"/>
+<path d="M294.5 81l0 -31" stroke="#176ac1" stroke-width="1"/>
+<path d="M345.5 81l0 -9" stroke="#a94161" stroke-width="1"/>
+<rect x="195.5" y="55" width="28" height="16" fill="#f7fafe"/>
+<text x="209.5" y="67" text-anchor="middle" font-size="12" fill="#a25412">Ref</text>
+<rect x="234.0" y="55" width="36" height="16" fill="#f7fafe"/>
+<text x="252.0" y="67" text-anchor="middle" font-size="12" fill="#8451b3">Text</text>
+<rect x="256.5" y="33" width="76" height="16" fill="#f7fafe"/>
+<text x="294.5" y="45" text-anchor="middle" font-size="12" fill="#176ac1">Target C1</text>
+<rect x="307.5" y="55" width="76" height="16" fill="#f7fafe"/>
+<text x="345.5" y="67" text-anchor="middle" font-size="12" fill="#a94161">Source C1</text>
+<rect x="184" y="102" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="201" y="102" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="218" y="102" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="235" y="102" width="16" height="16" rx="2" fill="#8451b3"/>
+<rect x="252" y="102" width="16" height="16" rx="2" fill="#8451b3"/>
+<rect x="269" y="102" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="286" y="102" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="303" y="102" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="320" y="102" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="337" y="102" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="354" y="102" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="184" y="119" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="201" y="119" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="218" y="119" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="235" y="119" width="16" height="16" rx="2" fill="#8451b3"/>
+<rect x="252" y="119" width="16" height="16" rx="2" fill="#8451b3"/>
+<rect x="269" y="119" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="286" y="119" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="303" y="119" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="320" y="119" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="337" y="119" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="354" y="119" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="184" y="136" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="201" y="136" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="218" y="136" width="16" height="16" rx="2" fill="#a25412"/>
+<rect x="235" y="136" width="16" height="16" rx="2" fill="#8451b3"/>
+<rect x="252" y="136" width="16" height="16" rx="2" fill="#8451b3"/>
+<rect x="269" y="136" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="286" y="136" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="303" y="136" width="16" height="16" rx="2" fill="#176ac1"/>
+<rect x="320" y="136" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="337" y="136" width="16" height="16" rx="2" fill="#a94161"/>
+<rect x="354" y="136" width="16" height="16" rx="2" fill="#a94161"/>
+<path d="M185 82l48 0" stroke="#a25412" stroke-width="3"/>
+<text x="192.5" y="97" text-anchor="middle" font-size="10" fill="#a25412">1</text>
+<text x="209.5" y="97" text-anchor="middle" font-size="10" fill="#a25412">2</text>
+<text x="226.5" y="97" text-anchor="middle" font-size="10" fill="#a25412">3</text>
+<path d="M234.5 101.5l0 51" stroke="#fff" stroke-width="3"/>
+<path d="M236 82l31 0" stroke="#8451b3" stroke-width="3"/>
+<text x="243.5" y="97" text-anchor="middle" font-size="10" fill="#8451b3">1</text>
+<text x="260.5" y="97" text-anchor="middle" font-size="10" fill="#8451b3">2</text>
+<path d="M268.5 101.5l0 51" stroke="#fff" stroke-width="3"/>
+<path d="M270 82l48 0" stroke="#176ac1" stroke-width="3"/>
+<text x="277.5" y="97" text-anchor="middle" font-size="10" fill="#176ac1">1</text>
+<text x="294.5" y="97" text-anchor="middle" font-size="10" fill="#176ac1">2</text>
+<text x="311.5" y="97" text-anchor="middle" font-size="10" fill="#176ac1">3</text>
+<path d="M319.5 101.5l0 51" stroke="#fff" stroke-width="3"/>
+<path d="M321 82l48 0" stroke="#a94161" stroke-width="3"/>
+<text x="328.5" y="97" text-anchor="middle" font-size="10" fill="#a94161">1</text>
+<text x="345.5" y="97" text-anchor="middle" font-size="10" fill="#a94161">2</text>
+<text x="362.5" y="97" text-anchor="middle" font-size="10" fill="#a94161">3</text>
+<path d="M370.5 101.5l0 51" stroke="#fff" stroke-width="3"/>
+<text x="155" y="131.5" text-anchor="end" font-size="12" fill="#176ac1">Target Q C1</text>
+<path d="M162 103l0 48" stroke="#176ac1" stroke-width="3"/>
+<text x="173" y="113.5" text-anchor="middle" font-size="10" fill="#176ac1">1</text>
+<text x="173" y="130.5" text-anchor="middle" font-size="10" fill="#176ac1">2</text>
+<text x="173" y="147.5" text-anchor="middle" font-size="10" fill="#176ac1">3</text>
+<path d="M183.5 152.5l187 0" stroke="#fff" stroke-width="3"/>
 </g></svg>

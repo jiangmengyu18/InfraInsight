@@ -23,7 +23,7 @@ description: 分析生成模型、扩散模型或多模态推理架构，联合 
 
 1. 从注册表定位 pipeline，追踪请求参数、分支选择、模型加载、分块循环、forward、解码与封装。用本目录的 `python scripts/source_map.py SOURCE` 列出 Python 定义的起止行。结果是定位索引，动态调用、装饰器和分布式封装仍需查证。
 2. 逐一核对配置、权重索引与模型构造。区分总层数和各子层触发条件，包括首层、末层、缓存复用与任务特例。记录逻辑宽度、补齐后宽度、每卡持有量。未读取权重时标注依据。
-3. 选一个可复核输入。为每条边记录输入来源、布局、计算 dtype、形状变换和输出消费者。分别数 First Chunk、Subsequent Chunk、循环终点、缓存读写和淘汰。按 references/report.md 每个独立 FA 设置一个可切换阶段的 Token 级 Mask 区域，与架构图双向跳转。对齐 Q/KV 顺序、分组归属、术语和跨阶段尺度。Attention 按每个 Q 的实际 K/V 来源展开，检查位置编码、mask 和 softmax 范围。MoE 分开画打分、选路、专家分片和合并。
+3. 选一个可复核输入。为每条边记录输入来源、布局、计算 dtype、形状变换和输出消费者。分别数 First Chunk、Subsequent Chunk、循环终点、缓存读写和淘汰。按 references/report.md 合并同层、同一次前向且序列可对齐的 FA，虚线标明独立调用，按 Key 类型着色，纵轴横排。保留阶段切换和架构图双向跳转。对齐 Q/KV 顺序、分组归属、术语和跨阶段尺度。Attention 按每个 Q 的实际 K/V 来源展开，检查位置编码、mask 和 softmax 范围。MoE 分开画打分、选路、专家分片和合并。
 4. 画全局流图、单层路径和时间轴。按进程组跟踪 collectives 与维度，区分 TP、CP、SP、EP。估算必须写明单位、FMA 口径、重复次数和未计部分。找不到的值保留符号。
 5. 按调用关系组织整篇报告。从系列总图逐层展开执行分支、重复层、子层与算子。优先画主干、Attention、MoE、缓存与关键并行路径。常规条件编码和 VAE 保留总图调用点，输入输出和作用用表格说明。流式模型以 First Chunk、Subsequent Chunk 为主线，单图模型区分首步与后续步。目录包含全部小节。按 references/report.md 维护双向导航，核对每张图的入口和返回位置。
 6. 输出 `reports/<模型系列>.html`，在正文区分各变体。复用仓库 assets/site.css 和已有页面布局，使用相对资源路径、中文标题、meta description、可点击的固定提交行号和无需联网的图。将配置、源码推导分开，列明差异与限制。目录外单独安装时先定位 InfraInsight 项目，缺少模板可输出单文件 HTML。
