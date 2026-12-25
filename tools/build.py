@@ -126,7 +126,8 @@ for p in sorted((root / "reports").glob("*.html")):
     assert html.index("assets/diagram-index.js") < html.index("assets/report.js")
     roles = {key.split("-", 1)[-1] for key in graphs}
     assert {"series", "overview", "block", "attn"} <= roles, (p, roles)
-    assert {"spec", "path", "modules", "variants", "optimization", "performance", "refs"} <= meta.ids, p
+    assert {"spec", "path", "modules", "variants", "partition", "refs"} <= meta.ids, p
+    assert re.findall(r'<section id="([^"]+)"', html) == ["spec","path","modules","variants","partition","refs"], p
     assert "符号 shape" in html and "具体 shape" in html, p
     assert html.count('class="legend"') == len(graphs), p
     if "MoE" in html:
@@ -160,7 +161,7 @@ for p in sorted((root / "reports").glob("*.html")):
         assert compact(rendered) == compact(labels), (key, "rendered edges differ from Mermaid")
         assert f'src="../assets/graphs/{key}.svg"' in html and f'href="../assets/graphs/{key}.mmd"' in html, key
     assert set(re.findall(r'<section id="([^"]+)"', html)) <= meta.links, p
-    assert "<table>" in html and "FLOP" in html and 'id="refs"' in html, p
+    assert "<table>" in html and not re.search(r"推理优化|性能数据|时延|实测|吞吐|加速比|耗时|id=\"(?:performance|optimization)\"", html) and 'id="refs"' in html, p
     assert not re.search(r'<(?:script|img|link)\b[^>]*?(?:src|href)="(?:https?:)?//', html), p
     shutil.copy(p, site / "reports")
     cover = next(g for g in graphs if g.endswith("-series"))
@@ -173,10 +174,10 @@ for old, current in {"Vidu-S3-Avatar-Pro": "Vidu-S3", "HunyuanImage-3.0-Instruct
         f'<script>location.replace("{current}.html"+location.search+location.hash)</script>'
         f'<a href="{current}.html">{current}</a>', encoding="utf8")
 (site / "index.html").write_text(f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>InfraInsight · 模型架构与推理</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>InfraInsight · 模型结构分析</title>
 <link rel="stylesheet" href="assets/site.css"><main>
 <header><b>◈ InfraInsight</b><a href="https://github.com/jiangmengyu18/InfraInsight">GitHub ↗</a></header>
-<section class="hero"><small>INFERENCE RESEARCH / {len(cards):02} 篇报告</small><h1>模型架构与推理</h1>
-<p>按模型系列对照变体，沿架构图核算张量形状、权重布局与推理开销。</p></section>
+<section class="hero"><small>INFERENCE RESEARCH / {len(cards):02} 篇报告</small><h1>模型结构分析</h1>
+<p>按模型系列对照变体，沿架构图核算张量形状、权重布局与缓存数据流。</p></section>
 {''.join(cards)}<footer>InfraInsight · <a href="https://github.com/jiangmengyu18/InfraInsight/tree/main/.agents/skills">使用分析 Skills ↗</a></footer></main></html>""", encoding="utf8")
 print("Built", len(cards), "reports")

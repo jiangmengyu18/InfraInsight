@@ -1,0 +1,175 @@
+"""Send this read-only probe over stdin. Optional argument: expected machine hash."""
+import hashlib
+import time
+import os
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import subprocess
+import sys
+import re
+
+
+def run(*argv):
+    return subprocess.check_output(argv, text=True, stderr=subprocess.DEVNULL, timeout=12).strip()
+
+
+def summary(raw):
+    devices={}
+    pids={}
+    current=None
+    for line in raw.splitlines():
+        c=[x.strip() for x in line.split("|")[1:-1]]
+        if len(c)==4 and c[0].isdigit() and "Ascend" in c[1]:
+            current=int(c[0])
+            devices[current]=dict(name=c[1],health=c[2])
+        elif len(c)==4 and current is not None and not c[0]:
+            numbers=re.findall(r"\d+",c[3])
+            if len(numbers)>=5 and "NPU Util(%)" in raw:
+                devices[current].update(util=int(numbers[0]),hbm_free_mb=int(numbers[-1])-int(numbers[-2]))
+            current=None
+        elif len(c)==5 and c[0].isdigit() and c[1].isdigit():
+            pids.setdefault(int(c[0]),[]).append(int(c[1]))
+        elif empty:=re.search(r"No running processes found in NPU (\d+)",line):
+            pids.setdefault(int(empty[1]),[])
+    for i,d in devices.items():
+        d["processes"]=len(pids[i]) if i in pids else None
+    return devices,pids
+
+
+def owned(pid,worker,container_id):
+    try:
+        for _ in range(12):
+            if pid<=1:
+                return False
+            proc=Path("/proc")/str(pid)
+            argv=(proc/"cmdline").read_bytes().split(b"\0")
+            if worker.encode() in argv and b"worker" in argv:
+                return bool(container_id and container_id.encode() in (proc/"cgroup").read_bytes())
+            pid=int((proc/"stat").read_text().rsplit(")",1)[1].split()[1])
+    except (OSError,ValueError,IndexError):
+        pass
+    return False
+
+
+def personal(result,spec):
+    directory=spec.get("workdir","")
+    if directory:
+        result["workdir"]=directory if Path(directory).is_dir() else None
+    names=spec.get("personal_containers",[])
+    if not names:
+        return
+    result["personal"]=[]
+    for n in names:
+        if not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_.-]*",n):
+            raise ValueError("Invalid container name")
+    try:
+        fmt="{{.Name}} {{.Image}} {{.State.Status}} {{json .Mounts}}"
+        for line in run("docker","inspect","--format",fmt,*names).splitlines():
+            name,image,status,mounts=line.split(" ",3)
+            name=name.lstrip("/")
+            if (name in names and spec.get("owner_tag") in name
+                    and any(m["Source"] in spec["owner_mounts"] for m in json.loads(mounts))):
+                result["personal"].append([name,image.removeprefix("sha256:")[:12],status])
+    except (OSError,subprocess.SubprocessError):
+        result["personal_status"]="reconcile names and mounts"
+
+
+def main():
+    begin=time.monotonic()
+    result = {}
+    pids={}
+    spec=json.loads(sys.argv[2]) if len(sys.argv)>2 else {}
+    probes = {
+        "time": ("date", "-Is"),
+        "inventory": ("npu-smi", "info", "-l"),
+        "service": ("systemctl", "show", "npu-keepalive.service", "-p",
+                    "MainPID,ActiveState,SubState,NRestarts,FragmentPath,UnitFileState"),
+    }
+    for name, command in probes.items():
+        try:
+            result[name] = run(*command)
+        except (OSError, subprocess.SubprocessError):
+            result[name] = None
+    try:
+        raw = run("npu-smi", "info")
+        result["devices"],pids=summary(raw)
+        result["occupied"] = sorted(set(int(i) for i in re.findall(
+            r"(?m)^\|\s*(\d+)\s*\|\s*\d+\s*\|", raw)))
+    except (OSError, subprocess.SubprocessError):
+        result["health"] = None
+    ids = re.findall(r"(?m)^\s*NPU ID\s*:\s*(\d+)\s*$", result["inventory"] or "")
+    def sample_card(i):
+        try:
+            sample = run("npu-smi", "info", "-i", i, "-t", "usages")
+            value, = re.findall(r"Aicore Usage Rate\(%\)\s*:\s*(\d+)", sample)
+            return int(value)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            return None
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        result["aicore"] = dict(zip(ids, pool.map(sample_card, ids)))
+    try:
+        fp = hashlib.sha256(Path("/etc/machine-id").read_bytes()).hexdigest()
+    except OSError:
+        fp = None
+    result["machine_sha256"] = fp
+    if not fp or sys.argv[1:2] != [fp]:
+        result["keepalive"] = "unconfirmed or different host"
+        return result
+    personal(result,spec)
+    root = Path("/opt/npu-keepalive")
+    try:
+        result["driver"]=Path("/usr/local/Ascend/driver/version.info").read_text().splitlines()[0]
+    except (OSError,IndexError):
+        pass
+    try:
+        import yaml
+        cfg = yaml.safe_load((root/"config.yaml").read_text())
+        k = cfg["keepalive"]
+        if not re.fullmatch("[a-z0-9_-]+", k["model"]):
+            raise ValueError("invalid model")
+        profile = yaml.safe_load((root/"models"/(k["model"]+".yaml")).read_text())
+        result["keepalive"] = {key: k.get(key) for key in
+                               ("enabled", "start_confirmed", "model", "worker", "container", "coordinator")}
+        result["model_path"] = profile["model"]
+        result["config_identity_matches"] = k.get("machine_sha256") == fp
+        result["device"] = cfg["device"]
+        result["auto_recovery"] = cfg["monitor"].get("auto_recovery", False)
+        result["hashes"] = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in
+                            (root/"monitor.py",root/"worker.py",root/"settings.py",root/"coordinator.py",root/"control.py",root/"util.py")}
+        pid = int(dict(l.split("=",1) for l in result["service"].splitlines())["MainPID"])
+        ctl=json.loads((root/"control.json").read_text()) if (root/"control.json").exists() else {}
+        result["paused"]=bool(ctl.get("paused"))
+        result["reserve_remaining"]=max(0,round(ctl.get("until",0)-time.time()))
+        result["case_set"]=k.get("case_set")
+        result["cases"]=k.get("case_tags")
+        result["limits"]=cfg["monitor"].get("utilization")
+        if pid and (root/"runtime.json").is_file():
+            runtime=json.loads((root/"runtime.json").read_text())
+            if runtime.get("monitor")==pid:
+                result["runtime"]=runtime
+                result["runtime_age"]=round(time.time()-runtime["ts"],1)
+                if runtime["phase"] in ("running","loading") and result["runtime_age"]<25:
+                    try:
+                        cid=run("docker","inspect","--format","{{.Id}}",k["container"])
+                        for i in runtime["cards"]:
+                            if pids.get(i) and all(owned(j,k["worker"],cid) for j in pids[i]):
+                                result["devices"][i]["owned"]=True
+                    except (OSError,subprocess.SubprocessError):
+                        pass
+        if pid:
+            proc = Path("/proc")/str(pid)
+            result["monitor"] = next(x for x in (proc/"cmdline").read_text().split("\0") if x.endswith(".py"))
+            result["rss_kib"] = int(re.search(r"VmRSS:\s*(\d+)", (proc/"status").read_text()).group(1))
+            lines = run("journalctl", "_PID="+str(pid), "-n","6","--no-pager","-o","short-iso").splitlines()
+            result["logs"] = [l[:310] for l in lines if any(k in l for k in
+                              ("Zero-core window","Pending release","Idle monitor v","Released idle lease",
+                               "NPU Util 60s","Watch cycle failed","Starting owned session"))][-3:]
+    except Exception as exc:
+        result["inspection_error"] = type(exc).__name__
+    result["elapsed_s"]=round(time.monotonic()-begin,2)
+    return result
+
+
+if __name__ == "__main__":
+    print(json.dumps(main(),ensure_ascii=False))

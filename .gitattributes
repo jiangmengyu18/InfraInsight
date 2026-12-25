@@ -6,3 +6,5 @@
 *.py text eol=lf
 *.js text eol=lf
 *.yml text eol=lf
+# Preserve the exact bytes used for remote service identity checks.
+.agents/skills/server-management/npu-keepalive/*.py -text whitespace=cr-at-eol

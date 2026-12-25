@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "version": "1.5.0",
+  "management": {
+    "form": "skill-only",
+    "architectureChanges": "recommend-only-until-user-approval",
+    "automaticUpdates": "existing-trusted-channels",
+    "otherSessions": "incremental-only",
+    "report": "zh-CN-always",
+    "runbook": "references/management.md"
+  },
+  "plugins": {
+    "model-infer-optimize@personal": "cannbot",
+    "ops-perf-optimize@personal": "cannbot",
+    "torch-compile@personal": "cannbot",
+    "browser@openai-bundled": "enabled",
+    "codex-app-tools@openai-bundled": "enabled",
+    "computer-use@openai-bundled": "enabled",
+    "plan@openai-bundled": "enabled",
+    "unified-computer-use@openai-bundled": "enabled",
+    "visualize@openai-bundled": "enabled",
+    "documents@openai-primary-runtime": "enabled",
+    "pdf@openai-primary-runtime": "enabled",
+    "presentations@openai-primary-runtime": "enabled",
+    "spreadsheets@openai-primary-runtime": "enabled",
+    "template-creator@openai-primary-runtime": "enabled",
+    "audiogen@openai-curated-remote": "host",
+    "pages@openai-curated-remote": "host",
+    "plugin-management@openai-curated-remote": "host",
+    "sites@openai-curated-remote": "host",
+    "video-tool@openai-curated-remote": "host",
+    "work-pets@openai-curated-remote": "host",
+    "visualize@openai-curated-remote": "host",
+    "openai-templates@openai-curated-remote": "host",
+    "ascend-mega-kernel-orchestrator@personal": "cannbot",
+    "ascendc-ops-perf-evolution@personal": "cannbot",
+    "ascendc-port-orchestrator@personal": "cannbot",
+    "cake@personal": "cannbot",
+    "catlass-op-generator@personal": "cannbot",
+    "catlass-python-generator@personal": "cannbot",
+    "hccl-op-generator@personal": "cannbot",
+    "kernel-target-driven-rsi@personal": "cannbot",
+    "model-train-precision-diagnose@personal": "cannbot",
+    "ops-direct-invoke-flash@personal": "cannbot",
+    "ops-qa-suite@personal": "cannbot",
+    "pangu-aoa@personal": "cannbot",
+    "pypto-op-orchestrator@personal": "cannbot",
+    "shmem-ops-generator@personal": "cannbot",
+    "tilelang2ascendc-ops-generator@personal": "cannbot",
+    "triton-op-generator@personal": "cannbot",
+    "triton-optimizer@personal": "cannbot"
+  },
+  "mcp": {
+    "mindie_agent": "mindie-agent",
+    "node_repl": "host"
+  },
+  "mindie": {
+    "source": "https://gitcode.com/Ascend/MindIE-Agent",
+    "skills": [
+      "mindie-agent",
+      "mindie-optimize",
+      "mindie-workflows"
+    ]
+  },
+  "cannbot": {
+    "status": "codex-personal",
+    "source": "https://gitcode.com/cann/cannbot.git",
+    "skillsSource": "https://gitcode.com/cann/cannbot-skills.git",
+    "sourceRevision": "735e6556f0416ea7b37f43c3fc3f4915555c6f6e",
+    "skillsRevision": "cf8e879daff9515839f690d3fdc999f7ef5c517e",
+    "candidates": [
+      "https://gitcode.com/cann/cannbot",
+      "https://gitcode.com/cann/cannbot-skills",
+      "https://gitcode.com/cann/cannbot-dsl"
+    ],
+    "selected": [
+      "rca-tools",
+      "ascend-mega-kernel-orchestrator",
+      "ascendc-ops-perf-evolution",
+      "ascendc-port-orchestrator",
+      "autoresearch",
+      "catlass-op-generator",
+      "catlass-python-generator",
+      "collaborative-agent-kernel-evolution",
+      "hccl-op-generator",
+      "kernel-target-driven-rsi",
+      "model-infer-optimize",
+      "model-recommend-infer-optimize",
+      "model-train-precision-diagnose",
+      "ops-direct-invoke",
+      "ops-direct-invoke-flash",
+      "ops-perf-optimize",
+      "ops-qa-suite",
+      "ops-registry-invoke",
+      "pangu-aoa",
+      "pypto-op-orchestrator",
+      "pypto-pro-op-orchestrator",
+      "shmem-ops-generator",
+      "tilelang-op-orchestrator",
+      "tilelang2ascendc-ops-generator",
+      "torch-compile",
+      "triton-auto-evolve",
+      "triton-op-generator",
+      "triton-optimizer"
+    ],
+    "profiles": [
+      "ascend910",
+      "ascend950"
+    ],
+    "allSkills": true,
+    "compatibility": {
+      "rca-tools": "OpenCode project; source only on Codex",
+      "autoresearch": "claude/opencode only",
+      "triton-auto-evolve": "skill only",
+      "pypto-pro-op-orchestrator": "alias of pypto-op-orchestrator pro"
+    }
+  },
+  "systemSkills": [
+    "imagegen",
+    "openai-docs",
+    "skill-creator",
+    "skill-installer",
+    "create-statusline",
+    "match-settings-to-the-task",
+    "review-agent"
+  ],
+  "schedule": {
+    "timeSource": "host-scheduler",
+    "intervalDays": 1
+  }
+}

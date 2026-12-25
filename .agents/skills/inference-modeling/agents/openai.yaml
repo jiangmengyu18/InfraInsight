@@ -1,0 +1,4 @@
+interface:
+  display_name: "昇腾推理性能建模"
+  short_description: "用 msModeling 预测推理性能，校准通信带宽并核对实测差异"
+  default_prompt: "使用 $inference-modeling 对当前推理案例建模，说明假设并用已有实测数据核对预测。"

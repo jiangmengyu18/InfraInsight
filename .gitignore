@@ -8,3 +8,10 @@ __pycache__/
 *.pt
 *.har
 *.tgz
+
+hosts.json
+**/npu-keepalive/config.yaml
+**/npu-keepalive/models/
+control.json
+runtime.json
+*.lock

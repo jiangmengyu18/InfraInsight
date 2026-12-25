@@ -1,0 +1,222 @@
+import json, sys, tempfile, unittest, zipfile
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
+import bootstrap as b, core, rules, delta, package, rollback, efficiency
+import mindie_channels as channels
+
+class Tests(unittest.TestCase):
+    def test_sync_guards(self):
+        import sync
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sync,"ROOT",Path(tmp)):
+            with self.assertRaises(SystemExit):
+                sync.sync("pull")
+            (Path(tmp)/".git").mkdir()
+            def fake(*args):
+                return {"branch":"main","config":"secondary","remote":"https://github.com/example/demo.git","status":" M README.md"}.get(args[0],"")
+            with patch.object(sync,"git",side_effect=fake):
+                with self.assertRaisesRegex(SystemExit,"pull only"):
+                    sync.sync("publish")
+                with self.assertRaisesRegex(SystemExit,"local changes"):
+                    sync.sync("pull")
+    def test_suite_guards(self):
+        import sync
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sync,"ROOT",Path(tmp)), patch.object(sync,"SUITE",True):
+            (Path(tmp)/".git").mkdir()
+            def fake(*args):
+                if args[0]=="rev-parse":
+                    return Path(tmp).as_posix()
+                if args[0]=="diff":
+                    return "reports/test.html"
+                return {"branch":"main","config":"primary","remote":"https://invalid.example/project"}.get(args[0],"")
+            with patch.object(sync,"git",side_effect=fake):
+                with self.assertRaisesRegex(SystemExit,"unrelated"):
+                    sync.sync("publish")
+                with self.assertRaisesRegex(SystemExit,"GitHub"):
+                    sync.sync("pull")
+
+    def test_no_forced_merge(self):
+        import sync, subprocess
+        calls=[]
+        def fake(*args):
+            calls.append(args)
+            if args[0]=="merge":
+                raise subprocess.CalledProcessError(1,"merge")
+            return {"branch":"main","remote":"https://github.com/example/demo.git","ls-remote":"abc refs/heads/main"}.get(args[0],"")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sync,"ROOT",Path(tmp)), patch.object(sync,"git",side_effect=fake):
+            (Path(tmp)/".git").mkdir()
+            with self.assertRaises(subprocess.CalledProcessError):
+                sync.sync("pull")
+            self.assertEqual(calls[-1],("merge","--ff-only","FETCH_HEAD"))
+
+    def test_package_rejects_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(package,"FILES",["SKILL.md"]):
+            root=Path(tmp)/"test"
+            root.mkdir()
+            (root/"SKILL.md").write_text("ghp_"+"x"*32)
+            with self.assertRaisesRegex(ValueError,"private data"):
+                package.package(tmp,root)
+
+    def test_no_release(self):
+        data=dict(source={"version":"0.3.0"},page="HTML",latest="release not found",
+                  releases=[{"tag_name":"v0.4.0","prerelease":True}],tags=["../bad"])
+        with patch.object(channels,"collect",return_value=data),patch.object(b,"native") as probe:
+            result,url=channels.fallback("0.2.0",probe)
+            self.assertIsNone(url)
+            self.assertEqual(result["release"],"unconfirmed")
+            probe.assert_not_called()
+
+    def test_backup_channel(self):
+        data=dict(source="offline",page="HTML",latest="HTTP 400",
+                  releases=[{"tag_name":"v0.10.0"}],tags=["v0.9.0"])
+        valid=dict(ok=True,current_version="0.2.0",available_version="0.10.0",update_available=True)
+        old=dict(active_slot_id="a",active_disk_version="0.2.0")
+        new=dict(active_slot_id="b",active_disk_version="0.10.0")
+        with patch.object(channels,"collect",return_value=data),patch.object(b,"STATE",self.state),patch.object(b,"backup"),patch.object(b,"status",side_effect=[old,new]),patch.object(b,"smoke",side_effect=["0.2.0","0.10.0"]),patch.object(b,"native",side_effect=[RuntimeError(),valid,{}]) as native:
+            self.assertEqual(b.upgrade_mindie(True)[1],"0.10.0")
+            url=channels.BASE+"/releases/download/v0.10.0/release-channel.json"
+            self.assertEqual(native.call_args_list[1].args,("check",url))
+            native.assert_called_with("apply",url)
+        with patch.object(channels,"collect",return_value=data):
+            for invalid in (dict(valid,from_cache=True),dict(valid,available_version="0.8.0"),dict(valid,ok=False)):
+                self.assertIsNone(channels.fallback("0.2.0",lambda *_:invalid)[1])
+
+    def test_wrapper_categories(self):
+        self.assertEqual(delta.category("exec",{"input":"await tools.exec_command({})"}),"wrapper_exec_command")
+        self.assertEqual(delta.category("functions.exec",{"input":"tools.web__run({}); tools.exec_command({})"}),"mixed_wrapper")
+        self.assertEqual(delta.category("exec",{"input":"text('mindie')"}),"wrapper")
+        self.assertEqual(delta.category("kb_query",{"namespace":"mcp__mindie_agent"}),"mindie")
+        self.assertEqual(delta.category("unrecognized",{}),"other")
+
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.h=Path(temp.name)
+        self.state=self.h/"state"
+
+    def test_delta(self):
+        f=self.h/"sessions/one.jsonl"
+        f.parent.mkdir()
+        line=b'{"type":"response_item","payload":{"type":"function_call","name":"mindie_agent"}}\n'
+        f.write_bytes(line)
+        self.assertEqual(delta.collect(self.h,self.state),{"baseline":1})
+        f.write_bytes(line+line+line[:-1])
+        self.assertEqual(delta.collect(self.h,self.state),{"calls.mindie":1})
+        self.assertFalse(delta.collect(self.h,self.state))
+        f.write_bytes(line*3)
+        self.assertEqual(delta.collect(self.h,self.state),{"calls.mindie":1})
+        f.write_bytes(line)
+        self.assertEqual(delta.collect(self.h,self.state),{"truncated":1})
+
+    def test_stale_links(self):
+        import cannbot
+        source=self.h/"source"
+        source.mkdir()
+        entries=self.h/"entries"
+        entries.mkdir()
+        cannbot.link(entries/"managed",source)
+        external=self.h/"external"
+        external.mkdir()
+        cannbot.link(entries/"external",external)
+        self.assertEqual(cannbot.stale_links(entries,source),[])
+        source.rename(self.h/"renamed")
+        external.rename(self.h/"other")
+        self.assertEqual(cannbot.stale_links(entries,source),["managed"])
+        self.assertEqual(cannbot.stale_links(entries,self.h/"another"),[])
+
+    def test_chip_profiles(self):
+        import cannbot
+        for chip in ("ascend910","ascend950"):
+            p=self.h/"sets"/chip
+            core.save(p/".cannbot/ops-direct-invoke.json",dict(platform="ascend",chip=chip,asset_root=str(p/".cannbot")))
+            core.write(p/".agents/skills/ops-direct-invoke/SKILL.md",b"entry")
+        self.assertTrue(all(cannbot.profiles(self.h).values()))
+        core.save(p/".cannbot/ops-direct-invoke.json",dict(platform="ascend",chip="ascend910",asset_root=str(p/".cannbot")))
+        self.assertEqual(cannbot.profiles(self.h),{"ascend910":True,"ascend950":False})
+
+    def test_efficiency(self):
+        f=self.h/"sessions/other.jsonl"
+        f.parent.mkdir()
+        def item(kind,**data):
+            return json.dumps(dict(type="response_item",payload=dict(type=kind,**data)))+"\n"
+        def usage(n):
+            return json.dumps(dict(type="event_msg",payload=dict(type="token_count",
+                info=dict(total_token_usage=dict(total_tokens=n)))))+"\n"
+        call=item("function_call",name="web",arguments="sensitive-sample",call_id="x")
+        f.write_text(call)
+        efficiency.start("manager",self.h,self.state)
+        self.assertNotIn("repeat_pct",efficiency.finish(self.state)["current"])
+        (f.parent/"manager.jsonl").write_text(call*5)
+        with f.open("a") as stream:
+            stream.write(usage(100)+call+item("function_call_output",call_id="x",output="Error: failed")+
+                         call+item("message",role="user")+call+usage(125))
+        summary=efficiency.start("manager",self.h,self.state)
+        self.assertIn("unfinished",efficiency.start("manager",self.h,self.state))
+        self.assertEqual(summary["metrics"]["possible_retries"],1)
+        self.assertEqual(summary["metrics"]["observed_token_delta"],25)
+        self.assertEqual(efficiency.finish(self.state)["current"]["repeat_pct"],33.33)
+        with f.open("a") as stream:
+            stream.write(call)
+        efficiency.start("manager",self.h,self.state)
+        self.assertEqual(efficiency.finish(self.state)["repeat_change_pp"],-33.33)
+        self.assertFalse(any("sensitive-sample" in p.read_text() for p in self.state.glob("*.json")))
+
+    def test_descriptions(self):
+        f=self.h/"skills/demo/SKILL.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("---\nname: demo\ndescription: first\n---\n")
+        self.assertEqual(delta.descriptions(self.h,self.state),{"baseline":1})
+        f.write_text(f.read_text()+"body only")
+        self.assertFalse(delta.descriptions(self.h,self.state))
+        f.write_text(f.read_text().replace("first","second"))
+        self.assertEqual(delta.descriptions(self.h,self.state),["skills/demo/SKILL.md"])
+
+    def test_rules(self):
+        f=self.h/"AGENTS.md"
+        f.write_bytes(b"owned\r\n")
+        rules.sync(self.h,self.state,True)
+        self.assertTrue(f.read_bytes().startswith(b"owned\r\n"))
+        self.assertEqual(rules.sync(self.h,self.state,True),"unchanged")
+        self.assertEqual(next(self.state.rglob("AGENTS.md")).read_bytes(),b"owned\r\n")
+
+    def test_restore(self):
+        key="pdf@openai-primary-runtime"
+        with patch.object(b,"config",return_value={"plugins":{key:{"enabled":False}}}),patch.object(b,"run") as run:
+            self.assertEqual(b.plugin(key,"restore",True),"skipped")
+            run.assert_not_called()
+        with patch.object(b,"config",side_effect=[{},{"plugins":{key:{"enabled":True}}}]),patch.object(b,"catalog",return_value="2.0"),patch.object(b,"cache",side_effect=[[],["2.0"]]),patch.object(b,"backup"),patch.object(b,"run") as run:
+            self.assertIn("installed",b.plugin(key,"restore",True))
+            run.assert_called_once_with("codex","plugin","add",key,timeout=180)
+
+    def test_failure(self):
+        old=dict(active_slot_id="a",active_disk_version="1")
+        new=dict(active_slot_id="b",active_disk_version="2",previous_slot_id="a")
+        with patch.object(b,"STATE",self.state),patch.object(b,"backup"),patch.object(b,"status",side_effect=[old,new]),patch.object(b,"smoke",side_effect=["1",RuntimeError()]),patch.object(b,"native",side_effect=[{"update_available":True},{}]),patch.object(rollback,"status",side_effect=[new,old]),patch.object(rollback,"native") as native,patch.object(rollback,"smoke",return_value="1"):
+            with self.assertRaisesRegex(RuntimeError,"rolled back"):
+                b.upgrade_mindie(True)
+            native.assert_called_once_with("rollback")
+        with patch.object(rollback,"status",return_value=old),patch.object(rollback,"native") as native:
+            with self.assertRaises(RuntimeError):
+                rollback.rollback(old,"b")
+            native.assert_not_called()
+
+    def test_archive(self):
+        digest=package.package(self.h)
+        self.assertEqual(package.package(self.h),digest)
+        root=self.h/"copy"
+        with zipfile.ZipFile(next(self.h.glob("*.zip"))) as z:
+            z.extractall(root)
+        d=root/"codex-plugin-maintenance"
+        self.assertEqual(json.loads((d/"manifest.json").read_text("utf8")),core.M)
+        self.assertTrue((d/core.M["management"]["runbook"]).is_file())
+        self.assertTrue((d/"scripts/efficiency.py").is_file())
+        (d/"auth.json").write_text("private")
+        for i in range(5):
+            (d/"CHANGELOG.md").write_text(str(i))
+            package.package(self.h,d)
+        self.assertEqual(len(list(self.h.glob("*-prev-*.zip"))),3)
+        with zipfile.ZipFile(next(self.h.glob("*latest.zip"))) as z:
+            self.assertFalse(any("auth.json" in n for n in z.namelist()))
+
+if __name__=="__main__":
+    unittest.main()

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.env
+local.json
+*.zip
+*.log

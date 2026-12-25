@@ -1,0 +1,18 @@
+[Unit]
+Description=NPU keepalive monitor
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/opt/npu-keepalive/config.yaml
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/npu-keepalive
+ExecCondition=/usr/bin/python3 settings.py check
+ExecStart=/usr/bin/python3 -u /opt/npu-keepalive/monitor.py watch
+KillMode=mixed
+TimeoutStopSec=300
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

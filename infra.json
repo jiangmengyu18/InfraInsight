@@ -1,0 +1,34 @@
+{
+  "skills": {
+    "codex-plugin-maintenance": {
+      "title": "Agent 插件管理",
+      "example": "检查插件更新，找出最近重复调用的工具。"
+    },
+    "server-management": {
+      "title": "服务器管理",
+      "example": "只读查看可用设备和本人容器，不启动服务。"
+    },
+    "model-architecture": {
+      "title": "模型结构分析",
+      "example": "沿源码解释 Vidu-S3 的 KV Cache，按阶段画出每次 Attention 的 Mask。"
+    },
+    "inference-modeling": {
+      "title": "模型建模",
+      "example": "按 Rank 汇总实测数据，解释通信建模与实际时延的差异。"
+    }
+  },
+  "upstreams": {
+    "msModeling": "https://gitcode.com/Ascend/msmodeling"
+  },
+  "dailyOrder": [
+    "incremental-review",
+    "plugin-updates",
+    "improve",
+    "validate-changes",
+    "plugin-health",
+    "server-health",
+    "keepalive",
+    "publish",
+    "report"
+  ]
+}

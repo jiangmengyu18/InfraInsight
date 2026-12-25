@@ -71,14 +71,9 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
     - [3.3.6　FA Mask · Editing · Static Prefill · Text FA](#mask-edit-text)
     - [3.3.7　Chunk 索引 · 源码推演](#edit-chunks)
   - [3.4　Avatar 与 Editing · 推理机制对比](#inference-comparison)
-- [4. 推理优化](#optimization)
-  - [4.1　计算量与显存分析](#cost)
-  - [4.2　并行策略与通信分析](#parallel-communication)
-  - [4.3　量化与算子优化](#quant-ops)
-- [5. 性能数据与验证 · Avatar Pro](#performance)
-  - [5.1　25 个 Video Frame 输出与运行条件](#evidence)
-    - [5.1.1　通信与音频编码复现条件](#reproduction)
-- [6. 参考资料](#refs)
+- [4. 并行与数据流](#partition)
+  - [4.1　并行策略与通信分析](#parallel-communication)
+- [5. 参考资料](#refs)
 
 <a name="spec"></a>
 
@@ -115,7 +110,7 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
 <p>Avatar 的 <code>payload.audio</code> 为 <code>[2000f,C]</code>，C 为输入声道数（1 或 2）。每个 Video Frame 对应 48000 ÷ 24 = 2000 个采样点，输入波形开头补 2000 个静音采样点，与首个肖像 Video Frame 对齐。<a href="#frame-output">查看视频解码、裁剪与轴序转换</a>。</p>
 
 
-<p><b>离线输出</b>　请求完成后，<code>video[0]</code> 返回整段 MP4 字节。Avatar 的音频已封装在 MP4 中，Editing 只封装视频。<a href="#evidence">Avatar Pro 实测样例</a>为 25 个 Video Frame、768 × 768、24 fps，视频编码 H.264，音轨为 48 kHz AAC。其他三个变体的输出规格依据源码整理。</p>
+<p><b>离线输出</b>　请求完成后，<code>video[0]</code> 返回整段 MP4 字节。Avatar 的音频已封装在 MP4 中，Editing 只封装视频。Avatar Pro 示例为 25 个 Video Frame、768 × 768、24 fps，视频编码 H.264，音轨为 48 kHz AAC。其他三个变体的输出规格依据源码整理。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1102-L1140">流式 Video Frame 与音频切片</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L182-L190">离线返回值</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L883-L908">MP4 封装</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1295-L1379">任务与 Video Frame 数约束</a></div>
@@ -326,7 +321,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示请求的 Source Video
 
 
 
-<p>以下为 544 × 960 低分辨率画布的推演，方便对照 24 × 24 的实测网格。取文本有效长度 T = 512，无额外 Reference Image。5 秒主体另带 1 个肖像 Video Frame，1088 是裁剪前画布高度。全程累计形状用于核算 Latent Frame 数和 Video Frame 数，实际逐 Chunk 解码。</p>
+<p>以下为 544 × 960 低分辨率画布的推演，方便对照 24 × 24 的示例网格。取文本有效长度 T = 512，无额外 Reference Image。5 秒主体另带 1 个肖像 Video Frame，1088 是裁剪前画布高度。全程累计形状用于核算 Latent Frame 数和 Video Frame 数，实际逐 Chunk 解码。</p>
 
 <div><table>
 <tr><th>张量与阶段</th><th>符号 shape</th><th>代入和计算</th><th>具体 shape</th></tr>
@@ -366,7 +361,7 @@ S 是输入音频采样点数，N 在 Editing 分支表示请求的 Source Video
 <tr><td>Subsequent Chunk</td><td>读取会话状态 → Backbone → Refiner → VAE 解码 → 返回当前 Video Frame</td><td>逐 Chunk 运行 Backbone，继续暂存 LowLatent</td></tr>
 <tr><td>收尾</td><td>Last Chunk 标记 finished，跳过末个 Video Frame 重编码</td><td>Backbone 全部完成后释放 Backbone，依次调用 Refiner 和 LightVAE，再写入 MP4</td></tr>
 <tr><td>状态与驻留</td><td>绑定会话分页 KV。CPU offload 模式按阶段切换模型</td><td>常规路径在 Backbone 内部维护历史，按阶段加载与释放模型</td></tr>
-<tr><td>性能口径</td><td>首批 Video Frame 时延、相邻输出间隔、RTF。当前未实测</td><td>整次请求的 E2E 时延。第 5 节仅列离线验证结果</td></tr></table></div>
+</table></div>
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L874-L887">离线入口 · 874–887</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L924-L963">离线循环 · 924–963</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1035-L1072">流式初始化 · 1035–1072</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L1081-L1144">流式逐 Chunk 输出 · 1081–1144</a></div>
 
 
@@ -467,7 +462,7 @@ First Chunk 执行 PortraitPrefill、三步去噪与 CleanForward。Subsequent C
 <tr><td>Avatar / Editing Pro</td><td>第 0 层 Dense 24576，第 1–28 层视频 MoE</td><td>4096，32 × 128</td><td>W4A8，TP4 每卡 8 个头</td></tr>
 <tr><td>Pro 路由</td><td>256 Routed Experts · Top-K = 8 · 0 Shared Experts</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
 <tr><td>Pro 专家</td><td>两次线性，GELU，逻辑中间宽度 1920</td><td>TP4 原始 480，量化对齐 512</td><td>每卡持有所有专家的一部分</td></tr>
-<tr><td>Refiner</td><td>24 层 Dense，GatedMLP 中间 10880</td><td>4096，32 × 128</td><td>INT8，实测 CP4</td></tr>
+<tr><td>Refiner</td><td>24 层 Dense，GatedMLP 中间 10880</td><td>4096，32 × 128</td><td>INT8，CP4</td></tr>
 </table></div>
 
 
@@ -478,7 +473,7 @@ First Chunk 执行 PortraitPrefill、三步去噪与 CleanForward。Subsequent C
 
 
 
-<p>First Chunk 构造静态条件并生成首个 Video Frame。Subsequent Chunk 各生成最多 4 个 Video Frame，Last Chunk 裁掉多余的 Video Frame。每次调度只处理一个源 Latent Frame，完成 Refiner 前向和解码后再处理下一个。下图依据源码推演，未实测 Editing。</p>
+<p>First Chunk 构造静态条件并生成首个 Video Frame。Subsequent Chunk 各生成最多 4 个 Video Frame，Last Chunk 裁掉多余的 Video Frame。每次调度只处理一个源 Latent Frame，完成 Refiner 前向和解码后再处理下一个。下图依据源码推演。</p>
 
 
 
@@ -1156,7 +1151,7 @@ TP4 每卡 432 行。13824 为 1728 × 8 次逻辑分派，图中不含专家计
 [Mermaid 源码](../assets/graphs/vi-refine.mmd)
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L268-L305">视频分片与音频投影 · 268–305</a></div>
-<p>以 Avatar Pro 实测为例，Backbone 使用 TP 组，Refiner 单独传入 world 作为 CP 组。每卡处理一部分序列。Refiner 为 24 层 Dense INT8，隐藏维 4096，32 头，FFN 宽度 10880。学习式上采样将高宽分别放大两倍，在新增 Latent Frame 混入一半噪声，然后以 t = 0.5 做一次速度修正。</p>
+<p>以 Avatar Pro 示例为例，Backbone 使用 TP 组，Refiner 单独传入 world 作为 CP 组。每卡处理一部分序列。Refiner 为 24 层 Dense INT8，隐藏维 4096，32 头，FFN 宽度 10880。学习式上采样将高宽分别放大两倍，在新增 Latent Frame 混入一半噪声，然后以 t = 0.5 做一次速度修正。</p>
 
 
 <div><table><tr><th>Avatar Chunk</th><th>Refiner 输入与前缀</th><th>输出 Latent</th><th>实际解码</th></tr><tr><td>First Chunk</td><td>1 个肖像 Latent Frame + 3 个生成 Latent Frame，首位用高分辨率肖像覆盖，25 个 DAC token</td><td>[1,48,4,48,48]</td><td>13 个 Video Frame</td></tr><tr><td>Subsequent Chunk</td><td>1 个历史 Latent Frame + 3 个生成 Latent Frame，复用 2 个 DAC token 再接 25 个</td><td>[1,48,3,48,48]</td><td>12 个 Video Frame</td></tr></table></div>
@@ -2236,7 +2231,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 
 
-<p>以 含 31 个 Video Frame 的 Source Video 为例，补齐至 33 个 Video Frame 后编码为 9 个源 Latent Frame，每个 Chunk 读取 1 个源 Latent Frame。设源网格与一张 Reference Image 均为 24 × 24，M = hw = R = 576，T = 128。以下为 TP4 每层、每卡的逻辑形状，未实测。</p>
+<p>以 含 31 个 Video Frame 的 Source Video 为例，补齐至 33 个 Video Frame 后编码为 9 个源 Latent Frame，每个 Chunk 读取 1 个源 Latent Frame。设源网格与一张 Reference Image 均为 24 × 24，M = hw = R = 576，T = 128。以下为 TP4 每层、每卡的逻辑形状。</p>
 
 
 <div>
@@ -2282,41 +2277,18 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <tr><td>逐 Chunk 推演</td><td><a href="#avatar-chunks">查看音视频历史与调用次数</a></td><td><a href="#edit-chunks">查看工作区与目标历史淘汰</a></td></tr>
 </tbody></table></div>
 
-<a name="optimization"></a>
+<a name="partition"></a>
 
-## 4. 推理优化
-
-<a name="cost"></a>
-
-<h3>4.1　计算量与显存分析</h3>
-
-
-
-
-<p>按 Avatar Pro、TP4、24 × 24 潜网格推算。一次乘加计 2 FLOP，计算量为全局逻辑值，KV Cache 容量按单卡统计。</p>
-
-
-<div><table><tr><th>位置</th><th>一次去噪前向的逻辑工作量</th><th>不包含</th></tr>
-<tr><td>x_qkv 与 x_proj</td><td>8 × 1728 × 4096² × 29 ≈ 6.73 TFLOP</td><td>音频、文本和额外 Prefill</td></tr>
-<tr><td>视频 Attention</td><td>4 × 1728 × (2337 + T) × 4096 × 29，First Chunk</td><td>Softmax、转置与 KV Cache 读写</td></tr>
-<tr><td>首层 Dense</td><td>两次线性按 4 × 1728 × 4096 × 24576 计</td><td>激活、偏置</td></tr>
-<tr><td>Routed Experts</td><td>28 层合计约 12.18 TFLOP</td><td>实际补齐、分发与同步</td></tr>
-<tr><td>视频 KV</td><td>每卡每个历史位置 2 × 8 × 128 × 2 B，假设 BF16</td><td>音频与文本、分页和临时张量</td></tr></table></div><p>以 19 个 Latent Frame 满历史、24 × 24 网格计算，每卡 29 层视频 K/V 约 1239.75 MiB。对单专家的 M × K 与 K × N 投影，理想字节数为输入、权重和输出元素数分别乘以各自字节宽度之和。算术强度取 2MKN 除以该字节数。W4 打包、缩放元数据和路由不均都会影响实际带宽。</p>
-
-
-<p>流式调度通过 pending_window 交接当前 Chunk，离线调度将各 Chunk 的 Backbone 输出暂存到 CPU。峰值显存还包括模型权重、激活、工作区和通信缓冲区。</p>
-
-
-
+## 4. 并行与数据流
 
 <a name="parallel-communication"></a>
 
-<h3>4.2　并行策略与通信分析</h3>
+<h3>4.1　并行策略与通信分析</h3>
 
 
 
 
-<p>Backbone 采用 TP4，Refiner 采用 CP4。下表给出单卡通信前后的逻辑形状，实际传输字节数和时延取决于数据类型与集合通信实现。</p>
+<p>Backbone 采用 TP4，Refiner 采用 CP4。下表给出单卡通信前后的逻辑形状。</p>
 
 
 <div><table><tr><th>调用位置</th><th>集合通信</th><th>单卡张量变化</th></tr>
@@ -2325,55 +2297,9 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <tr><td><a href="#vi-moe">视频 MoE</a></td><td>AllGather、AllReduce、ReduceScatter</td><td>汇聚 1728 行，归并 [1728,256] 路由分数。专家输出归并后每卡保留 [432,4096]</td></tr>
 <tr><td><a href="#vi-joint">Refiner Joint Attention</a></td><td>视频 AllToAll，音频 AllGather</td><td>视频从 Sl 行、32 头切到 Sv 行、8 头，计算后逆向交换。Avatar 额外汇聚音频头</td></tr></table></div>
 
-
-<a name="quant-ops"></a>
-
-<h3>4.3　量化与算子优化</h3>
-
-
-
-
-<div><table><tr><th>方向</th><th>固定版本中的实现</th><th>证据边界</th></tr>
-<tr><td><a href="#core-weights">权重量化</a></td><td>Pro Backbone W4A8，K 轴按 128 对齐，低高半字节打包。Refiner Dense 使用 INT8</td><td>部分投影保留 BF16，文件压缩比例不能直接换算为推理加速比</td></tr>
-<tr><td><a href="#vi-attn">Attention</a></td><td>按模态组装可见 K/V，NPU 路径调用 SDPA</td><td>缺少内核跟踪数据，无法据此确定实际 FA 后端或块稀疏收益</td></tr>
-<tr><td><a href="#vi-rope">位置编码与归一化</a></td><td>旋转位置编码与归一化存在融合路径</td><td>图中保留逻辑算子，融合收益需在相同输入下单独测量</td></tr></table></div>
-
-<a name="performance"></a>
-
-## 5. 性能数据与验证 · Avatar Pro
-
-<p>当前证据为四卡单次离线出图验证。其他三个变体的形状和参数来自源码及文件头，未采集可比的稳态时延。</p>
-
-
-
-<a name="evidence"></a>
-
-<h3>5.1　25 个 Video Frame 输出与运行条件</h3>
-
-
-
-
-<p>Ascend 950DT × 4，vLLM-Omni 0.35.0 开发版，固定到 <a href="https://github.com/vllm-project/vllm-omni/tree/e4e622cce2afa3e0821f7b794f62ee14575198f1">e4e622cce</a>。Backbone、Refiner 和 KV 源文件的哈希与上游一致。部署包含额外的阶段检查和 CPU 音频卷积调整，源码链接对应未修改的上游行号。</p>
-
-
-<div><table><tr><th>证据</th><th>核验结果</th></tr><tr><td>模型与输入</td><td>GensPI/Vidu-S3 · avatar-pro · 384 预设 · seed 42 · 单请求</td></tr><tr><td>日志观察</td><td>离线样例的 Backbone、Refiner 和解码张量均为有限值，BackboneFirst Chunk 输出 4 个 Latent Frame，Subsequent Chunk 输出 3 个 Latent Frame</td></tr><tr><td>文件检查</td><td>25 个 Video Frame H.264，768 × 768，24 FPS，AAC 48 kHz。各 Video Frame 亮度方差均非零</td></tr><tr><td>边界</td><td>单次冷请求，未据此推断稳态速度、口型精度或实时能力</td></tr></table></div>
-
-
-<a name="reproduction"></a>
-
-<h4>5.1.1　通信与音频编码复现条件</h4>
-
-
-
-
-<p>首次四卡通信停在 ReduceScatter 建链。本次成功运行采用 <code>HCCL_ALGO="allgather:mesh;reducescatter:mesh;allreduce:mesh"</code>。另一次试验的 DAC 特征存在非有限值。在本机 ARM CPU 音频编码卷积作用域关闭 MKLDNN 后，同一输入的 DAC 特征恢复正常。该处理限定在本次环境。</p>
-
-
-<p>Editing、Mini 和实时服务未做本轮性能测试。参考 <a href="https://github.com/shengshu-ai/Vidu-S3">模型项目</a> · <a href="https://huggingface.co/GensPI/Vidu-S3">权重说明</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/recipes/GensPI/Vidu-S3-Ascend.md">Ascend 配方</a></p>
-
 <a name="refs"></a>
 
-## 6. 参考资料
+## 5. 参考资料
 
 <p><a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/pipeline_vidu_s3.py#L5">四个变体</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/conditioning.py#L364">条件编码</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/layers.py#L297">W4 打包</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1160">Backbone 结构</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_refiner.py#L216">单步更新</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/vae.py#L179">因果编解码</a></p>
 

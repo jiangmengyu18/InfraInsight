@@ -1,4 +1,0 @@
-interface:
-  display_name: "推理性能分析"
-  short_description: "联合 MindIE Agent 分析推理时延、算子和通信"
-  default_prompt: "使用 $inference-profile 核实这份采集的边界并分析瓶颈。"

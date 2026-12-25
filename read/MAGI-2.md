@@ -34,13 +34,9 @@ MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保�
   - [3.1　T2VA · 正负文本](#conditioning)
   - [3.2　I2VA · FigureToken 与图像位置](#reference)
   - [3.3　TurboVAE 与 Stable Audio](#decoders)
-- [4. 推理优化与成本](#optimization)
+- [4. 并行与数据流](#partition)
   - [4.1　SP、EP 与分阶段驻留](#parallel)
-  - [4.2　Ascend · Attention 与专家算子](#npu-ops)
-  - [4.3　单分支单层 FLOP 与激活量](#cost)
-- [5. 验证与性能边界](#performance)
-  - [5.1　输入边界与证据范围](#checks)
-- [6. 参考资料](#refs)
+- [5. 参考资料](#refs)
 
 <a name="spec"></a>
 
@@ -603,9 +599,9 @@ m 表示某个专家收到的 Token 数，所有 m 的总和为 72S。Bias 只�
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/turbo_vae.py#L488-L575">时间分块与拼接 · 488-575</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/audio_decoder.py#L115-L184">音频解码 · 115-184</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/pipeline_magi2.py#L889-L916">像素和采样率 · 889-916</a></div>
 
-<a name="optimization"></a>
+<a name="partition"></a>
 
-## 4. 推理优化与成本
+## 4. 并行与数据流
 
 <a name="parallel"></a>
 
@@ -621,59 +617,8 @@ m 表示某个专家收到的 Token 数，所有 m 的总和为 72S。Bias 只�
 
 <p>EP 另按 MoE Head 分发，每卡获取对应头的全序列，结果反向交换。不能仅由 SP4 推断 EP 组。辅助模型可分阶段移入设备。以四卡平均分摊 Preview 数据仅作理想下界，每卡约 53.11 GiB，未计复制权重和运行时张量。</p>
 
-
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/pipeline_magi2.py#L249-L369">并行约束 · 249-369</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">序列与头交换 · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/recipes/SandAI/MAGI-2-preview-NPU.md#L18-L27">NPU 配方 · 18-27</a></div>
-
-
-<a name="npu-ops"></a>
-
-<h3>4.2　Ascend · Attention 与专家算子</h3>
-
-
-
-
-<p>NPU 的 VarlenAttention 将 SinkLogits 按头做 logsumexp，转换为 BF16 后传入 npu_fused_infer_attention_score_v2 的 learnable_sink。路由分支使用 npu_moe_init_routing_v2 分组，Gate、Up、Down 分别调用 npu_grouped_matmul，激活后由 npu_moe_token_unpermute 合并结果。</p>
-
-
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/npu/attention_ops.py#L15-L69">融合 Attention · 15-69</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/npu/mh_moe.py#L18-L97">专家分发与分组矩阵乘 · 18-97</a></div>
-
-
-<a name="cost"></a>
-
-<h3>4.3　单分支单层 FLOP 与激活量</h3>
-
-
-
-
-<div><table>
-<tr><th>计算项</th><th>公式，FMA=2</th><th>272p</th><th>540p</th></tr>
-<tr><td>视频位置</td><td>32×h×w</td><td>14336</td><td>57344</td></tr>
-<tr><td>正分支长度 L</td><td>V+250+128</td><td>14714</td><td>57722</td></tr>
-<tr><td>QK 与 AV</td><td>4L²×3072</td><td>2.66 TFLOP</td><td>40.94 TFLOP</td></tr>
-<tr><td>QKV 与输出投影</td><td>8L×3072²</td><td>1.11 TFLOP</td><td>4.36 TFLOP</td></tr>
-<tr><td>路由三矩阵</td><td>6L×72×256×1280</td><td>2.08 TFLOP</td><td>8.17 TFLOP</td></tr>
-<tr><td>单份 BF16 Streams</td><td>2L×12288 字节</td><td>344.86 MiB</td><td>1352.86 MiB</td></tr>
-</table></div>
-<p>上表只计一条正分支的一层，排除 Softmax、共享路径、mHC、通信和解码。双分支 Attention 长度平方项为 S₊²+S₋²。单个专家的三矩阵按每次从显存读取一份 BF16 权重估算，m 个输入对应的算术强度上界约为 m FLOP/B，实际还要搬运激活。</p>
-
-<a name="performance"></a>
-
-## 5. 验证与性能边界
-
-<a name="checks"></a>
-
-<h3>5.1　输入边界与证据范围</h3>
-
-
-
-
-<p>源码推演。两个预设的空间网格分别为 16×28、32×56，视频位置数相差 4 倍，输出均为 10 秒。若传入第二张图或改为 5 秒，超出 Preview 输入契约。已核对 4 组权重文件头。本报告没有采集时延、峰值显存或输出质量数据。</p>
-
-
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/recipes/SandAI/MAGI-2-preview-NPU.md#L145-L166">上游验证范围 · 145-166</a></div>
-
 <a name="refs"></a>
 
-## 6. 参考资料
+## 5. 参考资料
 
 <p><a href="https://huggingface.co/sand-ai/MAGI-2-preview">官方模型与配置</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/recipes/SandAI/MAGI-2-preview-NPU.md">Omni 部署说明</a> · <a href="https://github.com/vllm-project/vllm-omni/tree/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/">Omni 模型源码 · 77b52a7fd8</a></p>

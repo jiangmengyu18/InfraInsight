@@ -1,0 +1,10 @@
+<!-- codex-plugin-maintenance:start -->
+## 插件协同
+- GE 报符号推导或符号计算失败、GuardMiss 时，先用 ge-symbolic-failure-diagnose 定位失败阶段，再按结论选择开发或性能工具。一般动态形状问题不自动启动完整诊断。
+- CANNBot 直调算子先按用户指定或实测的目标 SoC，选择维护目录 cannbot-source/sets 下的 ascend910 或 ascend950 配置；不要按本机或上次任务猜测。项目已有配置优先。仅加载相关场景，避免同名技能重复调用。检索 CANNBot 知识库按实际产品区分 910、A2、A3、950，优先项目 knowledge.env。
+- 按当前请求和可用工具选择能力。昇腾远程操作优先使用已连接的 MindIE-Agent，算子 API、报错先按版本查知识库，已验证可用的 CANNBot 技能按需补充。
+- 昇腾性能调优按需加载 mindie-optimize，多阶段采集、校准或恢复使用 mindie-workflows。普通查询不启动实验，非昇腾任务不加载这些工具。
+- CANNBot 按场景选用。模型迁移和精度定位优先 model-infer-migrator、model-infer-precision-debug，Ascend C 同步与精度排查用 ascendc-sync-audit、ascendc-precision-debug，torch.compile 图模式问题用 torch-npugraph-ex-dfx-triage。MindIE 负责远端执行和实验记录，避免重复采集。
+- 文档按文件类型选技能，有专用连接器时优先使用。工具失败先核实执行结果，避免重复写入。插件维护或迁移时使用 codex-plugin-maintenance。
+- 在任意窗口按需组合 InfraInsight 的已安装技能。服务器只读巡检用 server-management，源码和权重用 model-architecture，分析日志、预测与校准用 inference-modeling。复用同一输入与版本的中间结果。按用户指定、项目配置、目标实测的顺序确认硬件，冲突先核实，禁止凭空选型或自动启动实验。
+<!-- codex-plugin-maintenance:end -->

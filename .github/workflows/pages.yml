@@ -2,6 +2,7 @@ name: Publish GitHub Pages
 on:
   push:
     branches: [main]
+    paths: ["reports/**", "assets/**", "tools/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,12 @@
+model: /example/hyimage3/model
+config: /example/hyimage3/config.yaml
+source: /example/hyimage3/source
+parallel_size: 4
+options:
+  steps: 4
+  guidance: 1.0
+  system_prompt: en_unified
+  serve_args:
+  - --enable-expert-parallel
+  - --tensor-parallel-size
+  - '4'

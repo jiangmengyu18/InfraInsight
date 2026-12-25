@@ -37,12 +37,9 @@ LingBot-World v2 根据首张图像、文本与相机轨迹生成可交互视频
 - [3. 时间轴与状态管理](#variants)
   - [3.1　Chunk 索引 · 81 个 Video Frame 的源码推演](#history)
   - [3.2　WanDecoder · 连续解码与独立解码](#decoder)
-- [4. 推理优化与成本](#optimization)
+- [4. 并行与数据流](#partition)
   - [4.1　NPU · Ulysses SP4 与宽度切分](#parallel)
-  - [4.2　窗口上限、显存与 FLOP](#cost)
-- [5. 验证与性能边界](#performance)
-  - [5.1　短请求与首次窗口淘汰](#checks)
-- [6. 参考资料](#refs)
+- [5. 参考资料](#refs)
 
 <a name="spec"></a>
 
@@ -738,9 +735,9 @@ CrossInput 只产生 Query。文本投影在冷路径生成，命中时可复用
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L1812-L1856">离线拼接 · 1812-1856</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L1984-L2050">像素输出 · 1984-2050</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L2442-L2453">连续与独立计数 · 2442-2453</a></div>
 
-<a name="optimization"></a>
+<a name="partition"></a>
 
-## 4. 推理优化与成本
+## 4. 并行与数据流
 
 <a name="parallel"></a>
 
@@ -751,48 +748,8 @@ CrossInput 只产生 Query。文本投影在冷路径生成，命中时可复用
 
 <p>上游 a2_sp4 使用 4 卡 BF16、TP1、Ulysses SP4、Eager，Text Encoder 按模块卸载。每卡 1170 个位置和 40 个头，经 AllToAll 变为完整 4680 个位置与 10 个头，计算后做逆交换。WanDecoder 按宽度切分。a2_sp8 是独立配置，按 8 卡均分则为 585 个位置和 5 个本地 Attention 头。</p>
 
-
-<p>lingbot_reuse_last_step_kv 是实例构造参数，默认关闭。开启后每个 Chunk 从 5 次降为 4 次 Transformer 前向。减少 20% 的调用不等于 E2E 时延减少 20%。</p>
-
-
-<div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/deploy/lingbot_world_v2_stepwise.yaml#L160-L193">Ascend 部署 · 160-193</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/recipes/Robbyant/LingBot-World-2.0.md#L124-L151">A2 与写回选项 · 124-151</a></div>
-
-
-<a name="cost"></a>
-
-<h3>4.2　窗口上限、显存与 FLOP</h3>
-
-
-
-
-<div><table>
-<tr><th>项目</th><th>推导口径</th><th>数值</th></tr>
-<tr><td>Self-Attention K/V</td><td>2×40 层×28080×5120×2 B</td><td>21.42 GiB，全局 BF16</td></tr>
-<tr><td>SP4 理想均分</td><td>全局容量 ÷ 4</td><td>5.36 GiB/卡</td></tr>
-<tr><td>单层 QK 与 AV</td><td>4×4680×28080×5120</td><td>2.69 TFLOP，窗口满</td></tr>
-<tr><td>单层 Cross-Attention 核心</td><td>4×4680×512×5120</td><td>0.049 TFLOP</td></tr>
-<tr><td>单层 Dense FFN</td><td>4×4680×5120×13824</td><td>1.325 TFLOP</td></tr>
-</table></div>
-<p>FMA=2。容量未计文本、Page 补齐、Camera 调制、临时激活和 Feature Cache。核心 FLOP 不含投影、Softmax 与通信。满窗口下，单层读取 BF16 K/V 一次的理想 Attention 算术强度上界为 S=4680 FLOP/B，重复读取会降低该值。</p>
-
-<a name="performance"></a>
-
-## 5. 验证与性能边界
-
-<a name="checks"></a>
-
-<h3>5.1　短请求与首次窗口淘汰</h3>
-
-
-
-
-<p>源码推演。9 个 Video Frame 对应 1 个 Chunk，默认 5 次前向。21 个对应 2 个 Chunk、10 次前向。81 个对应 7 个 Chunk、35 次前向，共 1400 次层调用。默认配置下 31 个 Video Frame 不满足整块约束，不能套用其他视频模型的末尾补齐规则。</p>
-
-
-<p>已核对官方文件头及 Transformer、Text Encoder 索引。<a href="https://huggingface.co/robbyant/lingbot-world-v2-14b-causal-fast-diffusers/blob/59cccf49f2d2dd27418ae7a04b82b10868d455c2/transformer/config.json">Transformer 配置</a>与<a href="https://huggingface.co/robbyant/lingbot-world-v2-14b-causal-fast-diffusers/blob/59cccf49f2d2dd27418ae7a04b82b10868d455c2/vae/config.json">VAE 配置</a>分别给出窗口和编解码参数。上游提供 A2 部署配方，本次未运行 NPU 推理，未采集首包、稳态间隔、峰值显存或画质结果。</p>
-
 <a name="refs"></a>
 
-## 6. 参考资料
+## 5. 参考资料
 
 <p><a href="https://huggingface.co/robbyant/lingbot-world-v2-14b-causal-fast-diffusers/tree/59cccf49f2d2dd27418ae7a04b82b10868d455c2">官方模型与配置</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/recipes/Robbyant/LingBot-World-2.0.md">Omni 部署说明</a> · <a href="https://github.com/vllm-project/vllm-omni/tree/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/">Omni 模型源码 · 77b52a7fd8</a></p>

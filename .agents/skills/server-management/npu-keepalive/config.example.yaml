@@ -1,0 +1,51 @@
+keepalive:
+  machine_sha256: ''
+  enabled: false
+  start_confirmed: false
+  model: glmimage2
+  fallback_models: []
+  container: example
+  worker: /opt/npu-keepalive/worker.py
+  coordinator: /opt/npu-keepalive/coordinator.py
+  prompts: /opt/npu-keepalive/prompts
+  port: 18864
+  clients: 1
+  case_set: direct_balanced
+  case_tags:
+  - direct-1@768x768:3
+  - direct-2@1024x1024:4
+  - direct-3@768x768:3
+  - direct-4@896x896:4
+  - direct-5@768x768:3
+device:
+  policy: second_half
+  auto_detect: true
+  total_count: 8
+  inventory:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  device_ids:
+  - 4
+  - 5
+  - 6
+  - 7
+  device_count: 4
+monitor:
+  interval: 10
+  idle_threshold: 600
+  auto_recovery: false
+  busy_interval: 30
+  startup_timeout: 900
+  stall_timeout: 300
+  fault_retry: 60
+  utilization:
+    window: 60
+    target: 60
+    limit: 70
+    guard: 8

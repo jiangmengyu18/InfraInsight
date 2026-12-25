@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "verified": {
+    "ascend-mega-kernel-orchestrator@personal": {
+      "skills": 5,
+      "test": "config+registry+headers",
+      "version": "1.0.0+codex.cannbot-1-10-1"
+    },
+    "ascendc-ops-perf-evolution@personal": {
+      "skills": 10,
+      "test": "config+registry+headers",
+      "version": "1.1.0+codex.cannbot-1-10-1"
+    },
+    "ascendc-port-orchestrator@personal": {
+      "skills": 16,
+      "test": "config+registry+headers",
+      "version": "0.1.4+codex.cannbot-1-10-1"
+    },
+    "browser@openai-bundled": {
+      "test": "config+catalog+cache",
+      "version": "26.1218.51550"
+    },
+    "cake@personal": {
+      "skills": 28,
+      "test": "config+registry+headers",
+      "version": "0.2.0+codex.cannbot-1-10-1"
+    },
+    "catlass-op-generator@personal": {
+      "skills": 7,
+      "test": "config+registry+headers",
+      "version": "0.1.0+codex.cannbot-1-10-1"
+    },
+    "catlass-python-generator@personal": {
+      "skills": 7,
+      "test": "config+registry+headers",
+      "version": "2.0.0+codex.cannbot-1-10-1"
+    },
+    "codex-app-tools@openai-bundled": {
+      "test": "config+catalog+cache",
+      "version": "26.1218.51550"
+    },
+    "computer-use@openai-bundled": {
+      "test": "config+catalog+cache",
+      "version": "26.1218.51550"
+    },
+    "documents@openai-primary-runtime": {
+      "test": "config+catalog+cache",
+      "version": "26.1221.11919"
+    },
+    "hccl-op-generator@personal": {
+      "skills": 9,
+      "test": "config+registry+headers",
+      "version": "1.3.0+codex.cannbot-1-10-1"
+    },
+    "kernel-target-driven-rsi@personal": {
+      "skills": 1,
+      "test": "config+registry+headers",
+      "version": "0.1.0+codex.cannbot-1-10-1"
+    },
+    "mindie-agent": {
+      "test": "cli+active-slot",
+      "version": "0.2.0"
+    },
+    "model-infer-optimize@personal": {
+      "skills": 13,
+      "test": "config+registry+headers",
+      "version": "1.1.0+codex.cannbot-1-10-1"
+    },
+    "model-train-precision-diagnose@personal": {
+      "skills": 4,
+      "test": "config+registry+headers",
+      "version": "1.0.0+codex.cannbot-1-10-1"
+    },
+    "ops-direct-invoke-flash@personal": {
+      "skills": 3,
+      "test": "config+registry+headers",
+      "version": "1.2.2+codex.cannbot-1-10-1"
+    },
+    "ops-perf-optimize@personal": {
+      "skills": 33,
+      "test": "config+registry+headers",
+      "version": "4.1.0+codex.cannbot-1-10-1"
+    },
+    "ops-qa-suite@personal": {
+      "skills": 3,
+      "test": "config+registry+headers",
+      "version": "0.1.0+codex.cannbot-1-10-1"
+    },
+    "pangu-aoa@personal": {
+      "skills": 2,
+      "test": "config+registry+headers",
+      "version": "0.1.0+codex.cannbot-1-10-1"
+    },
+    "pdf@openai-primary-runtime": {
+      "test": "config+catalog+cache",
+      "version": "26.1221.11919"
+    },
+    "plan@openai-bundled": {
+      "test": "config+catalog+cache",
+      "version": "0.45.2"
+    },
+    "presentations@openai-primary-runtime": {
+      "test": "config+catalog+cache",
+      "version": "26.1221.11919"
+    },
+    "pypto-op-orchestrator@personal": {
+      "skills": 0,
+      "test": "config+registry+agents",
+      "version": "3.0.0+codex.cannbot-1-10-1"
+    },
+    "shmem-ops-generator@personal": {
+      "skills": 10,
+      "test": "config+registry+headers",
+      "version": "0.1.0+codex.cannbot-1-10-1"
+    },
+    "spreadsheets@openai-primary-runtime": {
+      "test": "config+catalog+cache",
+      "version": "26.1221.11919"
+    },
+    "template-creator@openai-primary-runtime": {
+      "test": "config+catalog+cache",
+      "version": "26.1221.11919"
+    },
+    "tilelang2ascendc-ops-generator@personal": {
+      "skills": 1,
+      "test": "config+registry+headers",
+      "version": "1.5.0+codex.cannbot-1-10-1"
+    },
+    "torch-compile@personal": {
+      "skills": 7,
+      "test": "config+registry+headers",
+      "version": "1.0.4+codex.cannbot-1-10-1"
+    },
+    "triton-op-generator@personal": {
+      "skills": 10,
+      "test": "config+registry+headers",
+      "version": "1.0.0+codex.cannbot-1-10-1"
+    },
+    "triton-optimizer@personal": {
+      "skills": 15,
+      "test": "config+registry+headers",
+      "version": "0.1.0+codex.cannbot-1-10-1"
+    },
+    "unified-computer-use@openai-bundled": {
+      "test": "config+catalog+cache",
+      "version": "26.1218.51550"
+    },
+    "visualize@openai-bundled": {
+      "test": "config+catalog+cache",
+      "version": "1.1.1"
+    }
+  }
+}

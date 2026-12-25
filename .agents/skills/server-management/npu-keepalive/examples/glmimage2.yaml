@@ -1,0 +1,10 @@
+model: /example/glmimage2/model
+config: /example/glmimage2/config.yaml
+source: /example/glmimage2/source
+overlay: /example/glmimage2/overlay
+parallel_size: 4
+options:
+  steps: 4
+  guidance: 1.0
+  serve_args: []
+manifest: model_index.json
