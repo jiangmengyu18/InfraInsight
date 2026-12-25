@@ -42,7 +42,7 @@ HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图�
     - [1.6.1　首步、后续步与末步输出](#step-flow)
   - [1.7　Reference Image 条件与 VAE 解码](#hy-vision)
 - [2. 关键模块](#modules)
-  - [2.1　共享 Transformer 与稀疏专家](#block)
+  - [2.1　AR 与 DiT · Transformer 层结构与稀疏专家](#block)
     - [2.1.1　图像 Attention · 4 个查询头共享一组 K/V](#image-gqa)
     - [2.1.2　专家路由 · 64 Routed Experts，Top-K = 8，1 Shared Expert](#expert-routing)
   - [2.2　FA Mask · AR 与 DiT 的可见范围](#mask)
@@ -618,7 +618,7 @@ AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独�
 <tr><td>有 AR 文本，无 KV 命中</td><td>0 / 128</td><td>[1,4227,4096]</td><td>4227</td></tr>
 <tr><td>有 AR，首步命中 96 行</td><td>96 / 32</td><td>[1,4131,4096]</td><td>4227</td></tr>
 <tr><td>后续步，完整前缀命中</td><td>128 / 0</td><td>[1,4099,4096]</td><td>4227</td></tr></table></div>
-<p>图中的 KVTransfer 表示连接器交接逐层 K/V。每层 PrefixCache 的逻辑 Shape 为 [2,B,Pkv,8,128]，第一轴区分 PrefixKey 和 PrefixValue。显式注入后，ImageKVCacheManager 将已有的 K/V 与当前 K/V 沿位置轴拼接。示例 NPU 双阶段配置将 AR 与 DiT 分别放在两组四卡上，均为 TP4，DiT 的 SP = 1、EP 关闭。若 TP 度数变化，须按目标 KV 头布局核对分片。此处未验证异构 TP 传输，此处仅描述交接布局。</p>
+<p>图中的 KVTransfer 表示连接器交接逐层 K/V。每层 PrefixCache 的逻辑 Shape 为 [2,B,Pkv,8,128]，第一轴区分 PrefixKey 和 PrefixValue。显式注入后，ImageKVCacheManager 将已有的 K/V 与当前 K/V 沿位置轴拼接。示例 NPU 双阶段配置将 AR 与 DiT 分别放在两组四卡上，均为 TP4，DiT 的 SP = 1、EP 关闭。若 TP 度数变化，须按目标 KV 头布局核对分片。异构 TP 传输尚未验证。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/model_executor/stage_input_processors/hunyuan_image3.py#L94-L223">请求转换</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L155-L192">文本接收</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L2957-L2970">复用边界</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L3077-L3164">切片与回退</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L2010-L2047">逐层注入</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L985-L1011">拼接 K/V</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/deploy/hunyuan_image_3_moe.yaml#L31-L90">双阶段部署</a></div>
@@ -661,12 +661,6 @@ AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独�
 <p>这里 t 是当前 Timestep，guidance 是蒸馏引导条件，r 取下一调度时间，末步取 0。配置同时启用了 cfg_distilled 和 use_meanflow。引导强度 2.5 通过嵌入传入，CFG 批量倍率为 1。</p>
 
 
-<div><table>
-<tr><th scope="col">阶段</th><th scope="col">当前输入形状（B = 1）</th><th scope="col">Attention 可用信息</th></tr>
-<tr><td>首步</td><td>[1, P + 4099, 4096]</td><td>P 为生成时间标记之前的前缀长度，按掩码处理文本与图像，保留前缀 K/V</td></tr>
-<tr><td>后续步</td><td>[1, 4099, 4096]</td><td>复用前缀 K/V，重新计算当前步动态位置的 Q/K/V</td></tr>
-<tr><td>UNetUp</td><td>[1, 4096, 4096]</td><td>剔除条件位置，恢复为 [1, 32, 64, 64]</td></tr>
-</table></div>
 <p>源码定位　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L207-L218">条件计数</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/request_layout.py#L283-L289">请求布局</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1877-L1899">输入拼接</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1123-L1131">输出选择</a> · <a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/hunyuan_image3_transformer.py#L3533-L3664">图像投影</a></p>
 
 
@@ -680,11 +674,14 @@ AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独�
 返回关联图　[图 01 EulerStep](#hy-series)
 
 
-<div><table><tr><th>时机</th><th>蒸馏版查询与 KV Cache</th><th>本步结果</th></tr>
-<tr><td>冷启动首步</td><td>完整前缀与 4099 行动态输入，保存逐层前缀 KV</td><td>得到速度预测，更新 Latent</td></tr>
-<tr><td>后续步</td><td>前缀完全命中时 Pkv = P，仅查询 4099 行，Attention 仍读取前缀 K/V</td><td>使用新的 t、r 和当前 Latent 继续采样</td></tr>
-<tr><td>末步</td><td>完成最后一次调度更新</td><td>图像请求将 Latent 逆缩放、升维、解码，返回 RGB。请求 Latent 时直接返回</td></tr></table></div>
-<p>每层前缀的 PrefixKey 与 PrefixValue 各为 [B,P,8,128]，P 是 KV Cache 的前缀位置数。EulerStep 读取当前 Latent 和速度预测，两者均为 [1,32,64,64]，按相邻调度时刻的差更新同形状 Latent。前缀 KV 复用减少重复查询，<a href="#hy-cache">Cache-DiT</a> 在选定步骤复用 Backbone 残差。图中 8 步示例仍执行 8 次调度更新，其中 6 次运行完整 Backbone，另 2 次只运行首层。VAE 解码只在最后输出图像时执行。</p>
+<div><table>
+<tr><th>执行位置</th><th>输入 Shape · B = 1</th><th>输出与复用范围</th></tr>
+<tr><td>首步</td><td>[1,P − Pkv + 4099,4096]</td><td>读取已命中的 Pkv 行，补算其余 P − Pkv 行。<a href="#stages">冷启动</a>取 Pkv = 0</td></tr>
+<tr><td>后续步</td><td>[1,4099,4096]</td><td>读取完整前缀，动态段使用当前 Latent、t、guidance 和 r</td></tr>
+<tr><td>每步 UNetUp</td><td>[1,4096,4096]</td><td>只取图像位置，输出速度 [1,32,64,64]</td></tr>
+<tr><td>末步更新后</td><td>[1,32,64,64]</td><td>按请求返回 Latent，或经 <a href="#hy-vision">VAE</a> 解码为 RGB</td></tr>
+</table></div>
+<p>每层前缀的 PrefixKey 与 PrefixValue 各为 [B,P,8,128]，P 是 KV Cache 的前缀位置数。EulerStep 读取当前 Latent 和速度预测，两者均为 [1,32,64,64]，按相邻调度时刻的差更新同形状 Latent。前缀 KV 复用减少重复查询，<a href="#hy-cache">Cache-DiT</a> 在选定步骤复用 Backbone 残差。启用下文的 Cache-DiT 示例策略时，8 次调度更新中有 6 次执行完整 Backbone，另 2 次只运行首层。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L1915-L1973">分页前缀切片</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/a72de0985bdc15c2b4fd9690fc895f0bb46ce2c7/vllm_omni/diffusion/models/hunyuan_image3/pipeline_hunyuan_image3.py#L2412-L2510">采样更新与最终解码</a></div>
@@ -715,10 +712,19 @@ AR 文本和尺寸通过请求字段进入 BuildLayout。每层 ARCache 经独�
 
 <a name="block"></a>
 
-<h3>2.1　共享 Transformer 与稀疏专家</h3>
+<h3>2.1　AR 与 DiT · Transformer 层结构与稀疏专家</h3>
 
 
 
+
+<p>AR 和 DiT 都采用 32 层 DecoderLayer，隐藏宽度 4096。每层先执行 GQA，再执行 <a href="#hy-moe">SparseMoE</a>，各有一条残差连接。两阶段分别加载模型，<a href="#stages">交接</a>的是生成文本和可复用的前缀 K/V。相同的层结构不代表两个进程共用一份驻留权重。</p>
+
+
+<div><table>
+<tr><th>阶段</th><th>本次查询位置</th><th>保留的状态</th><th>输出消费者</th></tr>
+<tr><td><a href="#ar-stage">AR</a></td><td>Prefill 处理输入序列，Decode 每轮追加 1 个 token</td><td>逐层追加 K/V，下一轮读取增长后的历史</td><td>LM Head 预测下一个 token</td></tr>
+<tr><td><a href="#distilled-sampling">DiT</a></td><td>首步处理未命中的前缀和动态段，后续步仅查询动态段</td><td>复用固定前缀 K/V，重新计算当前 Timestep 的图像 K/V</td><td>UNetUp 将图像位置还原为速度预测</td></tr>
+</table></div>
 
 
 
@@ -967,7 +973,7 @@ B 为批量，S 为查询长度。所有 Backbone 残差边保持 [B,S,4096]，�
 <p>该图以无外部 KV 注入的冷启动为例，首步 Pkv = 0，PrefixCache 为空。每个 rank 的首步查询长 P + 1025，后续为 1025。汇聚时仅拼接各卡动态段，保留一份前缀。四份查询长度直接相加会把首步前缀重复计算。</p>
 
 
-<p>SP4 首步按生成时间标记分离前缀。动态段补齐至 4100 个位置，每卡 1025 个，汇聚后去掉 1 个填充位。位置索引和旋转编码同步分片。后续步没有新的文本输入。</p>
+<p>Instruct-Distil 的 4099 行动态段以 SP4 切分。首步按生成时间标记分离前缀。动态段补齐至 4100 个位置，每卡 1025 个，汇聚后去掉 1 个填充位。位置索引和旋转编码同步分片。后续步没有新的文本输入。</p>
 
 
 

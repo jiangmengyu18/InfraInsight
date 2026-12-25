@@ -17,6 +17,7 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
   - [0.1　视频与音频输出规格](#output-spec)
 - [1. 整体架构与张量流](#path)
   - [1.1　模型整体架构](#architecture)
+    - [1.1.1　Backbone 与 Refiner · 层数与专家规格](#layer-spec)
   - [1.2　模型参数与分模块权重分析](#core-weights)
     - [1.2.1　系列模型参数量与权重大小](#weight-summary)
     - [1.2.2　权重布局与逐层明细](#weights)
@@ -30,7 +31,6 @@ Vidu S3 按 Chunk 自回归生成视频，跨 Chunk 复用 KV Cache。Backbone �
   - [1.5　Avatar Pro · First Chunk 与 Subsequent Chunk](#avatar-stream)
     - [1.5.1　条件张量与投影](#projections)
     - [1.5.2　First Chunk 与 Subsequent Chunk 的张量布局](#tensor-layout)
-    - [1.5.3　层数与专家规格](#layer-spec)
   - [1.6　Editing Pro · First Chunk 与 Subsequent Chunk](#editing-stream)
   - [1.7　流式调度 · Refiner、解码与 AnchorLatent 更新](#refine-stream)
     - [1.7.1　有效 Video Frame 裁剪与 RGB24 输出](#frame-output)
@@ -141,6 +141,25 @@ S 是输入音频采样点数，N 在 Editing 分支表示请求的 Source Video
 <tr><th>任务</th><th>输入与条件</th><th>主体张量与步数</th><th>输出节奏</th></tr>
 <tr><td>Avatar</td><td>肖像 [1,3,1,H,W]，主体音频 [1,2,24000N]，token IDs [1,L]</td><td>[1,48,3,h,w]，1 → 0.953125 → 0.75 → 0</td><td>输出 Video Frame 数 F = 1 + 12N，24 fps</td></tr>
 <tr><td>Editing</td><td>SourceRGB [1,3,N,Hs,Ws]，N 为 Video Frame 数，1–2 张 Reference Image 和指令</td><td>每个 Chunk [1,48,1,h,w]，1 → 0.75 → 0</td><td>First Chunk 输出 1 个 Video Frame，每个 Subsequent Chunk 最多新增 4 个 Video Frame</td></tr></table></div>
+
+
+<a name="layer-spec"></a>
+
+<h4>1.1.1　Backbone 与 Refiner · 层数与专家规格</h4>
+
+
+
+返回关联图　[图 12 TopK](#vi-moe) · [图 17 视频 / GatedMLP / 音频 / GatedMLP](#vi-refblock)
+
+
+<div><table>
+<tr><th>Backbone</th><th>层数与 FFN</th><th>宽度与头</th><th>量化与并行</th></tr>
+<tr><td>Mini</td><td>24 层 Dense，门控中间宽度 10880</td><td>4096，32 × 128</td><td>INT8，支持单卡或 CP4</td></tr>
+<tr><td>Pro</td><td>第 0 层 Dense 24576，第 1–28 层视频 MoE</td><td>4096，32 × 128</td><td>W4A8，TP4 每卡 8 个头</td></tr>
+<tr><td>Pro 路由</td><td>256 Routed Experts · Top-K = 8 · 0 Shared Experts</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
+<tr><td>Pro 专家</td><td>两次线性，GELU，逻辑中间宽度 1920</td><td>TP4 原始 480，量化对齐 512</td><td>每卡持有所有专家的一部分</td></tr>
+<tr><td>Refiner</td><td>24 层 Dense，GatedMLP 中间 10880</td><td>4096，32 × 128</td><td>INT8，CP4</td></tr>
+</table></div>
 
 
 <a name="core-weights"></a>
@@ -437,25 +456,6 @@ First Chunk 执行 PortraitPrefill、三步去噪与 CleanForward。Subsequent C
 <tr><td>Refiner · 24 层</td><td>LowLatent [1,48,n,24,24]、AnchorLatent 与 RefinerDAC</td><td>RefinedLatent [1,48,n,48,48]</td><td>First Chunk 的 n = 4，Subsequent Chunk 的 n = 3。Subsequent Chunk 内部补 1 个 Latent Frame PreviousLR，计算完成后裁掉该位置</td></tr>
 <tr><td>LightVAE</td><td>RefinedLatent [1,48,n,48,48]</td><td>ChunkRGB [1,3,f,768,768]</td><td>First Chunk 将 4 个 Latent Frame 解码为 13 个 Video Frame，Subsequent Chunk 将 3 个 Latent Frame 解码为 12 个 Video Frame</td></tr>
 <tr><td>RGB24 · AvatarRGB</td><td>ChunkRGB [1,3,f,768,768]</td><td>AvatarRGB [fa,768,768,3]</td><td>24 fps，按有效 Video Frame 区间返回配音</td></tr>
-</table></div>
-
-
-<a name="layer-spec"></a>
-
-<h4>1.5.3　层数与专家规格</h4>
-
-
-
-返回关联图　[图 12 TopK](#vi-moe) · [图 17 视频 / GatedMLP / 音频 / GatedMLP](#vi-refblock)
-
-
-<div><table>
-<tr><th>Backbone</th><th>层数与 FFN</th><th>宽度与头</th><th>四卡分布</th></tr>
-<tr><td>Avatar / Editing Mini</td><td>24 层 Dense，门控中间宽度 10880</td><td>4096，32 × 128</td><td>INT8，支持单卡或 CP4</td></tr>
-<tr><td>Avatar / Editing Pro</td><td>第 0 层 Dense 24576，第 1–28 层视频 MoE</td><td>4096，32 × 128</td><td>W4A8，TP4 每卡 8 个头</td></tr>
-<tr><td>Pro 路由</td><td>256 Routed Experts · Top-K = 8 · 0 Shared Experts</td><td>投影 4096 → 4096 → 256</td><td>每卡计算部分打分，归并后选择专家</td></tr>
-<tr><td>Pro 专家</td><td>两次线性，GELU，逻辑中间宽度 1920</td><td>TP4 原始 480，量化对齐 512</td><td>每卡持有所有专家的一部分</td></tr>
-<tr><td>Refiner</td><td>24 层 Dense，GatedMLP 中间 10880</td><td>4096，32 × 128</td><td>INT8，CP4</td></tr>
 </table></div>
 
 
@@ -1155,7 +1155,7 @@ TP4 每卡 8 头。VideoContext 按历史视频、历史音频、参考、当前
 
 上层　[MoEBlock.avatar · Chunk 的单层残差 / MoE](#vi-block)
 
-正文与表格　[TopK → 1.5.3　层数与专家规格](#layer-spec) · [FC1 / GroupedLinear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [FC2 / GroupedLinear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [路由投影 / Linear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [专家打分 / Linear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights)
+正文与表格　[TopK → 1.1.1　Backbone 与 Refiner · 层数与专家规格](#layer-spec) · [FC1 / GroupedLinear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [FC2 / GroupedLinear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [路由投影 / Linear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights) · [专家打分 / Linear → 1.2.5　MoE 路由与专家权重 Shape](#backbone-weights)
 
 [![图 12　MoE · 路由、专家计算与 ReduceScatter](../assets/graphs/vi-moe.svg)](../assets/graphs/vi-moe.svg)
 
@@ -1239,7 +1239,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 <p><b>Key 顺序</b>　EditTextKV</p>
 
 
-<p>Pro、Mini 均先计算 32 头，再分片保存。参考读取参考与指令。 非末层的文本只读指令。</p>
+<p>Pro 和 Mini 的非末层均以 32 头计算，按头分片保存 KV。Pro 末层仅保存 KV，不执行这两次 FA。 非末层的文本只读指令。</p>
 
 
 <p>虚线划分独立 FA，各自执行 Softmax。灰格表示该调用未读取对应 Key。</p>
@@ -1247,6 +1247,24 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 <a href="../assets/masks/vi-static-mask-edit-1.svg"><img src="../assets/masks/vi-static-mask-edit-1.svg" alt="Editing · Static Prefill · Static Prefill · 示例 5 × 5"></a>
 <p><b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Ref Q</b> = Reference Query　·　<b>Text Q</b> = Text Query</p>
+
+
+</details>
+
+
+
+<details><summary>Mini · Block 23</summary>
+<p><b>Reference Query</b> <code>[576,32,128]</code>　<b>EditRefKV / EditTextKV</b> <code>[704,32,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　EditRefKV → EditTextKV</p>
+
+
+<p>Mini 末层仅 Reference Query 执行 FA，仍读取 EditRefKV 和 EditTextKV。</p>
+
+
+<a href="../assets/masks/vi-static-mask-edit-2.svg"><img src="../assets/masks/vi-static-mask-edit-2.svg" alt="Editing · Static Prefill · Mini · Block 23 · 示例 3 × 5"></a>
+<p><b>Ref</b> = EditRefKV　·　<b>Text</b> = EditTextKV　·　<b>Ref Q</b> = Reference Query</p>
 
 
 </details>
@@ -1560,16 +1578,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 
 
-<p>Mini 的视频 FFN 为 Dense。下表对照 Editing 两个版本的可见范围、Key 排列和 FFN。</p>
-
-
-<div><table>
-<tr><th>操作</th><th>Mini</th><th>Pro</th></tr>
-<tr><td>源 Latent Frame Q</td><td>对当前源 Latent Frame K/V 做 Self-Attention</td><td>同样只读源 Latent Frame，末层省略不需要的源输出</td></tr>
-<tr><td>目标 K/V 排序</td><td>历史、参考、文本、目标、源</td><td>历史、目标、源、参考、文本</td></tr>
-<tr><td>第二次前向</td><td>复用源 K/V，更新目标</td><td>复用工作区，只替换当前目标 K/V</td></tr>
-<tr><td>视频 FFN</td><td>24 层 Dense</td><td>首层 Dense，其余 28 层 Routed Experts</td></tr></table></div>
-<p>以下采用 CP4 每卡 8 头。Mini 在去噪循环前计算一次条件，视频预测单独展示。Mini 的 VideoQuery 直接读取当前音频条件，历史音频仅在条件计算时使用。Editing 的静态条件与 Source 路径见<a href="#mask-edit">Static Prefill</a>和<a href="#mask-target-mini">Source FA</a>。</p>
+<p>Avatar Mini 和 Editing Mini 的视频分支均采用 <a href="#mini-ffn">Dense FFN</a>。以下以 CP4 为例，视频 Attention 每卡处理 8 个头。两条路径的条件计算时机和跨 Chunk 状态不同。</p>
 
 
 <span></span><span></span>
@@ -1582,7 +1591,7 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 
 
-<p><b>Conditions</b>　每个 Chunk 在视频预测前计算条件，复用 CaptionCache 时省略文本 Query。</p>
+<p><b>Conditions</b>　每个 Chunk 在去噪前计算一次音频和文本条件，复用 CaptionCache 时省略文本 Query。历史音频参与条件计算，VideoQuery 只读取当前 Chunk 的音频条件。<a href="#moe-block">Avatar Pro</a> 在每次去噪前向中逐层更新 Audio 残差。</p>
 
 
 <a name="mask-mini-audio"></a>
@@ -1887,6 +1896,17 @@ R 为所有 Reference Image 网格行数之和。层内先汇聚 32 头，参考
 
 
 
+<p>Editing 在 First Chunk 前执行一次 <a href="#mask-edit">Static Prefill</a>。Mini 与 Pro 的非末层都先用 32 头计算 Reference Query 和 Text Query，再按头分片保存 EditRefKV 与 EditTextKV。图中的 MoEBlock ×29 对应 Pro。每个 Chunk 的 FirstForward 计算 SourceKV，SecondForward 复用 SourceKV，只更新 Target，跨 Chunk 仅追加 TargetKV。　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/dense_backbone.py#L1167-L1192">Mini 静态条件</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/e4e622cce2afa3e0821f7b794f62ee14575198f1/vllm_omni/diffusion/models/vidu_s3/moe_backbone.py#L1079-L1098">Pro 静态条件</a></p>
+
+
+<div><table>
+<tr><th>执行位置</th><th>Editing Mini · 24 层</th><th><a href="#edit-moe-block">Editing Pro · 29 层</a></th></tr>
+<tr><td>Static Prefill 末层</td><td>保留 Reference Query，省略 Text Query 的 FA</td><td>仅保存静态 KV，省略两次 FA</td></tr>
+<tr><td>FirstForward · Source Query</td><td>Block 0–23 均对 SourceKV 做 Self-Attention</td><td>Block 0–27 执行，Block 28 只提供 SourceKV</td></tr>
+<tr><td>Target Query 的 Key 顺序</td><td>EditHistory → EditRefKV → EditTextKV → TargetKV → SourceKV</td><td>EditHistory → TargetKV → SourceKV → EditRefKV → EditTextKV</td></tr>
+<tr><td>SecondForward · FFN</td><td>仅 Target 进入 Dense FFN</td><td>Block 1–27 为 Source 保留路由占位，仅 Target 进入专家计算</td></tr>
+</table></div>
+
 
 
 <a href="#mini">↑ 返回Mini</a>
@@ -2166,7 +2186,7 @@ N 为单卡 FFN 的输入行数。门控和内容按末维等分，逐元素乘�
 
 下层与关联图　[RefinerAttention · 展开 → RefinerAttention · 视频 Self-Attention 与音视频 Joint Attention](#vi-joint)
 
-正文与表格　[视频 / GatedMLP → 1.5.3　层数与专家规格](#layer-spec) · [音频 / GatedMLP → 1.5.3　层数与专家规格](#layer-spec)
+正文与表格　[视频 / GatedMLP → 1.1.1　Backbone 与 Refiner · 层数与专家规格](#layer-spec) · [音频 / GatedMLP → 1.1.1　Backbone 与 Refiner · 层数与专家规格](#layer-spec)
 
 [![图 17　RefinerBlock · 共享视频分支与可选音频分支](../assets/graphs/vi-refblock.svg)](../assets/graphs/vi-refblock.svg)
 

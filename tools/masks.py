@@ -220,13 +220,20 @@ def magi():
                 Group("AudioLatent " + sign, 5, "audio", branch=sign),
                 Group("TextFeatures " + sign, n, "text", branch=sign)]
     pos, neg = branch("CFG+", 4), branch("CFG−", 2)
-    image = pos + [Group("FigureToken", 1, "aux"), Group("Reference Image", 5, "ref")]
+    def with_reference(groups, sign):
+        return groups + [Group("FigureToken " + sign, 1, "aux", branch=sign),
+                         Group("Reference Image " + sign, 5, "ref", branch=sign)]
+    positive = with_reference(pos, "CFG+")
+    negative = with_reference(neg, "CFG−")
     yield Panel("mask", "PackedAttention · VarlenAttention", "mg-attn", "RotatedQ", "RotatedK / OrderedV",
                 "[N,24,128]", [
         joint("Packed CFG", pos + neg, 29364, "CuSeqLens = [0,14714,29364]，示例边界为 [0,29,56]。两个样本各自归一化。SinkLogits 只参与分母。", "cfg"),
         joint("CFG+ · 分卡", pos, 14714, "正分支按 Video、Audio、Text 排列，有效长度分别为 14336、250、128。"),
         joint("CFG− · 分卡", neg, 14650, "负分支只保留 64 个有效文本位置，移除 Padding。"),
-        joint("I2VA · CFG+", image, "S₊", "在正分支文本末尾依次拼接 FigureToken 和 Reference Image 网格，S₊ = 14714 + R。首步至末步共用该规则。")])
+        joint("I2VA · CFG+", positive, "S₊", "正分支在文本之后追加 FigureToken 和 Reference Image，S₊ = 14714 + R。"),
+        joint("I2VA · CFG−", negative, "S₋", "负分支保留同样的 R 个参考位置，S₋ = 14650 + R。"),
+        joint("I2VA · Packed CFG", positive + negative, "29364+2R",
+              "每个分支各有一组参考位置，R = 1 + hr × wr。两个分支分别计算 Softmax，示例边界为 [0,35,68]。", "cfg")])
 
 
 def lingbot():
@@ -323,11 +330,14 @@ def avatar(mini=False):
 def editing():
     text, ref = [Group("EditTextKV", 2, "text")], [Group("EditRefKV", 3, "ref")]
     reference = Stage("Static Prefill", [Group("Reference Query", 3, "ref")], ref + text, 576, 704,
-                      "Pro、Mini 均先计算 32 头，再分片保存。参考读取参考与指令。")
+                      "Pro 和 Mini 的非末层均以 32 头计算，按头分片保存 KV。Pro 末层仅保存 KV，不执行这两次 FA。")
     caption = Stage("Static Prefill", [Group("Text Query", 2, "text")], text, 128, 128,
                     "非末层的文本只读指令。", names=("Text Query", "EditTextKV"))
     yield Panel("mask-edit", "Editing · Static Prefill", "vi-static", "Reference Query",
-                "EditRefKV / EditTextKV", "[N,32,128]", [combine(reference, caption)])
+                "EditRefKV / EditTextKV", "[N,32,128]", [
+                    combine(reference, caption),
+                    combine(replace(reference, name="Mini · Block 23",
+                                    note="Mini 末层仅 Reference Query 执行 FA，仍读取 EditRefKV 和 EditTextKV。"))])
     targets = [[], []]
     sources = []
     for i, label in [(1,"First Chunk · C1"), (2,"Subsequent Chunk · C2"), (8,"满历史 · C8"), (9,"首次淘汰后 · C9")]:

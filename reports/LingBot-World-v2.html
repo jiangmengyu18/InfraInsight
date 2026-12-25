@@ -123,6 +123,14 @@ lb-series WanDecoder 2 decoder.conv_out.weight
 <p>虽然函数名为 build_plucker_embedding，文件中实际按 Origin、Direction 的顺序拼接。Origin 取相对位姿平移，Direction 由像素中心、内参和旋转矩阵得到并单位化。六通道中没有计算 Origin × Direction。PixelUnshuffle 将每个 8×8 邻域移入通道轴。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/camera.py#L398-L493">相对位姿与通道顺序 · 398-493</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/actions.py#L126-L191">控制量到位姿 · 126-191</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L578-L584">相机折叠 · 578-584</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L1463-L1540">轨迹对齐与锚点删除 · 1463-1540</a></div>
 <h3 id="dmd"><span>1.5　</span>ARBlock · Timestep 与 KV 写回</h3>
+<p>Offline 和 Stepwise 都调用 <code>LingBotDMDBlockRunner</code> 的同一套计算逻辑。每个 Chunk 固定 <a href="#condition">ImageConditioning</a>、文本和<a href="#camera-mod">相机轨迹</a>，执行 4 次 Probe 与状态更新，再提交当前 Chunk 的 KV。两种入口的区别在于谁推进循环。　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/dmd_block.py#L314-L369">Offline 循环</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L2325-L2415">Stepwise 循环</a></p>
+<div class="scroll"><table>
+<tr><th>入口</th><th>推进一个 Chunk</th><th>跨 Chunk 保留的状态</th></tr>
+<tr><td>Offline</td><td><code>generate_block</code> 内部循环调用 <code>probe_step</code> 和 <code>apply_transition</code>，循环结束调用 <code>commit_block_kv</code></td><td>连续 KV Cache，收集各 Chunk 的 CleanLatent 后统一解码</td></tr>
+<tr><td>Stepwise</td><td>调度器逐步调用 <code>denoise_step</code>，在 <code>post_decode</code> 中先提交 KV，再按输出类型交付</td><td>分页 KV Cache。<a href="#decoder">连续解码</a>另存 VAE FeatureState，独立解码重置该状态</td></tr>
+</table></div>
+<p>以下区分 KV 的写入时机。默认每个 Chunk 执行 4 次 Probe 和 1 次 t = 0 前向。开启 <code>reuse_last_step_kv</code> 后仅执行 4 次 Probe。两种策略都交付第四次更新得到的 CleanLatent，差异在于<a href="#history">下一 Chunk 读取的历史</a>。</p>
+
 <figure data-graph="lb-overview" id="lb-overview">
 <figcaption><b>图 03　ARBlock · 四次 Probe 与一次 Clean KV 提交</b><a href="../assets/graphs/lb-overview.mmd" download>Mermaid 源码 ↓</a></figcaption>
 <a class="zoom" href="../assets/graphs/lb-overview.svg" aria-label="放大ARBlock · 四次 Probe 与一次 Clean KV 提交"><img src="../assets/graphs/lb-overview.svg" alt="ARBlock · 四次 Probe 与一次 Clean KV 提交"></a>
@@ -134,9 +142,9 @@ lb-series WanDecoder 2 decoder.conv_out.weight
 <tr><td>Probe 1–3</td><td>当前样本与固定条件</td><td>计算 Estimate，在下一噪声水平重新加噪，保留已提交历史</td></tr>
 <tr><td>Probe 4</td><td>最后一个带噪样本</td><td>直接交付 CleanLatent，无下一次加噪</td></tr>
 <tr><td>默认 Commit</td><td>CleanLatent 与相同条件，t=0</td><td>重新执行 40 层，写回当前 Chunk 的 K/V，丢弃 Flow</td></tr>
-<tr><td>可选 Reuse</td><td>第四次 Probe 的带噪输入</td><td>第四次已写回 K/V，Commit 只完成页面提交，可能改变后续画面</td></tr>
+<tr><td>可选 Reuse</td><td>第四次 Probe 的带噪输入</td><td>Probe 4 已写回 K/V。Offline 直接返回，Stepwise 提交分页状态</td></tr>
 </table></div>
-<p>First Chunk 和 Subsequent Chunk 默认都执行 Commit。有限请求预先生成整段 FP32 初始噪声，按时间取片，FreshNoise 使用同一 Generator。Stepwise 在 post_decode 中先提交再执行解码。</p>
+<p>有限请求预先生成整段 FP32 初始噪声，按时间取片，FreshNoise 使用同一 Generator。</p>
 <div class="source">源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L213-L238">调度网格 · 213-238</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/dmd_block.py#L147-L227">预测与反演 · 147-227</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/dmd_block.py#L229-L312">提交与快照 · 229-312</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/lingbot_world/pipeline.py#L2325-L2440">Stepwise 回调 · 2325-2440</a></div>
 </section>
 <section id="modules"><h2>2. 关键模块</h2>

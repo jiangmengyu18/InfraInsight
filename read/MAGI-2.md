@@ -31,7 +31,7 @@ MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保�
     - [2.3.1　FA Mask · PackedAttention · VarlenAttention](#mask)
   - [2.4　MultiHeadMoE · 每个 Token 的 72 次路由分配](#routing)
 - [3. 条件路径与媒体还原](#variants)
-  - [3.1　T2VA · 正负文本](#conditioning)
+  - [3.1　T2VA 与 I2VA · 正负文本编码](#conditioning)
   - [3.2　I2VA · FigureToken 与图像位置](#reference)
   - [3.3　TurboVAE 与 Stable Audio](#decoders)
 - [4. 并行与数据流](#partition)
@@ -77,7 +77,7 @@ MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保�
 
 下层与关联图　[PreviewSampler · 展开 → PreviewSampler · 双路 CFG 与同步更新](#mg-overview)
 
-正文与表格　[ReferenceEncoder → 3.2　I2VA · FigureToken 与图像位置](#reference) · [正文本 / Qwen35 → 3.1　T2VA · 正负文本](#conditioning) · [负文本 / Qwen35 → 3.1　T2VA · 正负文本](#conditioning) · [FigurePool → 3.2　I2VA · FigureToken 与图像位置](#reference) · [TurboVAE → 3.3　TurboVAE 与 Stable Audio](#decoders) · [AudioDecoder → 3.3　TurboVAE 与 Stable Audio](#decoders)
+正文与表格　[ReferenceEncoder → 3.2　I2VA · FigureToken 与图像位置](#reference) · [正文本 / Qwen35 → 3.1　T2VA 与 I2VA · 正负文本编码](#conditioning) · [负文本 / Qwen35 → 3.1　T2VA 与 I2VA · 正负文本编码](#conditioning) · [FigurePool → 3.2　I2VA · FigureToken 与图像位置](#reference) · [TurboVAE → 3.3　TurboVAE 与 Stable Audio](#decoders) · [AudioDecoder → 3.3　TurboVAE 与 Stable Audio](#decoders)
 
 [![图 01　MAGI-2 Preview · 音视频联合生成](../assets/graphs/mg-series.svg)](../assets/graphs/mg-series.svg)
 
@@ -181,7 +181,7 @@ MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保�
 返回关联图　[图 07 SharedFC1 / ModalityFC1 / MergeLinear](#mg-moe) · [图 08 Einsum / GateLinear / UpLinear / DownLinear](#mg-router)
 
 
-<p>每层 12 个路由头，每头独立持有 256 个 Routed Experts，Top-K = 6。头号和专家号合并为 3072。另有 1 个全局 Shared Expert 和 3 个模态专属 Shared Experts。每个 Token 只执行其中的全局分支与匹配模态的分支。</p>
+<p>仅 Block 2–37 使用 MultiHeadMoE，每个 MoE 层有 12 个路由头，每头独立持有 256 个 Routed Experts，Top-K = 6。头号和专家号合并为 3072。另有 1 个全局 Shared Expert 和 3 个模态专属 Shared Experts。每个 Token 只执行其中的全局分支与匹配模态的分支。</p>
 
 
 
@@ -471,13 +471,43 @@ Q 和 K 分别归一化，恢复样本顺序后应用 RoPE。CuSeqLens 隔离各
 <p><b>RotatedQ</b> <code>[S₊,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[S₊,24,128]</code>（K、V 各自）</p>
 
 
-<p><b>Key 顺序</b>　VideoLatent CFG+ → AudioLatent CFG+ → TextFeatures CFG+ → FigureToken → Reference Image</p>
+<p><b>Key 顺序</b>　VideoLatent CFG+ → AudioLatent CFG+ → TextFeatures CFG+ → FigureToken CFG+ → Reference Image CFG+</p>
 
 
-<p>在正分支文本末尾依次拼接 FigureToken 和 Reference Image 网格，S₊ = 14714 + R。首步至末步共用该规则。</p>
+<p>正分支在文本之后追加 FigureToken 和 Reference Image，S₊ = 14714 + R。</p>
 
 
 <a href="../assets/masks/mg-attn-mask-4.svg"><img src="../assets/masks/mg-attn-mask-4.svg" alt="PackedAttention · VarlenAttention · I2VA · CFG+ · 示例 35 × 35"></a>
+</details>
+
+
+
+<details><summary>I2VA · CFG−</summary>
+<p><b>RotatedQ</b> <code>[S₋,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[S₋,24,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　VideoLatent CFG− → AudioLatent CFG− → TextFeatures CFG− → FigureToken CFG− → Reference Image CFG−</p>
+
+
+<p>负分支保留同样的 R 个参考位置，S₋ = 14650 + R。</p>
+
+
+<a href="../assets/masks/mg-attn-mask-5.svg"><img src="../assets/masks/mg-attn-mask-5.svg" alt="PackedAttention · VarlenAttention · I2VA · CFG− · 示例 33 × 33"></a>
+</details>
+
+
+
+<details><summary>I2VA · Packed CFG</summary>
+<p><b>RotatedQ</b> <code>[29364+2R,24,128]</code>　<b>RotatedK / OrderedV</b> <code>[29364+2R,24,128]</code>（K、V 各自）</p>
+
+
+<p><b>Key 顺序</b>　VideoLatent CFG+ → AudioLatent CFG+ → TextFeatures CFG+ → FigureToken CFG+ → Reference Image CFG+ → VideoLatent CFG− → AudioLatent CFG− → TextFeatures CFG− → FigureToken CFG− → Reference Image CFG−</p>
+
+
+<p>每个分支各有一组参考位置，R = 1 + hr × wr。两个分支分别计算 Softmax，示例边界为 [0,35,68]。</p>
+
+
+<a href="../assets/masks/mg-attn-mask-6.svg"><img src="../assets/masks/mg-attn-mask-6.svg" alt="PackedAttention · VarlenAttention · I2VA · Packed CFG · 示例 68 × 68"></a>
 </details>
 
 
@@ -486,7 +516,7 @@ Q 和 K 分别归一化，恢复样本顺序后应用 RoPE。CuSeqLens 隔离各
 <p>纵轴为 Query，横轴为 Key。可见格按 Key 类型着色，灰格不可见，数字为组内 Token 编号。每格代表一对示例 Token。Shape 按实际序列标注，图中序列按组压缩。长图可横向滚动，点击查看原图。</p>
 
 
-<p>正、负分支按 Video、Audio、Text 顺序打包。每条分支的 14336 个视频位置缩为 20 格，深线区分 4 个示例 Latent Frame。250 个音频位置缩为 5 格，128、64 个文本位置分别缩为 4、2 格。切换 CFG 布局或输入条件查看差异。</p>
+<p>T2VA 的正、负分支按 Video、Audio、Text 顺序打包。I2VA 在每个分支末尾追加 <a href="#reference">FigureToken 和 Reference Image</a>。每条分支的 14336 个视频位置缩为 20 格，深线区分 4 个示例 Latent Frame。250 个音频位置缩为 5 格，128、64 个文本位置分别缩为 4、2 格。切换 CFG 布局或输入条件查看差异。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/modeling_magi2.py#L140-L204">投影与门控 · 140-204</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/preview_data_proxy.py#L285-L309">模态顺序</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/attention_ops.py#L62-L98">分段与 Sink · 62-98</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/attention.py#L77-L106">Ulysses · 77-106</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/common_layers.py#L270-L283">位置频带 · 270-283</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/layers/native/rope.py#L20-L39">部分旋转 · 20-39</a></div>
@@ -522,7 +552,7 @@ Q 和 K 分别归一化，恢复样本顺序后应用 RoPE。CuSeqLens 隔离各
 [Mermaid 源码](../assets/graphs/mg-moe.mmd)
 
 
-<p>SplitLinear 把 3072 维投影拆为 12×256。各头独立 Top-K = 6，得到 12×6=72 个头内分配。路由分支合并后经过 MergeLinear，与两路 Shared Expert 输出相加。每层共 3072 个 Routed Experts。共享分支的输入宽 3072，不能将所有激活分支按相同参数量计算。</p>
+<p>SplitLinear 把 3072 维投影拆为 12×256。各头独立 Top-K = 6，得到 12×6=72 个头内分配。路由分支合并后经过 MergeLinear，与两路 Shared Expert 输出相加。共享分支的输入宽 3072，不能将所有激活分支按相同参数量计算。</p>
 
 
 
@@ -555,7 +585,7 @@ m 表示某个专家收到的 Token 数，所有 m 的总和为 72S。Bias 只�
 
 <a name="conditioning"></a>
 
-<h3>3.1　T2VA · 正负文本</h3>
+<h3>3.1　T2VA 与 I2VA · 正负文本编码</h3>
 
 
 
@@ -576,7 +606,10 @@ m 表示某个专家收到的 Token 数，所有 m 的总和为 72S。Bias 只�
 返回关联图　[图 01 ReferenceEncoder / FigurePool](#mg-series)
 
 
-<p>输入图像按长边匹配画布，保留实际编码网格 hr×wr。Wan2.2 使用确定性编码，ImageCondition [1,1,48,1,hr,wr] 的第二轴是图像数。FigurePool 从正文本中对 &lt;Figure 1&gt; 对应位置求均值。默认 use_ref_for_uncond=True，两条 CFG 分支都保留参考条件。</p>
+<p>输入图像按长边匹配画布，保留实际编码网格 hr×wr。Wan2.2 使用确定性编码，ImageCondition [1,1,48,1,hr,wr] 的第二轴是图像数。FigurePool 从正文本中对 &lt;Figure 1&gt; 对应位置求均值。<a href="#conditioning">文本编码</a>和<a href="#guidance">采样循环</a>沿用 T2VA 路径。FigureToken 使用 Text 投影，Reference Image 网格使用 Video 投影。两者都参与联合 Attention，解包时仅保留待生成的 Video 和 Audio 位置。　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/sampler_magi2.py#L387-L403">I2VA 正负分支</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/preview_data_proxy.py#L299-L309">模态映射</a></p>
+
+
+<p>默认 <code>use_ref_for_uncond=True</code>，正负分支复用同一份 FigureToken 和图像特征。关闭后仅将负分支的图像特征置零，FigureToken、网格长度和 <a href="#mask">FA Mask</a> 均保留。按<a href="#pack">打包示例</a>固定文本有效长度，正负分支各增加 R = 1 + hr × wr 行，同卡打包的 CuSeqLens 为 [0,14714 + R,29364 + 2R]。</p>
 
 
 <div>源码依据　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/conditioning.py#L217-L312">文本编码和标记池化 · 217-312</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/pipeline_magi2.py#L824-L887">图像入口 · 824-887</a>　<a href="https://github.com/vllm-project/vllm-omni/blob/77b52a7fd8d969b993b88699fa9f6f922972c2db/vllm_omni/diffusion/models/magi2/sampler_magi2.py#L381-L403">图像 CFG · 381-403</a></div>
@@ -612,7 +645,7 @@ m 表示某个专家收到的 Token 数，所有 m 的总和为 72S。Bias 只�
 返回关联图　[图 03 Dispatch](#mg-transformer)
 
 
-<p>Omni 的 NPU 配方使用 BF16、TP1、Ulysses SP4、Eager。以同卡打包的 29364 行为例，均分后每卡 7341 行。Q/K/V 从 [7341,24,128] 交换为 [29364,6,128]，Attention 后反向交换。实际切分按 split_sizes，SinkLogits 同步按头切分。</p>
+<p>Omni 的 NPU 配方使用 BF16、TP1、Ulysses SP4、Eager。以 T2VA 同卡打包的 29364 行为例，均分后每卡 7341 行。Q/K/V 从 [7341,24,128] 交换为 [29364,6,128]，Attention 后反向交换。实际切分按 split_sizes，SinkLogits 同步按头切分。</p>
 
 
 <p>EP 另按 MoE Head 分发，每卡获取对应头的全序列，结果反向交换。不能仅由 SP4 推断 EP 组。辅助模型可分阶段移入设备。以四卡平均分摊 Preview 数据仅作理想下界，每卡约 53.11 GiB，未计复制权重和运行时张量。</p>
