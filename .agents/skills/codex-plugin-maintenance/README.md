@@ -11,6 +11,8 @@
 
 ## 同步
 
+统一仓库写入前先按 [协作流程](references/quality.md) 预约明确路径。独立安装与主仓库的发布范围不同。
+
 在技能根目录运行。只信任已核对的 origin 和有写权限的维护者。默认客户端运行 `python -B scripts/sync.py pull`，只允许干净工作区快进。新版本生效前检查变更并重读技能。ZIP 无 Git 历史，需另行克隆才能同步。
 
 仅指定的主客户端执行一次 `git config --local maintenance.role primary`，设置本仓库提交身份，建议用 GitHub noreply 邮箱。每次通用优化完成后运行 `python -B scripts/sync.py publish`。发布前审查差异及隐私，新增文件需先审查并加入 scripts/package.py 的 FILES。脚本校验迁移包、运行测试并在有变更时提交，推送后比较远端提交。失败时保留现场，核查 git status、分支和远端差异，恢复连接后重试。禁止强推。其他客户端的通用改进转交主端合并。

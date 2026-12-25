@@ -168,6 +168,66 @@ class Tests(unittest.TestCase):
         self.assertIsNone(efficiency.source_key("thread",self.h))
         self.assertFalse(any("wrong routing" in p.read_text() for p in self.state.rglob("*.json")))
 
+    def test_coordination(self):
+        import coordination as c
+        (self.h/".git").mkdir()
+        def git(*args):
+            return {"ls-files":args[-1],"status":"","rev-parse":"base"}[args[0]]
+        c.reserve(self.h,["b"],"left",git)
+        with self.assertRaises(RuntimeError):
+            c.reserve(self.h,["a","b"],"right",git)
+        self.assertEqual(c.owned(self.h,"right"),{})
+        c.reserve(self.h,["a"],"right",git)
+        c.release(self.h,"right",["a","b"])
+        self.assertEqual(c.owned(self.h,"left"),{"b":"base"})
+        with self.assertRaises(RuntimeError):
+            c.check_base(self.h,lambda *args:"changed",c.owned(self.h,"left"))
+        with self.assertRaises(ValueError):
+            c.path_for(self.h,"../b")
+        with c.publishing(self.h):
+            with self.assertRaises(RuntimeError),c.publishing(self.h):
+                pass
+
+    def test_shared_scope(self):
+        import quality as q
+        scope=dict(project="demo",model="m",revision="r1",input="1x128",precision="f16",
+                   parallelism="single",tool="1")
+        q.share("structure",scope,{"layers":3},self.state,now=1)
+        self.assertEqual(q.share("structure",scope,state=self.state,now=2)["value"],{"layers":3})
+        for name in scope:
+            changed={**scope,name:"different"}
+            self.assertFalse(q.share("structure",changed,state=self.state,now=2)["hit"])
+        self.assertFalse(q.share("structure",scope,state=self.state,now=999999)["hit"])
+        for bad in [{"busy":True},{"weights":"password"}]:
+            with self.assertRaises(ValueError):
+                q.share("structure",scope,bad,self.state)
+        file=next(self.state.rglob("*.json"))
+        file.write_text("{}")
+        self.assertFalse(q.share("structure",scope,state=self.state)["hit"])
+
+    def test_quality_trends(self):
+        import quality as q
+        def row(i):
+            return dict(started=i,events={},metrics={"sample.web":10,"repeat.web":i,
+                       "comparable_calls":10,"repeated":i})
+        rows=[row(i) for i in range(1,5)]
+        self.assertFalse(q.compare(rows[:1]))
+        self.assertEqual(q.compare(rows)["web"]["repeat_delta_pp"],20)
+        windows=q.effects(rows,{"abc":2.5})["abc"]
+        self.assertEqual(windows["before"]["rounds"],1)
+        self.assertIsNone(windows["before"]["observed_tokens"])
+        self.assertFalse(windows["insufficient"])
+        self.assertEqual(windows["after"]["rounds"],1)
+        self.assertEqual(windows["after"]["repeat_pct"],40)
+
+    def test_size_audit(self):
+        import quality as q
+        f=self.h/"SKILL.md"
+        f.write_text(("a"*55+"\n")*2)
+        a=q.audit({"demo":f},{"demo":50})
+        self.assertEqual(len(a["duplicate_lines"]),1)
+        self.assertEqual(a["growth"]["demo"]["bytes"],62)
+
     def test_delta(self):
         f=self.h/"sessions/one.jsonl"
         f.parent.mkdir()

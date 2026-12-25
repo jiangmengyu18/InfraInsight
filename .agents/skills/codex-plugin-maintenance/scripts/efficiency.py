@@ -105,6 +105,11 @@ def finish(state=STATE):
         base=100*sum(r["metrics"].get("repeated",0) for r in prior)/sum(
             r["metrics"]["comparable_calls"] for r in prior)
         result["repeat_change_pp"]=round(row["repeat_pct"]-base,2)
+    from quality import daily
+    try:
+        result["quality"]=daily(rows[-29:]+[row],state)
+    except (ValueError,TypeError,KeyError,OSError) as exc:
+        result["quality_error"]=type(exc).__name__
     save(history,rows[-29:]+[row])
     (state/"review-index.json").unlink(missing_ok=True)
     for receipt in (state/"fixes").glob("*/*.json"):

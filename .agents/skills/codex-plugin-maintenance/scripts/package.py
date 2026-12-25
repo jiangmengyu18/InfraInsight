@@ -2,7 +2,7 @@
 from core import ROOT,write
 from pathlib import Path
 import hashlib,zipfile,io,re,sys
-FILES=(".gitignore .gitattributes README.md scripts/sync.py SKILL.md inventory.md manifest.json versions.lock.json CHANGELOG.md references/management.md scripts/efficiency.py scripts/cannbot.py references/cannbot.md "
+FILES=(".gitignore .gitattributes README.md scripts/sync.py scripts/coordination.py scripts/quality.py references/quality.md SKILL.md inventory.md manifest.json versions.lock.json CHANGELOG.md references/management.md scripts/efficiency.py scripts/cannbot.py references/cannbot.md "
        "references/routing.md references/compatibility.md references/troubleshooting.md "
        "scripts/core.py scripts/delta.py scripts/verify.py scripts/bootstrap.py scripts/update.py scripts/mindie_channels.py "
        "scripts/rules.py scripts/package.py scripts/rollback.py tests/smoke_tests.py").split()

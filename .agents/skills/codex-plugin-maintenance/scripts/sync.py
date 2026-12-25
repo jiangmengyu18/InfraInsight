@@ -1,5 +1,6 @@
 """Sync only the reviewed Skill checkout. No persistent credentials."""
 import os, re, subprocess, sys, tempfile
+import coordination as coord
 from core import ROOT
 from package import FILES, package
 SKILL=ROOT
@@ -23,12 +24,25 @@ def sync(action):
     if action=="publish":
         require(git("config","--local","--default","secondary","--get","maintenance.role")=="primary","pull only")
     allowed=set(FILES)
+    claims={}
+    initial=None
     if SUITE and action=="publish":
         require(git("rev-parse","--show-toplevel").replace(chr(92),"/").lower()==ROOT.as_posix().lower(),"wrong checkout")
-        require(not git("ls-files","--others","--exclude-standard"),"review untracked files")
+        initial=git("rev-parse","HEAD")
+        claims=coord.owned(ROOT,coord.owner()) if os.getenv("CODEX_THREAD_ID") else {}
+        coord.check_base(ROOT,git,claims)
         allowed=set(git("ls-files",".agents/skills","tools/infra.py","infra.json","README.md","docs/operations.md").splitlines())
         changes=set(git("diff","--name-only").splitlines())
+        if claims:
+            changes &= claims.keys()
         require(changes<=allowed,"review unrelated or report changes")
+        if not claims and changes:
+            require(all(coord.path_for(ROOT,p).exists() for p in changes),"unclaimed changes: review and isolate manually")
+            changes=set()
+        if claims and not changes:
+            require(not git("diff","--cached","--name-only"),"review staged changes first")
+            require(initial==git("rev-parse","@{upstream}"),"review pending commit")
+        before=coord.fingerprint(ROOT,changes)
         for rel in changes:
             f=ROOT/rel
             require(f.is_file() and not f.is_symlink() and f.resolve().is_relative_to(ROOT),"unsafe path")
@@ -38,10 +52,11 @@ def sync(action):
         require(not git("diff","--cached","--name-only"),"review staged changes first")
         require(SUITE or set(git("ls-files").splitlines())<=allowed,"unexpected tracked files")
         require(SUITE or not git("ls-files","--others","--exclude-standard","--",":/",*[':!'+f for f in FILES]),"review new files first")
-        with tempfile.TemporaryDirectory() as tmp:
-            package(tmp)
+        if not SUITE or any(p.startswith(".agents/skills/codex-plugin-maintenance/") for p in changes):
+            with tempfile.TemporaryDirectory() as tmp:
+                package(tmp)
         if not SUITE or changes:
-            git_tests(changes if SUITE else set())
+            git_tests(changes if SUITE else set(),initial)
     urls=[git("remote","get-url",*opts,"--all","origin") for opts in ([],["--push"])]
     require(urls[0]==urls[1] and re.fullmatch(r"(?:https://github\.com/|git@github\.com:)[\w.-]+/[\w.-]+",urls[0]),"check GitHub origin")
     if not publishing:
@@ -51,6 +66,7 @@ def sync(action):
     if remote:
         git("fetch","--no-tags","origin",ref)
         if action=="pull":
+            require(not SUITE or not list(coord.claim_dir(ROOT).glob("*.json")),"edits reserved")
             git("merge","--ff-only","FETCH_HEAD")
         else:
             git("merge-base","--is-ancestor","FETCH_HEAD","HEAD")
@@ -58,32 +74,61 @@ def sync(action):
         require(not SUITE,"missing suite branch")
         require(action=="publish" and not git("ls-remote","--heads","origin"),"missing remote branch")
     if publishing:
-        if SUITE:
-            if changes:
-                git("add","--",*sorted(changes))
-        else:
+        if SUITE and changes:
+            require(git("rev-parse","HEAD")==initial==git("rev-parse","FETCH_HEAD"),"base changed; revalidate")
+            require(not git("diff","--cached","--name-only"),"staged changes appeared")
+            require(coord.owned(ROOT,coord.owner())==claims,"claims changed")
+            require(coord.fingerprint(ROOT,changes)==before,"changed during validation")
+            git("diff","--check","--",*sorted(changes))
+            git("commit","--only","-m","Update verified InfraInsight skills","--",*sorted(changes))
+            require(coord.fingerprint(ROOT,changes)==before,"concurrent edit; review local commit")
+        elif not SUITE:
             git("add","--",*FILES)
-        if git("diff","--cached","--name-only"):
-            git("commit","-m","Update portable maintenance skill and verified inventory")
-        require(not git("status","--porcelain"),"changed during validation")
+            if git("diff","--cached","--name-only"):
+                git("commit","-m","Update portable maintenance skill and verified inventory")
+            require(not git("status","--porcelain"),"changed during validation")
     head=git("rev-parse","HEAD")
     if not remote or remote.split()[0]!=head:
         if SUITE and publishing and remote:
             paths=set(git("diff","--name-only","FETCH_HEAD","HEAD").splitlines())
-            require(paths<=allowed,"review pending commit before publishing")
+            require(bool(claims) and paths==changes and paths<=allowed,"review pending commit before publishing")
         require(action=="publish","local commits pending, review before pulling")
         base="FETCH_HEAD..HEAD" if remote else "HEAD"
         require(len(git("rev-list",base).splitlines())==1,"review multiple unpublished commits")
-        git("push","-u","origin","HEAD:"+ref)
+        try:
+            git("push","origin",head+":"+ref)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+            # Retry once only when the remote still points to the original commit.
+            observed=git("ls-remote","--heads","origin",ref)
+            if observed!=remote or not observed:
+                require(bool(observed) and observed.split()[0]==head,"remote changed; inspect")
+            else:
+                git("push","origin",head+":"+ref)
     require(git("ls-remote","--heads","origin",ref).split()[0]==head,"remote verification failed")
+    if claims:
+        coord.release(ROOT,coord.owner(),claims)
     print("verified",branch,head)
 
-def git_tests(changes):
+def git_tests(changes,initial=None):
     cmd=["tools/infra.py","verify"] if SUITE else ["tests/smoke_tests.py"]
     if SUITE and all(path.startswith(".agents/skills/") for path in changes):
         for name in sorted({path.split("/")[2] for path in changes}):
             cmd.extend(["--skill",name])
-    subprocess.run([sys.executable,"-B",*cmd],cwd=ROOT,check=True,timeout=300)
+    if SUITE:
+        coord.validate_snapshot(ROOT,initial,changes,cmd)
+    else:
+        subprocess.run([sys.executable,"-B",*cmd],cwd=ROOT,check=True,timeout=300)
 
 if __name__=="__main__":
-    sync(*sys.argv[1:])
+    args=sys.argv[1:]
+    if SUITE and (ROOT/".git").is_dir():
+        with coord.publishing(ROOT):
+            if args and args[0]=="reserve":
+                coord.reserve(ROOT,args[1:],coord.owner(),git)
+                print("reserved",sorted(coord.owned(ROOT,coord.owner())))
+            elif args==["release"]:
+                coord.release(ROOT,coord.owner(),coord.owned(ROOT,coord.owner()))
+            else:
+                sync(*args)
+    else:
+        sync(*args)

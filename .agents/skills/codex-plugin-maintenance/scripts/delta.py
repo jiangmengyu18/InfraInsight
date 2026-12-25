@@ -190,6 +190,7 @@ def collect(home=HOME,state=STATE,manager="",metrics=None,review=None):
                                 if name and args is not None:
                                     sig=hashlib.sha256(json.dumps([name,args],sort_keys=True).encode()).digest()
                                     metrics["comparable_calls"]+=1
+                                    metrics["sample."+tag]+=1
                                     if sig in seen:
                                         metrics["repeat."+tag]+=1
                                         metrics["repeated"]+=1
