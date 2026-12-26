@@ -142,15 +142,15 @@ def keepalive_status(entry, report):
 
 def service_summary(entry, report, management, service):
     k = entry.get("keepalive", {})
-    status = {"已启用": "启动", "已暂停": "暂停", "远端未启用": "停止"}.get(management)
+    status = {"已启用": "启动", "已暂停": "暂停", "远端未启用": "停用"}.get(management)
     if management == "未启用" and k.get("start_confirmed") is True and k.get("machine_sha256") == report.get("machine_sha256"):
-        status = "停止"
+        status = "停用"
     summary = {"monitor": service, "stress": "未知"}
     if management == "未启用" and not status:
         if service == "运行中":
             summary["note"] = "未接管"
         else:
-            summary["status"] = "停止"
+            summary["status"] = "停用"
             if service != "未启动":
                 summary["note"] = "未接管"
         return summary
@@ -170,7 +170,7 @@ def service_summary(entry, report, management, service):
                 devices.get(str(i),devices.get(i,{})).get("processes")==0 for i in ids):
             summary["stress"] = "无占卡"
         return summary
-    if status == "停止":
+    if status == "停用":
         summary["warning"] = "监控仍在运行，请核实归属"
     if not k.get("monitor") or report.get("monitor") != k["monitor"]:
         summary["monitor"] = "待核实"
@@ -213,9 +213,9 @@ def compact(host,entry,report):
         out["process_warning"]="进程权限不足，需复核"
     if report.get("log_warning"):
         out["log_warning"]=report["log_warning"]
-    if (out["keepalive"].get("status")=="停止" and entry.get("keepalive",{}).get("start_confirmed")
+    if (out["keepalive"].get("status")=="停用" and entry.get("keepalive",{}).get("start_confirmed")
             and "UnitFileState=enabled" in (report.get("service") or "").splitlines()):
-        out["unit_warning"]="停止状态下仍有开机自启，核实归属"
+        out["unit_warning"]="停用状态下仍有开机自启，核实归属"
     if verdict in ("check-unit","enable-after-preflight"):
         out["unit_warning"]="review unit registration and startup configuration"
     return {k:v for k,v in out.items() if v is not None}
@@ -237,7 +237,7 @@ def record(path,host,entry,report,action=None):
         prior.setdefault("status",prior.pop("policy"))
     if isinstance(prior,dict) and "status" in prior:
         label=prior["status"]
-        prior["status"]={"自动":"启动","停用":"停止"}.get(label,label)
+        prior["status"]={"自动":"启动","停止":"停用"}.get(label,label)
     changes=[k for k in ("status","keepalive","phase","model","cards","cases","containers","driver","workdir") if previous.get(k)!=item.get(k)]
     path.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:
