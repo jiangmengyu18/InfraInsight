@@ -1,3 +1,7 @@
+# 1.8.3
+
+更新 CANNBot 双源迁移基线，包含 distributed-profiling 子技能与 CATLASS Python 通信算子工作流。补充 Windows 已构建索引的查询入口和命中校验。
+
 # 1.8.2
 
 按需求数、巡检轮次归一化评估修复效果。样本不足或 Token 采集缺失不推断收益。

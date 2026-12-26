@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.8.2",
+  "version": "1.8.3",
   "management": {
     "form": "skill-only",
     "architectureChanges": "recommend-only-until-user-approval",
@@ -66,8 +66,8 @@
     "status": "codex-personal",
     "source": "https://gitcode.com/cann/cannbot.git",
     "skillsSource": "https://gitcode.com/cann/cannbot-skills.git",
-    "sourceRevision": "93dcae582e387fedc1cad83cacf78fed64b9b507",
-    "skillsRevision": "1078cd0979696aa75f0e933e48008a1319059fc0",
+    "sourceRevision": "cc12e0d70bb154a749b2ce576bcea88ba4fa3f89",
+    "skillsRevision": "3b69a8ce680004d20e760d590dccbf2ee72fb0e3",
     "candidates": [
       "https://gitcode.com/cann/cannbot",
       "https://gitcode.com/cann/cannbot-skills",
