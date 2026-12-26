@@ -141,7 +141,7 @@ def main():
         result["model_path"] = profile["model"]
         result["config_identity_matches"] = k.get("machine_sha256") == fp
         result["device"] = cfg["device"]
-        result["auto_recovery"] = cfg["monitor"].get("auto_recovery", False)
+        result["auto_recovery"] = cfg["monitor"].get("auto_recovery", True)
         result["hashes"] = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in
                             (root/"monitor.py",root/"worker.py",root/"settings.py",root/"coordinator.py",root/"control.py",root/"util.py")}
         pid = int(dict(l.split("=",1) for l in result["service"].splitlines())["MainPID"])
@@ -149,6 +149,9 @@ def main():
         result["paused"]=bool(ctl.get("paused"))
         if result["paused"] and re.fullmatch("[a-f0-9]{32}",str(ctl.get("revision",""))):
             result["pause_revision"]=ctl["revision"]
+            stamp=ctl.get("paused_at",ctl.get("updated"))
+            if isinstance(stamp,(int,float)) and stamp>0:
+                result["pause_due"]=(stamp+28800)//86400 < (time.time()+28800)//86400
         result["reserve_remaining"]=max(0,ctl.get("until",0)-time.time())
         result["case_set"]=k.get("case_set")
         result["cases"]=k.get("case_tags")
@@ -170,10 +173,35 @@ def main():
             proc = Path("/proc")/str(pid)
             result["monitor"] = next(x for x in (proc/"cmdline").read_text().split("\0") if x.endswith(".py"))
             result["rss_kib"] = int(re.search(r"VmRSS:\s*(\d+)", (proc/"status").read_text()).group(1))
-            lines = run("journalctl", "_PID="+str(pid), "-n","6","--no-pager","-o","short-iso").splitlines()
-            result["logs"] = [l[:310] for l in lines if any(k in l for k in
-                              ("Zero-core window","Pending release","Idle monitor v","Released idle lease",
-                               "NPU Util 60s","Watch cycle failed","Starting owned session"))][-3:]
+        if pid and result["config_identity_matches"] and k.get("enabled") is True:
+            try:
+                recent=run("journalctl","-u","npu-keepalive.service","-b","--since=-10min",
+                           "--no-pager","-q","-o","cat","-n","101")
+                if len(recent.splitlines())>100:
+                    result["log_warning"]="frequent service logging"
+            except (OSError,subprocess.SubprocessError):
+                result["log_warning"]="journal unavailable"
+        result["monitor_count"]=0
+        result["worker_count"]=0
+        for proc in Path("/proc").glob("[0-9]*"):
+            try:
+                if not (proc/"comm").read_bytes().startswith(b"python"):
+                    continue
+                argv=(proc/"cmdline").read_bytes().split(b"\0")
+            except PermissionError:
+                result["process_scan_incomplete"]=True
+                continue
+            except OSError:
+                continue
+            if os.fsencode(root/"monitor.py") in argv and b"watch" in argv:
+                result["monitor_count"]+=1
+            if os.fsencode(k["worker"]) in argv and b"worker" in argv:
+                result["worker_count"]+=1
+        metrics=result.get("runtime",{}).get("metrics",{})
+        if metrics.get("last_ok"):
+            result["last_ok_age"]=round(time.time()-metrics["last_ok"],1)
+        result["stall_timeout"]=cfg["monitor"].get("stall_timeout",300)
+        result["busy_interval"]=cfg["monitor"].get("busy_interval",30)
     except Exception as exc:
         result["inspection_error"] = type(exc).__name__
     result["elapsed_s"]=round(time.monotonic()-begin,2)

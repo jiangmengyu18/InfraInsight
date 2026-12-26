@@ -12,7 +12,7 @@ import settings
 cfg=yaml.safe_load((m.ROOT/"config.yaml").read_text())
 model=yaml.safe_load((m.ROOT/"models/glmimage2.yaml").read_text())
 m.configure(cfg,model)
-with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder)):
+with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder)),patch.object(c,"boot_id",return_value="boot1"):
     c.write("runtime.json",dict(phase="running",ts=time.time(),task="one"))
     c.change("drain")
     assert c.interrupted("one") and not c.interrupted("two")
@@ -31,14 +31,33 @@ with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder))
     assert c.state(now)=="reserved" and c.state(now+61)=="auto"
     c.write("control.json",{})
     pause=c.change("pause")
-    assert c.paused_revision(pause,pause["revision"])
-    assert not c.paused_revision(pause,"old")
-    assert not c.paused_revision(dict(pause,until=now+60),pause["revision"])
-    c.change("resume")
-    assert c.state()=="auto"
-    with patch.object(m,"batch",return_value=([],((10,11,12),))), patch.object(
-            m,"worker_tree",side_effect=[True,False,None]):
-        assert m.competing_load(tuple(m.CARDS),"worker")=={11}
+    rev=pause["revision"]
+    assert not c.expire_pause("boot")
+    assert not c.expire_pause("daily",rev,now=pause["updated"])
+    try:
+        c.expire_pause("daily","old",now=now+86400)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stale revision")
+    assert c.expire_pause("daily",rev,now=pause["updated"]+86400)
+    assert c.state()=="auto" and not c.expire_pause("daily",rev)
+    c.change("reserve",now+60)
+    c.change("pause")
+    with patch.object(c,"boot_id",return_value="boot2"):
+        assert c.expire_pause("boot") and c.state(now)=="reserved"
+    c.write("control.json",{})
+    # UTC 16:00 is Beijing midnight. A newer pause must survive a delayed check.
+    midnight=20000*86400-8*3600
+    for stamp,expected in [(midnight-1,True),(midnight,False),(midnight+1,False)]:
+        c.write("control.json",dict(paused=True,revision="test",paused_at=stamp,until=midnight+500))
+        assert c.expire_pause("daily","test",now=midnight+30) is expected
+        assert c.read("control.json")["until"]==midnight+500
+    c.write("control.json",{})
+    import ast, inspect
+    calls={n.func.id for n in ast.walk(ast.parse(inspect.getsource(m.session)))
+           if isinstance(n,ast.Call) and isinstance(n.func,ast.Name)}
+    assert not calls.intersection({"batch","observation","observe_idle","probe","competing_load"})
     # Exercise the real watch loop while the persisted pause outlives a report.
     import sys, types
     from contextlib import ExitStack

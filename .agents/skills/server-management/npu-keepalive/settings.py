@@ -62,7 +62,7 @@ def validate(cfg, fp, detected, directory):
     if not (5 <= m["interval"] <= 60 and m["idle_threshold"] >= 3*m["interval"]
             and 1 <= k["clients"] <= 32 and 1 <= k["port"] <= 65535):
         raise ValueError("invalid monitor or server limits")
-    for key, default, lower in (("busy_interval", 30, 5),("startup_timeout",900,60),
+    for key, default, lower in (("busy_interval", 30, 5), ("log_interval",300,30),("startup_timeout",900,60),
                                 ("stall_timeout",300,30), ("fault_retry",60,10)):
         if type(m.get(key,default)) is not int or not lower <= m.get(key,default) <= 86400:
             raise ValueError(key)

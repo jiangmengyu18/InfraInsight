@@ -42,16 +42,16 @@ with patch.object(probe,"run",side_effect=["new-owned\nother-owned",
     assert discovered["personal"]==[["new-owned","abc","running"]]
 key="test-id"
 entry={"keepalive":dict(start_confirmed=True,enabled=True,machine_sha256=key,unit="npu-keepalive.service",monitor="/opt/npu-keepalive/monitor.py")}
-report=dict(machine_sha256=key,config_identity_matches=True,keepalive=entry["keepalive"],auto_recovery=True,
+report=dict(machine_sha256=key,config_identity_matches=True,keepalive=entry["keepalive"],auto_recovery=True,monitor_count=0,worker_count=0,
             hashes=daily.hashes(),monitor="/opt/npu-keepalive/monitor.py")
-base="FragmentPath=/etc/systemd/system/npu-keepalive.service\nUnitFileState=disabled\n"
+base="FragmentPath=/etc/systemd/system/npu-keepalive.service\nUnitFileState=enabled\n"
 report["service"]=base+"ActiveState=inactive\nMainPID=0"
 def decide(e,r):
     return daily.decision(e,r,daily.hashes())
 assert decide({},report)=="query-only"
 assert decide(entry,dict(report,machine_sha256="other"))=="query-only"
 assert decide(entry,report)=="start-after-preflight"
-active=dict(report,service=base+"ActiveState=active\nSubState=running\nMainPID=123",runtime={"model":"test"})
+active=dict(report,monitor_count=1,service=base+"ActiveState=active\nSubState=running\nMainPID=123",runtime={"model":"test"})
 for e,r,management,service in [
     ({},report,"未启用","未启动"),({},active,"未启用","运行中"),
     (entry,dict(active,machine_sha256="other"),"身份变化，仅查询","运行中"),
@@ -78,25 +78,41 @@ assert decide({},paused)=="query-only"
 off=dict(paused,keepalive=dict(report["keepalive"],enabled=False))
 assert summary(off)["policy"]=="停用" and decide(entry,off)=="query-only"
 assert decide(entry,dict(active,paused=True,runtime_age=1,runtime={"phase":"running"}))=="check-pause"
-assert summary(report)["stress"] == "未知"
+assert summary(report)["stress"] == "未发现压测进程"
+assert summary(dict(report,process_scan_incomplete=True))["stress"] == "未知"
+assert decide(entry,dict(report,process_scan_incomplete=True))=="check-process"
+assert "warning" in summary(dict(off,worker_count=1))
+assert summary(dict(off,device={"device_ids":[0]},devices={"0":{"processes":1}}))["stress"]=="未发现压测进程"
 assert summary(report,{"keepalive":dict(entry["keepalive"],enabled=False)})["policy"] == "停用"
-for phase, label in [("idle","等待空闲"),("busy","业务避让"),("reserved","已预留"),("running","压测中")]:
+for phase, label in [("idle","等待空闲"),("busy","等待空闲（占用中）"),("reserved","已预留"),("running","压测中")]:
     sample=dict(active,runtime_age=1,runtime={"phase":phase})
-    assert summary(sample)==dict(policy="自动",monitor="运行中",stress=label)
+    assert summary(sample)==dict(autostart="开",policy="自动",monitor="运行中",stress=label)
 assert summary(dict(sample,runtime_age=30))["stress"]=="未知"
 assert summary(dict(sample,paused=True))["warning"]
 assert decide(entry,dict(sample,paused=True))=="check-pause"
 assert "phase" not in daily.compact("host",entry,dict(sample,runtime_age=31))
 assert decide(entry,dict(sample,paused=True,runtime={"phase":"paused"}))=="query-only"
-assert summary(dict(sample,paused=True,runtime={"phase":"paused"}))==dict(policy="暂停",monitor="运行中",stress="已暂停")
+assert summary(dict(sample,paused=True,runtime={"phase":"paused"}))==dict(autostart="开",policy="暂停",monitor="运行中",stress="已暂停")
 assert decide(entry,dict(report,auto_recovery=False))=="query-only"
 assert decide(entry,dict(report,hashes={}))=="check-version"
 assert decide(entry,active)=="check-progress"
 assert decide(entry,dict(active,runtime={"phase":"idle"},runtime_age=10))=="running"
 assert decide(entry,dict(active,runtime={"phase":"running"},runtime_age=30))=="check-progress"
-for changes in (dict(enabled=False),dict(paused=True)):
+assert decide(entry,dict(report,monitor_count=1))=="check-process"
+assert decide(entry,dict(report,worker_count=1))=="check-worker"
+assert decide(entry,dict(active,monitor_count=2))=="check-process"
+assert decide(entry,dict(paused,pause_due=True,reserve_remaining=400))=="reset-daily-pause"
+assert decide(entry,dict(paused,pause_due=False))=="monitor-only-after-preflight"
+assert decide(entry,dict(off,pause_due=True))=="query-only"
+assert decide(entry,dict(sample,last_ok_age=301,runtime={"phase":"running","metrics":{"completed":2}}))=="check-progress"
+assert decide(entry,dict(sample,last_ok_age=2,runtime={"phase":"running","metrics":{"completed":2}}))=="running"
+no_boot=dict(report,service=report["service"].replace("enabled","disabled"))
+assert decide(entry,no_boot)=="enable-after-preflight"
+assert decide({},no_boot)=="query-only"
+assert decide({"keepalive":dict(entry["keepalive"],paused=True)},report)=="start-after-preflight"
+for changes in (dict(enabled=False),):
     assert decide({"keepalive":dict(entry["keepalive"],**changes)},report)=="query-only"
-print("First use, declined, paused, active, disabled+inactive, and identity checks OK")
+print("First use, declined, paused, active, enabled+inactive, and identity checks OK")
 for cmd in [["test_policy.py"],["test_limits.py"],["test_lifecycle.py"],["test_controls.py"],["test_watch.py"],["test_coordinator.py"],["worker.py","cases","prompts"]]:
     run=subprocess.run([sys.executable,"-B",*cmd],cwd=kit,capture_output=True,text=True)
     if run.returncode:

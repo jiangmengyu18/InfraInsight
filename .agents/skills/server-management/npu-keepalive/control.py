@@ -1,6 +1,6 @@
 """Persistent, atomic keepalive controls. Never send signals to arbitrary PIDs."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 import json
 import os
 from pathlib import Path
@@ -39,12 +39,42 @@ def state(now=None, ctl=None):
 
 
 def interrupted(task):
-    return state() != "auto" or read("control.json").get("drain") == task
+    ctl = read("control.json")
+    return state(ctl=ctl) != "auto" or ctl.get("drain") == task
 
 
-def paused_revision(ctl, revision):
-    return bool(revision and ctl.get("revision") == revision and ctl.get("paused") is True
-                and ctl.get("until",0) <= time.time())
+def boot_id():
+    return uuid.UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip()).hex
+
+
+def expire_pause(reason, revision=None, now=None):
+    """Caller holds control.lock. Never expire a reservation or a newer pause."""
+    ctl = read("control.json")
+    if ctl.get("paused") is not True:
+        return False
+    if reason == "boot":
+        if not ctl.get("pause_boot") or ctl["pause_boot"] == boot_id():
+            return False
+    elif reason == "daily":
+        if not revision or ctl.get("revision") != revision:
+            raise ValueError("Pause changed; probe again")
+        stamp = ctl.get("paused_at",ctl.get("updated"))
+        zone = timezone(timedelta(hours=8))
+        midnight = datetime.fromtimestamp(time.time() if now is None else now,zone).replace(
+            hour=0,minute=0,second=0,microsecond=0).timestamp()
+        if not isinstance(stamp,(int,float)) or not 0 < stamp < midnight:
+            return False
+    else:
+        raise ValueError("unknown reset event")
+    change("resume")
+    return True
+
+
+def reconcile_boot():
+    import fcntl
+    with (ROOT/"control.lock").open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        return expire_pause("boot")
 
 
 def change(command, until=None):
@@ -52,9 +82,11 @@ def change(command, until=None):
     now = time.time()
     ctl = dict(old, revision=uuid.uuid4().hex, updated=now)
     if command == "pause":
-        ctl.update(paused=True)
+        ctl.update(paused=True,pause_boot=boot_id(),paused_at=now)
     elif command == "resume":
         ctl.update(paused=False, drain=None)
+        ctl.pop("pause_boot",None)
+        ctl.pop("paused_at",None)
     elif command == "reserve":
         if old.get("paused") or until is None or not now < until < float("inf"):
             raise ValueError("reservation must end in future and cannot override pause")
@@ -72,7 +104,7 @@ def change(command, until=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command",choices=("status","pause","resume","drain","reserve","check-pause"))
+    parser.add_argument("command",choices=("status","pause","resume","drain","reserve","daily"))
     parser.add_argument("--revision")
     when = parser.add_mutually_exclusive_group()
     when.add_argument("--minutes",type=int)
@@ -95,10 +127,8 @@ if __name__ == "__main__":
             end = time.time()+60*a.minutes
         with (ROOT/"control.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if a.command == "check-pause":
-                if not paused_revision(read("control.json"),a.revision):
-                    raise SystemExit("Pause changed or reservation active")
-                print("OK")
+            if a.command == "daily":
+                print(json.dumps({"reset":expire_pause("daily",a.revision),"mode":state()}))
                 raise SystemExit(0)
             change(a.command, end)
     print(json.dumps(dict(mode=state(), control=read("control.json"), runtime=read("runtime.json"))))

@@ -39,7 +39,8 @@ device:
 monitor:
   interval: 10
   idle_threshold: 600
-  auto_recovery: false
+  auto_recovery: true
+  log_interval: 300
   busy_interval: 30
   startup_timeout: 900
   stall_timeout: 300

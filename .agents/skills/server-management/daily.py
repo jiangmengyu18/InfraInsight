@@ -11,7 +11,7 @@ def decision(entry, report, expected_hashes):
     if k.get("machine_sha256") != report["machine_sha256"] or k.get("start_confirmed") is not True:
         return "query-only"
     paused = report.get("paused") is True
-    if k.get("enabled") is not True or (k.get("paused") and not paused):
+    if k.get("enabled") is not True:
         return "query-only"
     if report.get("inspection_error") or not report.get("config_identity_matches"):
         return "check-configuration"
@@ -22,29 +22,44 @@ def decision(entry, report, expected_hashes):
         return "check-version"
     state = dict(line.split("=",1) for line in (report.get("service") or "").splitlines() if "=" in line)
     if (k.get("unit") != "npu-keepalive.service" or state.get("FragmentPath") != "/etc/systemd/system/npu-keepalive.service"
-            or state.get("UnitFileState") != "disabled"):
+            or state.get("UnitFileState") not in ("enabled","disabled")):
         return "check-unit"
+    active = state.get("ActiveState") == "active"
+    if report.get("monitor_count") != int(active) or report.get("process_scan_incomplete"):
+        return "check-process"
+    if active and (not k.get("monitor") or report.get("monitor") != k["monitor"]
+                   or state.get("SubState") != "running"):
+        return "check-process"
+    phase = report.get("runtime",{}).get("phase")
+    if report.get("worker_count") not in (0,1) or (report.get("worker_count") and
+            (not active or phase not in ("running","loading","draining"))):
+        return "check-worker"
+    if state.get("ActiveState") not in ("active","inactive","failed"):
+        return "recheck"
+    if state["UnitFileState"] == "disabled":
+        return "enable-after-preflight"
+    if paused and report.get("pause_due") is True and report.get("pause_revision"):
+        return "reset-daily-pause"
     if report.get("reserve_remaining",0)>0:
         return "reserved"
     if paused:
-        if state.get("ActiveState") == "active":
-            rt = report.get("runtime", {})
-            if (state.get("SubState") == "running" and report.get("monitor") == k.get("monitor")
-                    and rt.get("phase") == "paused" and 0 <= report.get("runtime_age",999) < 25):
+        if active:
+            if phase == "paused" and 0 <= report.get("runtime_age",999)<25:
                 return "query-only"
             return "check-pause"
-        if (report.get("auto_recovery") is True and state.get("ActiveState") == "inactive"
+        if (report.get("auto_recovery") is True and state.get("ActiveState") in ("inactive","failed")
                 and state.get("MainPID") == "0" and report.get("pause_revision")):
             return "monitor-only-after-preflight"
         return "query-only"
-    if state.get("ActiveState") == "active":
-        if report.get("monitor") != k.get("monitor") or state.get("SubState") != "running":
-            return "check-process"
+    if active:
         runtime=report.get("runtime",{})
         if runtime.get("phase") in ("error","draining","releasing"):
             return "check-progress"
         if not runtime.get("phase") or not 0 <= report.get("runtime_age",999) < (
-                25 if runtime["phase"] in ("running","loading") else 100):
+                max(100,report.get("busy_interval",30)+15) if phase=="busy" else 100 if phase=="idle" else 25):
+            return "check-progress"
+        if phase=="running" and (report.get("last_ok_age",float("inf")) > report.get("stall_timeout",300)
+                or not runtime.get("metrics",{}).get("completed")):
             return "check-progress"
         if runtime.get("missing"):
             return "check-cards"
@@ -120,7 +135,7 @@ def keepalive_status(entry, report):
         return "已授权，配置待核实", service
     if live.get("enabled") is not True or live.get("start_confirmed") is not True:
         return "远端未启用", service
-    if k.get("paused") or report.get("paused"):
+    if report.get("paused"):
         return "已暂停", service
     return "已启用", service
 
@@ -144,6 +159,11 @@ def service_summary(entry, report, management, service):
         return summary
     summary["policy"] = policy
     if service != "运行中":
+        if report.get("worker_count",0)>0:
+            summary["warning"]="发现疑似残留压测进程，核实归属"
+            return summary
+        if service=="未启动" and report.get("worker_count")==0 and not report.get("process_scan_incomplete"):
+            summary["stress"]="未发现压测进程"
         devices = report.get("devices", {})
         ids = report.get("device", {}).get("device_ids", [])
         if service == "未启动" and ids and all(
@@ -160,7 +180,7 @@ def service_summary(entry, report, management, service):
     if not isinstance(age, (float, int)) or not 0 <= age < (100 if phase in ("idle","busy") else 25):
         return summary
     summary["stress"] = {
-        "idle": "等待空闲", "busy": "业务避让", "reserved": "已预留",
+        "idle": "等待空闲", "busy": "等待空闲（占用中）", "reserved": "已预留",
         "paused": "已暂停", "loading": "加载中", "running": "压测中",
         "draining": "退出中", "releasing": "释放中", "error": "异常"
     }.get(phase, "未知")
@@ -187,7 +207,16 @@ def compact(host,entry,report):
              requests_failed=rt.get("metrics",{}).get("errors"),
              util60=meter.get("averages") if meter.get("complete") else None,
              breaches=meter.get("breaches"),cost_s=report.get("elapsed_s"))
-    if verdict=="check-unit":
+    unit = dict(line.split("=",1) for line in (report.get("service") or "").splitlines() if "=" in line)
+    out["keepalive"]["autostart"] = {"enabled":"开","disabled":"关"}.get(unit.get("UnitFileState"),"未知")
+    if report.get("process_scan_incomplete"):
+        out["process_warning"]="进程权限不足，需复核"
+    if report.get("log_warning"):
+        out["log_warning"]=report["log_warning"]
+    if (out["keepalive"].get("policy")=="停用" and entry.get("keepalive",{}).get("start_confirmed")
+            and "UnitFileState=enabled" in (report.get("service") or "").splitlines()):
+        out["unit_warning"]="停用状态下仍有开机自启，核实归属"
+    if verdict in ("check-unit","enable-after-preflight"):
         out["unit_warning"]="review unit registration and startup policy"
     return {k:v for k,v in out.items() if v is not None}
 

@@ -223,42 +223,12 @@ class PendingRelease:
 pending = PendingRelease()
 
 
-def worker_tree(pid, worker):
-    """Only consult process lineage. Never signal a process discovered here."""
-    try:
-        for _ in range(32):
-            if pid == 1:
-                return False
-            if pid <= 0:
-                break
-            proc = Path("/proc") / str(pid)
-            argv = (proc/"cmdline").read_bytes().split(b"\0")
-            if worker.encode() in argv and b"worker" in argv:
-                return True
-            pid = int((proc/"stat").read_text().rsplit(")",1)[1].split()[1])
-    except (OSError, ValueError, IndexError):
-        pass
-    return None
-
-
-def competing_load(cards, worker):
-    try:
-        _, groups = batch()
-        if cards != tuple(CARDS):
-            return None
-        return {pid for group in groups for pid in group if worker_tree(pid, worker) is False}
-    except (KeyError, ValueError, IndexError, OSError, sp.SubprocessError):
-        return None
-
-
 def session():
     task = "npu-keepalive-" + uuid.uuid4().hex[:12]
     job = None
     outcome = "exit"
     progress = {}
     meter = Governor(CARDS,M['utilization'])
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    check, previous, due = None, set(), 0
     fence = None
     try:
         admission = coord("submit-acquire-preflight", task_id=task, agent_id="npu-keepalive-monitor",
@@ -308,18 +278,6 @@ def session():
                 coord("heartbeat", task_id=task, fence_token=fence, heartbeat_ttl_seconds=180)
                 next_heartbeat = time.monotonic() + 45
             now=time.monotonic()
-            # Keep the permit heartbeat independent of the slow device query.
-            if check is not None and check.done():
-                other = check.result()
-                if other and other.intersection(previous):
-                    log.info("Competing workload detected; draining own session")
-                    outcome = "drain"
-                    break
-                previous = other or set()
-                check = None
-                due = now + (2 if previous else 10)
-            if check is None and now >= due:
-                check = pool.submit(competing_load, tuple(CARDS), K["worker"])
             status=meter.get(now)
             if status["fresh"]:
                 last_good=now
@@ -340,12 +298,11 @@ def session():
             if now>=next_log:
                 log.info("NPU Util 60s cards=%s means=%s full=%s breaches=%s completed=%s",CARDS,
                          status.get("averages"),status.get("complete"),status.get("breaches"),progress.get("completed",0))
-                next_log=now+60
+                next_log=now+M.get("log_interval",300)
             stop.wait(0.4)
     except BrokenPipeError:
         log.info("Worker disconnected; applying normal idle window")
     finally:
-        pool.shutdown(wait=False)
         meter.close()
         if job is not None:
             try:
@@ -421,7 +378,9 @@ def watch():
                 failures = 0
                 delay = M.get("busy_interval",30)
             target = retry_wait(failures)
-            if state != last_state or now-last_report >= 60:
+            if zero and elapsed < target:
+                delay = min(INTERVAL, max(1, target-elapsed))
+            if state != last_state or now-last_report >= M.get("log_interval",300):
                 log.info("Zero-core window %ds/%ds on cards %s; state=%s",int(elapsed),target,CARDS,state)
                 last_report, last_state = now,state
             publish(state,elapsed=int(elapsed),threshold=target,failures=failures)
@@ -459,6 +418,7 @@ if __name__ == "__main__":
     if sys.argv[1:] != ["watch"]:
         raise SystemExit("Expected watch")
     configure(*settings.load(ROOT / "config.yaml"))
+    control.reconcile_boot()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     watch()
