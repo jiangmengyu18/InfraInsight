@@ -14,6 +14,13 @@ def run(*argv):
     return subprocess.check_output(argv, text=True, stderr=subprocess.DEVNULL, timeout=12).strip()
 
 
+def monitor_log_busy(pid):
+    # npu-smi children share the unit and can emit a burst of driver logs at startup.
+    recent=run("journalctl","_PID="+str(pid),"-b","--since=-10min",
+               "--no-pager","-q","-o","cat","-n","101")
+    return len(recent.splitlines())>100
+
+
 def summary(raw):
     devices={}
     pids={}
@@ -175,10 +182,8 @@ def main():
             result["rss_kib"] = int(re.search(r"VmRSS:\s*(\d+)", (proc/"status").read_text()).group(1))
         if pid and result["config_identity_matches"] and k.get("enabled") is True:
             try:
-                recent=run("journalctl","-u","npu-keepalive.service","-b","--since=-10min",
-                           "--no-pager","-q","-o","cat","-n","101")
-                if len(recent.splitlines())>100:
-                    result["log_warning"]="frequent service logging"
+                if monitor_log_busy(pid):
+                    result["log_warning"]="frequent monitor logging"
             except (OSError,subprocess.SubprocessError):
                 result["log_warning"]="journal unavailable"
         result["monitor_count"]=0

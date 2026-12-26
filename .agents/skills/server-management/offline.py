@@ -40,6 +40,11 @@ with patch.object(probe,"run",side_effect=["new-owned\nother-owned",
     discovered={}
     probe.personal(discovered,{"owner_tag":"owned","owner_mounts":["/private"]})
     assert discovered["personal"]==[["new-owned","abc","running"]]
+with patch.object(probe,"run",return_value="line\n"*100) as journal:
+    assert not probe.monitor_log_busy(123)
+    assert "_PID=123" in journal.call_args.args
+    journal.return_value+="line\n"
+    assert probe.monitor_log_busy(123)
 key="test-id"
 entry={"keepalive":dict(start_confirmed=True,enabled=True,machine_sha256=key,unit="npu-keepalive.service",monitor="/opt/npu-keepalive/monitor.py")}
 report=dict(machine_sha256=key,config_identity_matches=True,keepalive=entry["keepalive"],auto_recovery=True,monitor_count=0,worker_count=0,
