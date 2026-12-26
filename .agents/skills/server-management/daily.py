@@ -10,7 +10,8 @@ def decision(entry, report, expected_hashes):
         return "query-only: identity unknown"
     if k.get("machine_sha256") != report["machine_sha256"] or k.get("start_confirmed") is not True:
         return "query-only"
-    if k.get("enabled") is not True or k.get("paused") is True or report.get("paused") is True:
+    paused = report.get("paused") is True
+    if k.get("enabled") is not True or (k.get("paused") and not paused):
         return "query-only"
     if report.get("inspection_error") or not report.get("config_identity_matches"):
         return "check-configuration"
@@ -25,11 +26,25 @@ def decision(entry, report, expected_hashes):
         return "check-unit"
     if report.get("reserve_remaining",0)>0:
         return "reserved"
+    if paused:
+        if state.get("ActiveState") == "active":
+            rt = report.get("runtime", {})
+            if (state.get("SubState") == "running" and report.get("monitor") == k.get("monitor")
+                    and rt.get("phase") == "paused" and 0 <= report.get("runtime_age",999) < 25):
+                return "query-only"
+            return "check-pause"
+        if (report.get("auto_recovery") is True and state.get("ActiveState") == "inactive"
+                and state.get("MainPID") == "0" and report.get("pause_revision")):
+            return "monitor-only-after-preflight"
+        return "query-only"
     if state.get("ActiveState") == "active":
         if report.get("monitor") != k.get("monitor") or state.get("SubState") != "running":
             return "check-process"
         runtime=report.get("runtime",{})
-        if report.get("runtime_age",0)>100 or runtime.get("phase") in ("error","draining","releasing"):
+        if runtime.get("phase") in ("error","draining","releasing"):
+            return "check-progress"
+        if not runtime.get("phase") or not 0 <= report.get("runtime_age",999) < (
+                25 if runtime["phase"] in ("running","loading") else 100):
             return "check-progress"
         if runtime.get("missing"):
             return "check-cards"
@@ -51,7 +66,7 @@ def hashes():
             for name in ("monitor.py","worker.py","coordinator.py","settings.py","control.py","util.py")}
 
 
-def rank(reports, cards, hbm=0, model=None, container=None):
+def rank(reports, cards, hbm=0, model=None, container=None, soc=None):
     """Rank candidate groups. Reported free memory is never extrapolated."""
     if cards<1 or hbm<0:
         raise ValueError("invalid request")
@@ -62,13 +77,19 @@ def rank(reports, cards, hbm=0, model=None, container=None):
             continue
         if model and live.get("model")!=model or container and live.get("container")!=container:
             continue
+        if report.get("reserve_remaining",0)>0 or report.get("runtime",{}).get("phase")=="reserved":
+            continue
         free,held=[],[]
         for i,d in sorted(report.get("devices",{}).items(),key=lambda x:int(x[0])):
+            if soc and d.get("name","").casefold()!=soc.casefold():
+                continue
             if d.get("health")!="OK" or d.get("hbm_free_mb",-1)<hbm:
                 continue
             if d.get("processes")==0 and d.get("util")==0:
                 free.append(int(i))
-            elif d.get("owned") and report.get("runtime_age",999)<25:
+            elif (d.get("owned") and 0 <= report.get("runtime_age",999)<25
+                  and not report.get("paused") and report.get("config_identity_matches")
+                  and isinstance(live,dict) and live.get("enabled") is True and live.get("start_confirmed") is True):
                 held.append(int(i))
         for cost,ids in enumerate((free,held)):
             if len(ids)>=cards:
@@ -94,13 +115,13 @@ def keepalive_status(entry, report):
         return "身份变化，仅查询", service
     if k.get("machine_sha256") != identity or k.get("start_confirmed") is not True or k.get("enabled") is not True:
         return "未启用", service
-    if k.get("paused") or report.get("paused"):
-        return "已暂停", service
     live = report.get("keepalive")
     if not report.get("config_identity_matches") or not isinstance(live, dict):
         return "已授权，配置待核实", service
     if live.get("enabled") is not True or live.get("start_confirmed") is not True:
         return "远端未启用", service
+    if k.get("paused") or report.get("paused"):
+        return "已暂停", service
     return "已启用", service
 
 
@@ -110,19 +131,34 @@ def service_summary(entry, report, management, service):
     if management == "未启用" and k.get("start_confirmed") is True and k.get("machine_sha256") == report.get("machine_sha256"):
         policy = "停用"
     summary = {"monitor": service, "stress": "未知"}
+    if management == "未启用" and not policy:
+        if service == "运行中":
+            summary["note"] = "未接管"
+        else:
+            summary["policy"] = "停用"
+            if service != "未启动":
+                summary["note"] = "未接管"
+        return summary
     if not policy:
-        summary["note"] = "未接管" if management == "未启用" else management
+        summary["note"] = management + ("，未接管" if service=="运行中" else "")
         return summary
     summary["policy"] = policy
     if service != "运行中":
+        devices = report.get("devices", {})
+        ids = report.get("device", {}).get("device_ids", [])
+        if service == "未启动" and ids and all(
+                devices.get(str(i),devices.get(i,{})).get("processes")==0 for i in ids):
+            summary["stress"] = "无占卡"
         return summary
+    if policy == "停用":
+        summary["warning"] = "监控仍在运行，请核实归属"
     if not k.get("monitor") or report.get("monitor") != k["monitor"]:
         summary["monitor"] = "待核实"
         return summary
     age = report.get("runtime_age")
-    if not isinstance(age, (float, int)) or not 0 <= age < 25:
-        return summary
     phase = report.get("runtime", {}).get("phase")
+    if not isinstance(age, (float, int)) or not 0 <= age < (100 if phase in ("idle","busy") else 25):
+        return summary
     summary["stress"] = {
         "idle": "等待空闲", "busy": "业务避让", "reserved": "已预留",
         "paused": "已暂停", "loading": "加载中", "running": "压测中",
@@ -130,6 +166,8 @@ def service_summary(entry, report, management, service):
     }.get(phase, "未知")
     if policy != "自动" and phase in ("running", "loading"):
         summary["warning"] = "压测仍在运行，请核实"
+    if policy=="暂停" and phase not in ("paused","draining","releasing","loading","running"):
+        summary["warning"]="暂停状态不一致，请核实"
     return summary
 
 
@@ -137,9 +175,12 @@ def compact(host,entry,report):
     verdict=decision(entry,report,hashes())
     management,service=keepalive_status(entry,report)
     rt=report.get("runtime",{}) if management=="已启用" else {}
+    if (service!="运行中" or report.get("monitor")!=entry.get("keepalive",{}).get("monitor")
+            or not 0 <= report.get("runtime_age",999)<25):
+        rt={}
     meter=rt.get("governor",{})
     out=dict(host=host,time=report.get("time"),workdir=report.get("workdir"),
-             containers=report.get("personal"),status=verdict,
+             containers=report.get("personal"),container_warning=report.get("personal_status"),status=verdict,
              keepalive=service_summary(entry,report,management,service),
              phase=rt.get("phase"),model=rt.get("model"),cards=rt.get("cards"),
              cases=rt.get("case_set"),completed=rt.get("metrics",{}).get("completed"),
@@ -178,6 +219,7 @@ if __name__ == "__main__":
     parser.add_argument("--hbm-mb",type=int,default=0)
     parser.add_argument("--model")
     parser.add_argument("--container")
+    parser.add_argument("--soc",help="Exact device name reported by the target")
     parser.add_argument("--history",type=Path)
     parser.add_argument("--action")
     parser.add_argument("--compact",action="store_true")
@@ -187,7 +229,7 @@ if __name__ == "__main__":
     hosts=json.loads(registry.read_text(encoding="utf-8")) if registry.exists() else {}
     data=json.load(sys.stdin)
     if args.cards is not None:
-        print(json.dumps(rank(data,args.cards,args.hbm_mb,args.model,args.container)))
+        print(json.dumps(rank(data,args.cards,args.hbm_mb,args.model,args.container,args.soc)))
     else:
         if not args.host:
             parser.error("Missing host")

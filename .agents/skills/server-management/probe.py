@@ -56,7 +56,14 @@ def personal(result,spec):
     directory=spec.get("workdir","")
     if directory:
         result["workdir"]=directory if Path(directory).is_dir() else None
-    names=spec.get("personal_containers",[])
+    names=list(spec.get("personal_containers",[]))
+    tag=spec.get("owner_tag")
+    if tag and spec.get("owner_mounts") and re.fullmatch(r"[A-Za-z0-9_.-]+",tag):
+        try:
+            candidates=run("docker","ps","-a","--filter","name="+re.escape(tag),"--format","{{.Names}}")
+            names.extend(n for n in candidates.splitlines() if tag in n and n not in names)
+        except (OSError,subprocess.SubprocessError):
+            result["personal_status"]="discovery incomplete"
     if not names:
         return
     result["personal"]=[]
@@ -68,8 +75,8 @@ def personal(result,spec):
         for line in run("docker","inspect","--format",fmt,*names).splitlines():
             name,image,status,mounts=line.split(" ",3)
             name=name.lstrip("/")
-            if (name in names and spec.get("owner_tag") in name
-                    and any(m["Source"] in spec["owner_mounts"] for m in json.loads(mounts))):
+            if (name in names and tag and tag in name
+                    and any(m.get("Source") in spec.get("owner_mounts",[]) for m in json.loads(mounts))):
                 result["personal"].append([name,image.removeprefix("sha256:")[:12],status])
     except (OSError,subprocess.SubprocessError):
         result["personal_status"]="reconcile names and mounts"
@@ -113,15 +120,15 @@ def main():
     except OSError:
         fp = None
     result["machine_sha256"] = fp
+    try:
+        result["driver"]=Path("/usr/local/Ascend/driver/version.info").read_text().splitlines()[0]
+    except (OSError,IndexError):
+        pass
     if not fp or sys.argv[1:2] != [fp]:
         result["keepalive"] = "unconfirmed or different host"
         return result
     personal(result,spec)
     root = Path("/opt/npu-keepalive")
-    try:
-        result["driver"]=Path("/usr/local/Ascend/driver/version.info").read_text().splitlines()[0]
-    except (OSError,IndexError):
-        pass
     try:
         import yaml
         cfg = yaml.safe_load((root/"config.yaml").read_text())
@@ -140,7 +147,9 @@ def main():
         pid = int(dict(l.split("=",1) for l in result["service"].splitlines())["MainPID"])
         ctl=json.loads((root/"control.json").read_text()) if (root/"control.json").exists() else {}
         result["paused"]=bool(ctl.get("paused"))
-        result["reserve_remaining"]=max(0,round(ctl.get("until",0)-time.time()))
+        if result["paused"] and re.fullmatch("[a-f0-9]{32}",str(ctl.get("revision",""))):
+            result["pause_revision"]=ctl["revision"]
+        result["reserve_remaining"]=max(0,ctl.get("until",0)-time.time())
         result["case_set"]=k.get("case_set")
         result["cases"]=k.get("case_tags")
         result["limits"]=cfg["monitor"].get("utilization")

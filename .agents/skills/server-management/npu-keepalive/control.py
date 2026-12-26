@@ -28,8 +28,9 @@ def write(name, data):
     os.replace(f.name, ROOT/name)
 
 
-def state(now=None):
-    ctl = read("control.json")
+def state(now=None, ctl=None):
+    if ctl is None:
+        ctl = read("control.json")
     if ctl.get("paused"):
         return "paused"
     if ctl.get("until", 0) > (time.time() if now is None else now):
@@ -41,18 +42,23 @@ def interrupted(task):
     return state() != "auto" or read("control.json").get("drain") == task
 
 
+def paused_revision(ctl, revision):
+    return bool(revision and ctl.get("revision") == revision and ctl.get("paused") is True
+                and ctl.get("until",0) <= time.time())
+
+
 def change(command, until=None):
     old = read("control.json")
     now = time.time()
     ctl = dict(old, revision=uuid.uuid4().hex, updated=now)
     if command == "pause":
-        ctl.update(paused=True, until=0)
+        ctl.update(paused=True)
     elif command == "resume":
-        ctl.update(paused=False, until=0, drain=None)
+        ctl.update(paused=False, drain=None)
     elif command == "reserve":
-        if old.get("paused") or until is None or not until > now:
+        if old.get("paused") or until is None or not now < until < float("inf"):
             raise ValueError("reservation must end in future and cannot override pause")
-        ctl.update(until=until)
+        ctl.update(until=max(old.get("until",0),until))
     elif command == "drain":
         live = read("runtime.json")
         if live.get("phase") not in ("loading","running") or not live.get("task") or now-live["ts"] > 90:
@@ -66,7 +72,8 @@ def change(command, until=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command",choices=("status","pause","resume","drain","reserve"))
+    parser.add_argument("command",choices=("status","pause","resume","drain","reserve","check-pause"))
+    parser.add_argument("--revision")
     when = parser.add_mutually_exclusive_group()
     when.add_argument("--minutes",type=int)
     when.add_argument("--until",help="ISO time with UTC offset")
@@ -88,5 +95,10 @@ if __name__ == "__main__":
             end = time.time()+60*a.minutes
         with (ROOT/"control.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            if a.command == "check-pause":
+                if not paused_revision(read("control.json"),a.revision):
+                    raise SystemExit("Pause changed or reservation active")
+                print("OK")
+                raise SystemExit(0)
             change(a.command, end)
     print(json.dumps(dict(mode=state(), control=read("control.json"), runtime=read("runtime.json"))))

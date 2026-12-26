@@ -169,15 +169,24 @@ def effects(rows,changes):
             tokens=[r["metrics"]["observed_token_delta"] for r in batch
                     if r["metrics"].get("token_intervals") and "observed_token_delta" in r["metrics"]]
             elapsed=[r["seconds"] for r in batch if "seconds" in r]
+            complete_tokens = bool(n and len(tokens)==len(batch))
             return {"rounds":len(batch),"calls":calls,"requests":n,
+                    "calls_per_request":round(calls/n,2) if n else None,
+                    "tokens_per_request":round(sum(tokens)/n,2) if complete_tokens else None,
+                    "seconds_per_round":round(sum(elapsed)/len(batch),2) if batch and len(elapsed)==len(batch) else None,
                     "observed_tokens":sum(tokens) if tokens else None,
                     "token_rounds":len(tokens),
                     "maintenance_seconds":round(sum(elapsed),2) if elapsed else None,
                     "repeat_pct":round(100*repeats/calls,2) if calls>=10 else None,
                     "possible_errors":sum(r["events"].get("possible_errors",0) for r in batch)}
         left,right=stats(before),stats(after)
-        out[sha[:10]]={"before":left,"after":right,
-                       "insufficient":left["repeat_pct"] is None or right["repeat_pct"] is None}
+        insufficient = any(x["repeat_pct"] is None or x["rounds"]<2 or x["requests"]<5
+                           for x in (left,right))
+        fields=("calls_per_request","tokens_per_request","seconds_per_round","repeat_pct")
+        delta={} if insufficient else {key:round(right[key]-left[key],2) for key in fields
+                                        if left[key] is not None and right[key] is not None}
+        out[sha[:10]]={"before":left,"after":right,"insufficient":insufficient,
+                       "delta":delta,"review":[key for key,value in delta.items() if value>0]}
     return out
 
 

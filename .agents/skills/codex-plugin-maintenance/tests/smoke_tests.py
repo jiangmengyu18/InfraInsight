@@ -222,7 +222,20 @@ class Tests(unittest.TestCase):
         windows=q.effects(rows,{"abc":2.5})["abc"]
         self.assertEqual(windows["before"]["rounds"],1)
         self.assertIsNone(windows["before"]["observed_tokens"])
-        self.assertFalse(windows["insufficient"])
+        self.assertTrue(windows["insufficient"])
+        self.assertEqual(windows["delta"],{})
+        batches=[row(i) for i in range(1,8)]
+        for r in batches:
+            r["events"]["user_events"]=5
+            r["seconds"]=10
+            r["metrics"].update(token_intervals=1,observed_token_delta=100)
+        latest=q.effects(batches,{"abc":3.5})["abc"]
+        self.assertFalse(latest["insufficient"])
+        self.assertEqual(latest["after"]["calls_per_request"],2)
+        self.assertEqual(latest["delta"]["tokens_per_request"],0)
+        self.assertIn("repeat_pct",latest["review"])
+        batches[-1]["metrics"].pop("token_intervals")
+        self.assertNotIn("tokens_per_request",q.effects(batches,{"abc":3.5})["abc"]["delta"])
         self.assertEqual(windows["after"]["rounds"],1)
         self.assertEqual(windows["after"]["repeat_pct"],40)
 

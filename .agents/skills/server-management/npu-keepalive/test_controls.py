@@ -28,7 +28,38 @@ with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder))
     else:
         raise AssertionError("pause overridden")
     c.change("resume")
+    assert c.state(now)=="reserved" and c.state(now+61)=="auto"
+    c.write("control.json",{})
+    pause=c.change("pause")
+    assert c.paused_revision(pause,pause["revision"])
+    assert not c.paused_revision(pause,"old")
+    assert not c.paused_revision(dict(pause,until=now+60),pause["revision"])
+    c.change("resume")
     assert c.state()=="auto"
+    with patch.object(m,"batch",return_value=([],((10,11,12),))), patch.object(
+            m,"worker_tree",side_effect=[True,False,None]):
+        assert m.competing_load(tuple(m.CARDS),"worker")=={11}
+    # Exercise the real watch loop while the persisted pause outlives a report.
+    import sys, types
+    from contextlib import ExitStack
+    clock = [0]
+    updates = []
+    c.change("pause")
+    fake_lock = types.SimpleNamespace(LOCK_EX=1,LOCK_NB=2,flock=lambda *args:None)
+    stop = types.SimpleNamespace(is_set=lambda: clock[0]>=50,
+                                 wait=lambda delay: clock.__setitem__(0,clock[0]+delay))
+    with ExitStack() as stack:
+        stack.enter_context(patch.dict(sys.modules,fcntl=fake_lock))
+        stack.enter_context(patch.object(m,"ROOT",Path(folder)))
+        stack.enter_context(patch.object(m,"stop",stop))
+        stack.enter_context(patch.object(m.time,"monotonic",side_effect=lambda:clock[0]))
+        stack.enter_context(patch.object(m,"coord",return_value={"coordination_epoch":"test"}))
+        stack.enter_context(patch.object(m,"publish",side_effect=lambda phase,**kw:updates.append((phase,clock[0]))))
+        job=stack.enter_context(patch.object(m,"session"))
+        m.watch()
+        job.assert_not_called()
+        assert updates==[("paused",i) for i in (0,15,30,45)],updates
+    c.change("resume")
     event={}
     m.receive(io.BytesIO(b'KEEPALIVE {"completed":10,"last_ok":20}\n'),event)
     assert event["completed"]==10
