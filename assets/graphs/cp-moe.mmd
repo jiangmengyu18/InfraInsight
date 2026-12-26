@@ -1,0 +1,31 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    MoEIn["MoEIn"] -->|"MoEIn: [S,D]"| G["GateLinear"]
+    G -->|"RouterLogits: [S,E]"| T["TopKRouter"]
+    T -->|"ExpertIDs: [S,Km]"| D["Dispatch"]
+    MoEIn -->|"MoEIn: [S,D]"| D
+    D -->|"RoutedRows: [S×Km,D]"| F["RoutedExperts"]
+    F -->|"ExpertRows: [S×Km,D]"| C["Combine"]
+    T -->|"RouteWeights: [S,Km]"| C
+    C -->|"RoutedOut: [S,D]"| A["Add"]
+    MoEIn -->|"MoEIn: [S,D]"| H["SharedExpert"]
+    MoEIn -->|"MoEIn: [S,D]"| L["Linear"]
+    L -->|"SharedLogit: [S,1]"| I["Sigmoid"]
+    H -->|"SharedRows: [S,D]"| M["Mul"]
+    I -->|"SharedGate: [S,1]"| M
+    M -->|"SharedOut: [S,D]"| A
+    A -->|"MoEOut: [S,D]"| MoEOut["MoEOut"]
+    class MoEIn aux
+    class G aux
+    class T core
+    class D aux
+    class F hot
+    class C aux
+    class A aux
+    class H core
+    class L aux
+    class I aux
+    class M aux
+    class MoEOut aux

@@ -1234,5 +1234,280 @@
         "projection"
       ]
     }
+  },
+  "cp-series": {
+    "title": "MiniCPM-o 5.5 · 输入、生成与语音交付",
+    "note": "从 DuplexThinker 开始，沿两条输出分支查看哪些内容交给用户、哪些内容进入语音合成。",
+    "links": [
+      {
+        "id": "T",
+        "op": "DuplexThinker",
+        "to": "cp-overview",
+        "kind": "展开"
+      },
+      {
+        "id": "L",
+        "op": "Talker",
+        "to": "cp-talker",
+        "kind": "展开"
+      },
+      {
+        "id": "W",
+        "op": "Code2Wav",
+        "to": "cp-wave",
+        "kind": "展开"
+      }
+    ],
+    "details": {
+      "F": [
+        "SpeechBridge",
+        "bridge"
+      ],
+      "E": [
+        "SlotParser",
+        "tools"
+      ]
+    }
+  },
+  "cp-overview": {
+    "title": "DuplexThinker · Unit 追加与自回归输出",
+    "note": "先看音视频如何进入同一序列，再沿 DecoderStack 查看逐层计算。",
+    "links": [
+      {
+        "id": "B",
+        "op": "DecoderStack",
+        "to": "cp-stack",
+        "kind": "展开"
+      },
+      {
+        "id": "A",
+        "op": "AudioEncoder",
+        "to": "cp-audio",
+        "kind": "展开"
+      }
+    ],
+    "details": {
+      "V": [
+        "VisionEncoder",
+        "vision"
+      ],
+      "J": [
+        "SlotPack",
+        "slots"
+      ],
+      "C": [
+        "Canvas",
+        "canvas"
+      ],
+      "M": [
+        "UnitSampler",
+        "decision"
+      ],
+      "H": [
+        "LMHead",
+        "parameters"
+      ]
+    },
+    "caller": "DuplexThinker"
+  },
+  "cp-audio": {
+    "title": "AudioEncoder · 流式 Mel 与历史 K/V",
+    "note": "点击 MiniCPMWhisperEncoder，比较首次输入、历史命中和缓存重置时的可见范围。",
+    "links": [],
+    "details": {
+      "W": [
+        "MiniCPMWhisperEncoder",
+        "audio-mask"
+      ],
+      "F": [
+        "MelProcessor",
+        "audio"
+      ],
+      "Y": [
+        "AvgPool1d",
+        "audio"
+      ]
+    },
+    "caller": "AudioEncoder"
+  },
+  "cp-stack": {
+    "title": "DecoderStack · 多层调用与输出选择",
+    "note": "沿 DecoderLayer 查看层内计算，再对照最后一行与整段语义行的不同用途。",
+    "links": [
+      {
+        "id": "B",
+        "op": "DecoderLayer",
+        "to": "cp-block",
+        "kind": "展开"
+      }
+    ],
+    "details": {
+      "R": [
+        "AlignRows",
+        "bridge"
+      ],
+      "N": [
+        "RMSNorm",
+        "parameters"
+      ]
+    },
+    "caller": "DecoderStack"
+  },
+  "cp-block": {
+    "title": "DecoderLayer · 混合层与两次残差",
+    "note": "点击 LayerMixer 查看两类层，点击 SparseMoE 查看相同的专家计算路径。",
+    "links": [
+      {
+        "id": "M",
+        "op": "LayerMixer",
+        "to": "cp-mixer",
+        "kind": "展开"
+      },
+      {
+        "id": "E",
+        "op": "SparseMoE",
+        "to": "cp-moe",
+        "kind": "展开"
+      }
+    ],
+    "details": {},
+    "caller": "DecoderLayer"
+  },
+  "cp-mixer": {
+    "title": "LayerMixer · 按层配置二选一",
+    "note": "选择一类 Mixer，比较它读取的历史状态和输入坐标。",
+    "links": [
+      {
+        "id": "G",
+        "op": "GatedDeltaNet",
+        "to": "cp-gdn",
+        "kind": "展开"
+      },
+      {
+        "id": "F",
+        "op": "FullAttention",
+        "to": "cp-attn",
+        "kind": "展开"
+      }
+    ],
+    "details": {
+      "S": [
+        "Select",
+        "layers"
+      ]
+    },
+    "caller": "LayerMixer"
+  },
+  "cp-gdn": {
+    "title": "GatedDeltaNet · 卷积与递归状态",
+    "note": "从 ConvPast 与 DeltaPast 两个入口追踪历史如何影响当前输出。",
+    "links": [],
+    "details": {
+      "R": [
+        "GatedDeltaRule",
+        "linear"
+      ],
+      "C": [
+        "CausalConv1d",
+        "linear"
+      ],
+      "F": [
+        "GateParameters",
+        "linear"
+      ]
+    },
+    "caller": "GatedDeltaNet"
+  },
+  "cp-attn": {
+    "title": "Full Attention · Q/K 归一化、旋转与因果读取",
+    "note": "点击 Attention，切换首次 Prefill、下一 Unit 追加和单 token Decode。",
+    "links": [],
+    "details": {
+      "A": [
+        "Attention",
+        "mask"
+      ],
+      "R": [
+        "RoPE",
+        "canvas"
+      ],
+      "W": [
+        "KVCache",
+        "cache"
+      ],
+      "P": [
+        "QKVProjection",
+        "parameters"
+      ]
+    },
+    "caller": "FullAttention"
+  },
+  "cp-moe": {
+    "title": "SparseMoE · 路由分派与共享分支",
+    "note": "从 RouterLogits 追踪 TopKRouter 的两项输出，再看专家结果如何与共享分支相加。",
+    "links": [],
+    "details": {
+      "T": [
+        "TopKRouter",
+        "routing"
+      ],
+      "F": [
+        "RoutedExperts",
+        "parameters"
+      ],
+      "H": [
+        "SharedExpert",
+        "routing"
+      ]
+    },
+    "caller": "SparseMoE"
+  },
+  "cp-talker": {
+    "title": "Talker · Spoken 条件与 Codec Decode",
+    "note": "从 SpokenIDs 和 SpokenStates 两路输入开始，点击 LlamaModel 查看语音序列的因果边界。",
+    "links": [],
+    "details": {
+      "L": [
+        "LlamaModel",
+        "talk-mask"
+      ],
+      "C": [
+        "Concat",
+        "bridge"
+      ],
+      "Z": [
+        "Normalize",
+        "bridge"
+      ],
+      "S": [
+        "Sample",
+        "talker"
+      ]
+    },
+    "caller": "Talker"
+  },
+  "cp-wave": {
+    "title": "Code2Wav · S3 Code 到 24 kHz 波形",
+    "note": "沿 Pending 查看新 Code 到达后何时能输出波形。",
+    "links": [],
+    "details": {
+      "W": [
+        "Window",
+        "wave"
+      ],
+      "F": [
+        "Flow",
+        "wave"
+      ],
+      "H": [
+        "CausalHiFT",
+        "wave"
+      ],
+      "P": [
+        "PadLeft",
+        "wave"
+      ]
+    },
+    "caller": "Code2Wav"
   }
 }

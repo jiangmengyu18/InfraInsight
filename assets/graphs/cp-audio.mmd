@@ -1,0 +1,22 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    PCM["PCM"] -->|"PCM: [16000]"| F["MelProcessor"]
+    F -->|"Mel: [1,F,M]"| W["MiniCPMWhisperEncoder"]
+    Cache["AudioPast"] -.->|"AudioPast: [1,Ha,Pa,da]"| W
+    W -->|"AudioStates: [1,Qa,Da]"| P["MultiModalProjector"]
+    P -->|"ProjectedAudio: [1,Qa,D]"| X["Transpose"]
+    X -->|"AudioChannels: [1,D,Qa]"| Y["AvgPool1d"]
+    Y -->|"PooledAudio: [1,D,A]"| Z["Transpose"]
+    Z -->|"AudioRows: [A,D]"| AudioRows["AudioRows"]
+    class PCM aux
+    class F core
+    class W hot
+    class Cache aux
+    class P aux
+    class X aux
+    class Y core
+    class Z aux
+    class AudioRows aux
+    linkStyle 2 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

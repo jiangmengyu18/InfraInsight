@@ -1,0 +1,36 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    SpokenIDs["SpokenIDs"] -->|"SpokenIDs: [N]"| E["Embedding"]
+    SpokenStates["SpokenStates"] -->|"SpokenStates: [N,D]"| P["Linear"]
+    P -->|"SemanticIn: [N,Dt]"| R["ReLU"]
+    R -->|"Positive: [N,Dt]"| Q["Linear"]
+    Q -->|"Projected: [N,Dt]"| Z["Normalize"]
+    Z -->|"Semantic: [N,Dt]"| A["Add"]
+    E -->|"TextEmb: [N,Dt]"| A
+    A -->|"SpeechRows: [N,Dt]"| C["Concat"]
+    AudioBOS["AudioBOS"] -->|"AudioBOS: [1,Dt]"| C
+    C -->|"Condition: [N+1,Dt]"| L["LlamaModel"]
+    PreviousCodes["PreviousCodes"] -.->|"PreviousCodes: [Cprev]"| B["CodeEmbedding"]
+    B -->|"CodeRows: [Cprev,Dt]"| L
+    L -->|"LastHidden: [1,Dt]"| H["HeadCode"]
+    H -->|"CodeLogits: [1,Va]"| S["Sample"]
+    S -->|"Codes: [C]"| Codes["Codes"]
+    class SpokenIDs aux
+    class E aux
+    class SpokenStates aux
+    class P aux
+    class R aux
+    class Q aux
+    class Z core
+    class A aux
+    class C core
+    class AudioBOS aux
+    class L hot
+    class PreviousCodes aux
+    class B aux
+    class H aux
+    class S core
+    class Codes aux
+    linkStyle 10 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

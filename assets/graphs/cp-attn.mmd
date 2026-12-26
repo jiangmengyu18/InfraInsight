@@ -1,0 +1,39 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    MixIn["MixIn"] -->|"MixIn: [S,D]"| P["QKVProjection"]
+    P -->|"PackedQKV: [S,2dQ+2dK]"| X["Split"]
+    X -->|"Query: [S,Hq,d]"| Q["RMSNorm"]
+    X -->|"Key: [S,Hk,d]"| K["RMSNorm"]
+    Q -->|"NormQ: [S,Hq,d]"| R["RoPE"]
+    K -->|"NormK: [S,Hk,d]"| R
+    Positions["Positions"] -->|"Positions: [3,S]"| R
+    R -->|"RotQ: [S,Hq,d]"| A["Attention"]
+    R -->|"RotK: [S,Hk,d]"| W["KVCache"]
+    X -->|"Value: [S,Hk,d]"| W
+    PastKey["PastKey"] -.->|"PastKey: [T,Hk,d]"| W
+    PastValue["PastValue"] -.->|"PastValue: [T,Hk,d]"| W
+    W -->|"VisibleKey: [T+S,Hk,d]"| A
+    W -->|"VisibleValue: [T+S,Hk,d]"| A
+    A -->|"Context: [S,dQ]"| M["Mul"]
+    X -->|"Gate: [S,dQ]"| I["Sigmoid"]
+    I -->|"OutputGate: [S,dQ]"| M
+    M -->|"GatedContext: [S,dQ]"| O["OProj"]
+    O -->|"MixOut: [S,D]"| MixOut["MixOut"]
+    class MixIn aux
+    class P core
+    class X aux
+    class Q aux
+    class K aux
+    class R core
+    class Positions aux
+    class A hot
+    class W core
+    class PastKey aux
+    class PastValue aux
+    class M aux
+    class I aux
+    class O aux
+    class MixOut aux
+    linkStyle 10,11 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

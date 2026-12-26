@@ -1,0 +1,30 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    MixIn["MixIn"] -->|"MixIn: [S,D]"| P["InProjQKVZ"]
+    P -->|"QKVZ: [S,2K+2Vg]"| X["Split"]
+    X -->|"GdnQKV: [S,2K+Vg]"| C["CausalConv1d"]
+    ConvPast["ConvPast"] -.->|"ConvPast: [2K+Vg,k−1]"| C
+    C -->|"ConvRows: [S,2K+Vg]"| R["GatedDeltaRule"]
+    MixIn -->|"MixIn: [S,D]"| B["InProjBA"]
+    B -->|"BA: [S,2Hv]"| F["GateParameters"]
+    F -->|"DecayBeta: [S,2Hv]"| R
+    DeltaPast["DeltaPast"] -.->|"DeltaPast: [Hv,dk,dv]"| R
+    R -->|"DeltaRows: [S,Vg]"| N["RMSNormGated"]
+    X -->|"GateZ: [S,Vg]"| N
+    N -->|"GatedRows: [S,Vg]"| O["OutProj"]
+    O -->|"MixOut: [S,D]"| MixOut["MixOut"]
+    class MixIn aux
+    class P aux
+    class X aux
+    class C core
+    class ConvPast aux
+    class R hot
+    class B aux
+    class F core
+    class DeltaPast aux
+    class N aux
+    class O aux
+    class MixOut aux
+    linkStyle 3,8 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

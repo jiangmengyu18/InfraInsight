@@ -112,6 +112,11 @@ def render(model, listing, seen):
 
 
 def refresh(html):
+    # Source-only reports have symbolic matrices, never a checkpoint inventory.
+    if '<meta name="weight-evidence" content="source-only">' in html:
+        assert '<!-- core ' not in html and 'assets/weights/' not in html
+        assert 'id="parameters"' in html and '逻辑权重 Shape' in html and '待核验' in html
+        return html
     seen = set()
     model = re.search(r"<!-- core (hy|vi|mg|lb)\n", html)[1]
     html = re.sub(r'(<h4 id="weight-summary">.*?</h4>\s*)<div class="scroll"><table>.*?</table></div>',

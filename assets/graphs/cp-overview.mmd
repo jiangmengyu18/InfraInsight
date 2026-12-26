@@ -1,0 +1,30 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    Frame["Frame"] -->|"Frame: [H,W,3]"| V["VisionEncoder"]
+    PCM["PCM"] -->|"PCM: [16000]"| A["AudioEncoder"]
+    PromptIDs["PromptIDs"] -->|"PromptIDs: [P]"| E["Embedding"]
+    V -->|"VisionRows: [R,D]"| J["SlotPack"]
+    A -->|"AudioRows: [A,D]"| J
+    E -->|"TextRows: [P,D]"| J
+    J -->|"UnitInput: [S,D]"| B["DecoderStack"]
+    J -->|"SlotIDs: [S]"| C["Canvas"]
+    C -->|"Positions: [3,S]"| B
+    B -->|"UnitStates: [U,D]"| UnitStates["UnitStates"]
+    B -->|"TokenState: [1,D]"| H["LMHead"]
+    H -->|"Logits: [1,V]"| M["UnitSampler"]
+    M -->|"UnitIDs: [U]"| UnitIDs["UnitIDs"]
+    class Frame aux
+    class V core
+    class PCM aux
+    class A core
+    class PromptIDs aux
+    class E aux
+    class J core
+    class B hot
+    class C core
+    class UnitStates aux
+    class H core
+    class M core
+    class UnitIDs aux

@@ -2543,5 +2543,563 @@ const diagramIndex = {
         ]
       }
     ]
+  },
+  "cp-series": {
+    "title": "MiniCPM-o 5.5 · 输入、生成与语音交付",
+    "note": "从 DuplexThinker 开始，沿两条输出分支查看哪些内容交给用户、哪些内容进入语音合成。",
+    "links": [
+      {
+        "id": "T",
+        "op": "DuplexThinker",
+        "to": "cp-overview",
+        "kind": "展开",
+        "box": [
+          32.21062,
+          19.43049,
+          34.2703,
+          6.86767
+        ]
+      },
+      {
+        "id": "L",
+        "op": "Talker",
+        "to": "cp-talker",
+        "kind": "展开",
+        "box": [
+          53.33551,
+          55.61139,
+          20.61967,
+          6.86767
+        ]
+      },
+      {
+        "id": "W",
+        "op": "Code2Wav",
+        "to": "cp-wave",
+        "kind": "展开",
+        "box": [
+          49.24966,
+          73.70184,
+          28.79135,
+          6.86767
+        ]
+      },
+      {
+        "id": "F",
+        "op": "SpeechBridge",
+        "to": "bridge",
+        "kind": "说明",
+        "box": [
+          46.87258,
+          37.52094,
+          33.54553,
+          6.86767
+        ]
+      },
+      {
+        "id": "E",
+        "op": "SlotParser",
+        "to": "tools",
+        "kind": "说明",
+        "box": [
+          1.80574,
+          37.52094,
+          27.84616,
+          6.86767
+        ]
+      }
+    ]
+  },
+  "cp-overview": {
+    "title": "DuplexThinker · Unit 追加与自回归输出",
+    "note": "先看音视频如何进入同一序列，再沿 DecoderStack 查看逐层计算。",
+    "links": [
+      {
+        "id": "B",
+        "op": "DecoderStack",
+        "to": "cp-stack",
+        "kind": "展开",
+        "box": [
+          37.78722,
+          54.12054,
+          28.9832,
+          5.04305
+        ]
+      },
+      {
+        "id": "A",
+        "op": "AudioEncoder",
+        "to": "cp-audio",
+        "kind": "展开",
+        "box": [
+          37.71982,
+          14.26814,
+          29.11801,
+          5.04305
+        ]
+      },
+      {
+        "id": "V",
+        "op": "VisionEncoder",
+        "to": "vision",
+        "kind": "说明",
+        "box": [
+          1.55102,
+          14.26814,
+          29.57695,
+          5.04305
+        ]
+      },
+      {
+        "id": "J",
+        "op": "SlotPack",
+        "to": "slots",
+        "kind": "说明",
+        "box": [
+          41.40804,
+          27.55228,
+          21.74157,
+          5.04305
+        ]
+      },
+      {
+        "id": "C",
+        "op": "Canvas",
+        "to": "canvas",
+        "kind": "说明",
+        "box": [
+          55.39298,
+          40.83641,
+          19.824,
+          5.04305
+        ]
+      },
+      {
+        "id": "M",
+        "op": "UnitSampler",
+        "to": "decision",
+        "kind": "说明",
+        "box": [
+          53.4898,
+          80.68881,
+          26.50369,
+          5.04305
+        ]
+      },
+      {
+        "id": "H",
+        "op": "LMHead",
+        "to": "parameters",
+        "kind": "说明",
+        "box": [
+          56.2162,
+          67.40467,
+          21.05088,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "cp-audio": {
+    "title": "AudioEncoder · 流式 Mel 与历史 K/V",
+    "note": "点击 MiniCPMWhisperEncoder，比较首次输入、历史命中和缓存重置时的可见范围。",
+    "links": [
+      {
+        "id": "W",
+        "op": "MiniCPMWhisperEncoder",
+        "to": "audio-mask",
+        "kind": "说明",
+        "box": [
+          14.46602,
+          27.55228,
+          67.66694,
+          5.04305
+        ]
+      },
+      {
+        "id": "F",
+        "op": "MelProcessor",
+        "to": "audio",
+        "kind": "说明",
+        "box": [
+          2.33499,
+          14.26814,
+          42.75274,
+          5.04305
+        ]
+      },
+      {
+        "id": "Y",
+        "op": "AvgPool1d",
+        "to": "audio",
+        "kind": "说明",
+        "box": [
+          29.88177,
+          67.40467,
+          36.83544,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "cp-stack": {
+    "title": "DecoderStack · 多层调用与输出选择",
+    "note": "沿 DecoderLayer 查看层内计算，再对照最后一行与整段语义行的不同用途。",
+    "links": [
+      {
+        "id": "B",
+        "op": "DecoderLayer",
+        "to": "cp-block",
+        "kind": "展开",
+        "box": [
+          25.86283,
+          23.72188,
+          49.28883,
+          8.38446
+        ]
+      },
+      {
+        "id": "R",
+        "op": "AlignRows",
+        "to": "bridge",
+        "kind": "说明",
+        "box": [
+          56.18885,
+          67.89366,
+          41.16782,
+          8.38446
+        ]
+      },
+      {
+        "id": "N",
+        "op": "RMSNorm",
+        "to": "parameters",
+        "kind": "说明",
+        "box": [
+          30.24084,
+          45.80777,
+          40.5328,
+          8.38446
+        ]
+      }
+    ]
+  },
+  "cp-block": {
+    "title": "DecoderLayer · 混合层与两次残差",
+    "note": "点击 LayerMixer 查看两类层，点击 SparseMoE 查看相同的专家计算路径。",
+    "links": [
+      {
+        "id": "M",
+        "op": "LayerMixer",
+        "to": "cp-mixer",
+        "kind": "展开",
+        "box": [
+          19.59808,
+          27.55228,
+          30.79631,
+          5.04305
+        ]
+      },
+      {
+        "id": "E",
+        "op": "SparseMoE",
+        "to": "cp-moe",
+        "kind": "展开",
+        "box": [
+          20.17508,
+          67.40467,
+          31.7884,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "cp-mixer": {
+    "title": "LayerMixer · 按层配置二选一",
+    "note": "选择一类 Mixer，比较它读取的历史状态和输入坐标。",
+    "links": [
+      {
+        "id": "G",
+        "op": "GatedDeltaNet",
+        "to": "cp-gdn",
+        "kind": "展开",
+        "box": [
+          1.90919,
+          30.44619,
+          36.84517,
+          10.76115
+        ]
+      },
+      {
+        "id": "F",
+        "op": "FullAttention",
+        "to": "cp-attn",
+        "kind": "展开",
+        "box": [
+          54.09922,
+          30.44619,
+          32.70424,
+          10.76115
+        ]
+      },
+      {
+        "id": "S",
+        "op": "Select",
+        "to": "layers",
+        "kind": "说明",
+        "box": [
+          37.90697,
+          58.79265,
+          22.19995,
+          10.76115
+        ]
+      }
+    ]
+  },
+  "cp-gdn": {
+    "title": "GatedDeltaNet · 卷积与递归状态",
+    "note": "从 ConvPast 与 DeltaPast 两个入口追踪历史如何影响当前输出。",
+    "links": [
+      {
+        "id": "R",
+        "op": "GatedDeltaRule",
+        "to": "linear",
+        "kind": "说明",
+        "box": [
+          40.39925,
+          54.12054,
+          20.89933,
+          5.04305
+        ]
+      },
+      {
+        "id": "C",
+        "op": "CausalConv1d",
+        "to": "linear",
+        "kind": "说明",
+        "box": [
+          7.33453,
+          40.83641,
+          19.75198,
+          5.04305
+        ]
+      },
+      {
+        "id": "F",
+        "op": "GateParameters",
+        "to": "linear",
+        "kind": "说明",
+        "box": [
+          40.45672,
+          40.83641,
+          21.34395,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "cp-attn": {
+    "title": "Full Attention · Q/K 归一化、旋转与因果读取",
+    "note": "点击 Attention，切换首次 Prefill、下一 Unit 追加和单 token Decode。",
+    "links": [
+      {
+        "id": "A",
+        "op": "Attention",
+        "to": "mask",
+        "kind": "说明",
+        "box": [
+          34.26046,
+          63.75121,
+          11.73904,
+          3.98445
+        ]
+      },
+      {
+        "id": "R",
+        "op": "RoPE",
+        "to": "canvas",
+        "kind": "说明",
+        "box": [
+          19.10893,
+          42.75996,
+          9.42457,
+          3.98445
+        ]
+      },
+      {
+        "id": "W",
+        "op": "KVCache",
+        "to": "cache",
+        "kind": "说明",
+        "box": [
+          51.6656,
+          53.25559,
+          12.09851,
+          3.98445
+        ]
+      },
+      {
+        "id": "P",
+        "op": "QKVProjection",
+        "to": "parameters",
+        "kind": "说明",
+        "box": [
+          29.86618,
+          11.27308,
+          16.00363,
+          3.98445
+        ]
+      }
+    ]
+  },
+  "cp-moe": {
+    "title": "SparseMoE · 路由分派与共享分支",
+    "note": "从 RouterLogits 追踪 TopKRouter 的两项输出，再看专家结果如何与共享分支相加。",
+    "links": [
+      {
+        "id": "T",
+        "op": "TopKRouter",
+        "to": "routing",
+        "kind": "说明",
+        "box": [
+          1.89783,
+          27.55228,
+          20.11103,
+          5.04305
+        ]
+      },
+      {
+        "id": "F",
+        "op": "RoutedExperts",
+        "to": "parameters",
+        "kind": "说明",
+        "box": [
+          10.64368,
+          54.12054,
+          23.23416,
+          5.04305
+        ]
+      },
+      {
+        "id": "H",
+        "op": "SharedExpert",
+        "to": "routing",
+        "kind": "说明",
+        "box": [
+          53.87856,
+          27.55228,
+          22.10856,
+          5.04305
+        ]
+      }
+    ]
+  },
+  "cp-talker": {
+    "title": "Talker · Spoken 条件与 Codec Decode",
+    "note": "从 SpokenIDs 和 SpokenStates 两路输入开始，点击 LlamaModel 查看语音序列的因果边界。",
+    "links": [
+      {
+        "id": "L",
+        "op": "LlamaModel",
+        "to": "talk-mask",
+        "kind": "说明",
+        "box": [
+          44.56912,
+          67.19437,
+          22.98644,
+          3.60598
+        ]
+      },
+      {
+        "id": "C",
+        "op": "Concat",
+        "to": "bridge",
+        "kind": "说明",
+        "box": [
+          32.80318,
+          57.69569,
+          16.87976,
+          3.60598
+        ]
+      },
+      {
+        "id": "Z",
+        "op": "Normalize",
+        "to": "bridge",
+        "kind": "说明",
+        "box": [
+          4.15417,
+          38.69833,
+          20.4287,
+          3.60598
+        ]
+      },
+      {
+        "id": "S",
+        "op": "Sample",
+        "to": "talker",
+        "kind": "说明",
+        "box": [
+          47.35872,
+          86.19173,
+          17.40725,
+          3.60598
+        ]
+      }
+    ]
+  },
+  "cp-wave": {
+    "title": "Code2Wav · S3 Code 到 24 kHz 波形",
+    "note": "沿 Pending 查看新 Code 到达后何时能输出波形。",
+    "links": [
+      {
+        "id": "W",
+        "op": "Window",
+        "to": "wave",
+        "kind": "说明",
+        "box": [
+          16.16028,
+          31.77305,
+          24.83025,
+          5.8156
+        ]
+      },
+      {
+        "id": "F",
+        "op": "Flow",
+        "to": "wave",
+        "kind": "说明",
+        "box": [
+          36.63206,
+          47.0922,
+          19.19771,
+          5.8156
+        ]
+      },
+      {
+        "id": "H",
+        "op": "CausalHiFT",
+        "to": "wave",
+        "kind": "说明",
+        "box": [
+          49.1621,
+          62.41135,
+          30.97899,
+          5.8156
+        ]
+      },
+      {
+        "id": "P",
+        "op": "PadLeft",
+        "to": "wave",
+        "kind": "说明",
+        "box": [
+          52.54472,
+          77.7305,
+          24.21374,
+          5.8156
+        ]
+      }
+    ]
   }
 };

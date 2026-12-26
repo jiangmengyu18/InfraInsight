@@ -39,6 +39,7 @@ flowchart LR
 | 在线报告 | 推荐从这里看 |
 |---|---|
 | [HunyuanImage-3.0](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0.html#mask) | 对照 AR Prefill、Decode 与 DiT，追踪文本和 KV 如何交接 |
+| [MiniCPM-o 5.5](https://jiangmengyu18.github.io/InfraInsight/reports/MiniCPM-o-5.5.html#timeline) | 沿实时会话跟踪 Listen、Speak、工具调用与语音生成 |
 | [Vidu-S3](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3.html#mask) | 切换 Chunk，比较 Avatar 与 Editing 的分路 KV |
 | [MAGI-2](https://jiangmengyu18.github.io/InfraInsight/reports/MAGI-2.html#mask) | 查看音视频联合生成、MoE 和双路 CFG 隔离 |
 | [LingBot-World v2](https://jiangmengyu18.github.io/InfraInsight/reports/LingBot-World-v2.html#mask) | 推演 Clean KV 写回和滑动窗口 |
@@ -93,6 +94,7 @@ python -B tools/infra.py verify
 
 | 更新日期 | 模型 | 分析内容 |
 | :--- | :--- | :--- |
+| 2026-12-26 | [MiniCPM-o 5.5](https://jiangmengyu18.github.io/InfraInsight/reports/MiniCPM-o-5.5.html) | 基于 vLLM 与 Omni 两个 PR 分析混合层、Canvas M-RoPE 和流式语音，权重规格待核验 |
 | 2026-12-24 | 分阶段 FA Mask | [HunyuanImage-3.0](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0.html#mask) 的 AR 与 DiT、[Vidu-S3](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3.html#mask) 的分路 KV、[MAGI-2](https://jiangmengyu18.github.io/InfraInsight/reports/MAGI-2.html#mask) 的 CFG 隔离、[LingBot-World v2](https://jiangmengyu18.github.io/InfraInsight/reports/LingBot-World-v2.html#mask) 的滑动窗口。点击架构图中的 Attention 节点，按执行阶段切换 Token 矩阵 |
 | 2026-12-18 | [MAGI-2](https://jiangmengyu18.github.io/InfraInsight/reports/MAGI-2.html) | Preview 音视频联合生成、4 路 mHC、12 头 Multi-Head MoE 与双路 CFG |
 | 2026-12-18 | [LingBot-World v2](https://jiangmengyu18.github.io/InfraInsight/reports/LingBot-World-v2.html) | 相机轨迹控制、4 步 DMD、Clean KV 写回及 18 个 Latent Frame 的窗口推演 |

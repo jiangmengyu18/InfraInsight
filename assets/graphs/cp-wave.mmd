@@ -1,0 +1,24 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    Codes["Codes"] -->|"Codes: [C]"| J["Append"]
+    Pending["Pending"] -.->|"Pending: [Cp]"| J
+    J -->|"Queue: [Cp+C]"| W["Window"]
+    W -->|"CodeWindow: [Cw]"| F["Flow"]
+    FlowCache["FlowCache"] -.->|"FlowCache: [Nf]"| F
+    F -->|"MelFrames: [Fm,Tm]"| H["CausalHiFT"]
+    HiFTCache["HiFTCache"] -.->|"HiFTCache: [Nh]"| H
+    H -->|"AudioPart: [La]"| P["PadLeft"]
+    P -->|"Waveform: [L]"| Waveform["Waveform"]
+    class Codes aux
+    class J aux
+    class Pending aux
+    class W core
+    class F core
+    class FlowCache aux
+    class H hot
+    class HiFTCache aux
+    class P core
+    class Waveform aux
+    linkStyle 1,4,6 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

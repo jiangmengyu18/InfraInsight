@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 from html import escape
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets/masks"
@@ -60,10 +61,12 @@ class Panel:
     kv: str
     layout: str
     stages: list
-    kh: int = 0
+    kh: int | str = 0
+    qh: int | str = 32
 
     def shape(self, size, key=False):
-        return self.layout.replace("N", str(size)).replace("H", str(self.kh if key else 32))
+        dims = {"N": str(size), "H": str(self.kh if key else self.qh)}
+        return re.sub(r"\b[NH]\b", lambda match: dims[match[0]], self.layout)
 
 
 # A row block is one actual call. The union is only a view, never a new softmax.
@@ -386,7 +389,41 @@ def refiner():
                 "[1,8,N,128]", stages)
 
 
+def minicpmo():
+    # Illustrative sequence groups, in append order. Head counts come from the checkpoint.
+    a1 = [Group("Mel U1", 8, "audio")]
+    a2 = [Group("Mel U2", 8, "ref")]
+    yield Panel("audio-mask", "Audio Encoder · SDPA", "cp-audio", "AudioQ", "AudioK / AudioV",
+                "[1,Ha,N,da]", [
+        joint("First Unit", a1, "Qa", "单请求路径，音频历史为空。每个当前 Query 都能读取整个当前块。"),
+        Stage("Next Unit", a2, a1+a2, "Qa", "Pa+Qa", "沿用上一块的 K/V。这里用等长示例表示两组卷积后的位置。"),
+        joint("Cache Reset", a2, "Qa", "达到音频位置表上限后清空旧 K/V，本次仅保留当前块。")])
+    prefix = [Group("Prompt", 5, "text")]
+    def unit(i):
+        return [Group("Unit "+i, 1, "aux"), Group("Video "+i, 12, "video"),
+                Group("Audio "+i, 5, "audio"), Group("SpokenStart "+i, 1, "aux")]
+    one = prefix + unit("U1")
+    prev = one + [Group("Reply U1", 3, "source")]
+    two = unit("U2")
+    step = [Group("Decode", 1, "text")]
+    yield Panel("mask", "Thinker · Full Attention", "cp-attn", "RotQ", "VisibleKey / VisibleValue",
+                "[N,H,d]", [
+        joint("First Prefill", one, "S1", "仅展示一次冷启动追加。Prompt 后按 Unit、Video、Audio、SpokenStart 排列。各模态边界并入对应组。", "prefix"),
+        Stage("Append U2", two, prev+two, "S2", "T+S2", "U1 及已写入的回答构成历史 T。U2 的图像位置即使共享时间坐标，仍遵循因果顺序。", "prefix"),
+        Stage("Decode U2", step, prev+two+step, 1, "T+S2+1", "本次只查询一个位置。Key 包括已写入的历史、U2 输入和本次 Decode 位置。", "prefix")], "Hk", "Hq")
+    cond = [Group("SpeechRows", 4, "text"),Group("AudioBOS", 1, "aux")]
+    codes = [Group("Codes", 6, "audio")]
+    new = [Group("NextCode", 1, "ref")]
+    tail = [Group("NewSpeech", 3, "text"),Group("TextEOS", 1, "source"),Group("NewBOS", 1, "aux")]
+    yield Panel("talk-mask", "Talker · Llama", "cp-talker", "TalkerQ", "TalkerK / TalkerV",
+                "[N,H,dt]", [
+        joint("Condition Prefill", cond, 5, "本轮初始条件示例。4 行文本与语义向量相加，再追加 AudioBOS。", "prefix"),
+        Stage("Code Decode", new, cond+codes+new, 1, 12, "6 个 Code 已进入历史，当前输入第 7 个 Code，用最后一行预测下一项。", "prefix"),
+        Stage("Close Text", tail, cond+codes+tail, 5, 16, "独立例子。沿用 5 行初始条件与 6 个已写入 Code，本次追加 3 行文本、TextEOS 和 AudioBOS。假定未发生窗口重建。", "prefix")], "Htk", "Htq")
+
+
 def panels():
+    yield from minicpmo()
     yield from hy()
     yield from magi()
     yield from lingbot()
@@ -395,7 +432,7 @@ def panels():
     yield from editing()
     yield from refiner()
 
-NAMES = {"hy": "HunyuanImage-3.0", "vi": "Vidu-S3", "mg": "MAGI-2", "lb": "LingBot-World-v2"}
+NAMES = {"cp": "MiniCPM-o-5.5", "hy": "HunyuanImage-3.0", "vi": "Vidu-S3", "mg": "MAGI-2", "lb": "LingBot-World-v2"}
 
 
 def views(panel):
