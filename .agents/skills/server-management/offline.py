@@ -66,9 +66,9 @@ for e,r,management,service in [
 def summary(r, e=entry):
     return daily.compact("host",e,r)["keepalive"]
 assert summary(active,{})["note"] == "未接管"
-assert summary(report,{})["status"] == "停用"
+assert summary(report,{})["policy"] == "停用"
 assert "未接管" in summary(dict(active,machine_sha256="other"))["note"]
-assert "status" not in summary(dict(active,machine_sha256="other"))
+assert "policy" not in summary(dict(active,machine_sha256="other"))
 assert summary(dict(report,device={"device_ids":[0]},devices={"0":{"processes":0}}))["stress"]=="无占卡"
 paused=dict(report,paused=True,pause_revision="a"*32)
 assert decide(entry,paused)=="monitor-only-after-preflight"
@@ -76,23 +76,23 @@ assert decide(entry,dict(paused,reserve_remaining=1))=="reserved"
 assert decide(entry,dict(paused,hashes={}))=="check-version"
 assert decide({},paused)=="query-only"
 off=dict(paused,keepalive=dict(report["keepalive"],enabled=False))
-assert summary(off)["status"]=="停用" and decide(entry,off)=="query-only"
+assert summary(off)["policy"]=="停用" and decide(entry,off)=="query-only"
 assert decide(entry,dict(active,paused=True,runtime_age=1,runtime={"phase":"running"}))=="check-pause"
 assert summary(report)["stress"] == "未发现压测进程"
 assert summary(dict(report,process_scan_incomplete=True))["stress"] == "未知"
 assert decide(entry,dict(report,process_scan_incomplete=True))=="check-process"
 assert "warning" in summary(dict(off,worker_count=1))
 assert summary(dict(off,device={"device_ids":[0]},devices={"0":{"processes":1}}))["stress"]=="未发现压测进程"
-assert summary(report,{"keepalive":dict(entry["keepalive"],enabled=False)})["status"] == "停用"
+assert summary(report,{"keepalive":dict(entry["keepalive"],enabled=False)})["policy"] == "停用"
 for phase, label in [("idle","等待空闲"),("busy","等待空闲（占用中）"),("reserved","已预留"),("running","压测中")]:
     sample=dict(active,runtime_age=1,runtime={"phase":phase})
-    assert summary(sample)==dict(autostart="开",status="启动",monitor="运行中",stress=label)
+    assert summary(sample)==dict(after_reboot="自启，保持自动",policy="自动",monitor="运行中",stress=label)
 assert summary(dict(sample,runtime_age=30))["stress"]=="未知"
 assert summary(dict(sample,paused=True))["warning"]
 assert decide(entry,dict(sample,paused=True))=="check-pause"
 assert "phase" not in daily.compact("host",entry,dict(sample,runtime_age=31))
 assert decide(entry,dict(sample,paused=True,runtime={"phase":"paused"}))=="query-only"
-assert summary(dict(sample,paused=True,runtime={"phase":"paused"}))==dict(autostart="开",status="暂停",monitor="运行中",stress="已暂停")
+assert summary(dict(sample,paused=True,runtime={"phase":"paused"}))==dict(after_reboot="自启，切换为自动",policy="暂停",monitor="运行中",stress="已暂停")
 assert decide(entry,dict(report,auto_recovery=False))=="query-only"
 assert decide(entry,dict(report,hashes={}))=="check-version"
 assert decide(entry,active)=="check-progress"
@@ -108,6 +108,9 @@ assert decide(entry,dict(sample,last_ok_age=301,runtime={"phase":"running","metr
 assert decide(entry,dict(sample,last_ok_age=2,runtime={"phase":"running","metrics":{"completed":2}}))=="running"
 no_boot=dict(report,service=report["service"].replace("enabled","disabled"))
 assert decide(entry,no_boot)=="enable-after-preflight"
+assert summary(no_boot)["after_reboot"]=="待核实"
+assert summary(dict(off,service=no_boot["service"]))["after_reboot"]=="不自启，保持停用"
+assert "autostart" not in summary(report)
 assert decide({},no_boot)=="query-only"
 assert decide({"keepalive":dict(entry["keepalive"],paused=True)},report)=="start-after-preflight"
 for changes in (dict(enabled=False),):
@@ -139,13 +142,14 @@ with tempfile.TemporaryDirectory() as tmp:
     daily.record(f,"a",entry,report)
     assert len(f.read_text(encoding="utf8").splitlines())==1
     old=json.loads(f.read_text(encoding="utf8"))
-    assert old["keepalive"].pop("status")=="启动"
-    old["keepalive"]["policy"]="自动"
+    assert old["keepalive"].pop("policy")=="自动"
+    old["keepalive"].pop("after_reboot")
+    old["keepalive"].update(status="启动",autostart="开")
     f.write_text(json.dumps(old),encoding="utf8")
     assert "keepalive" not in daily.record(f,"a",entry,report)
     assert "keepalive" in daily.record(f,"a",entry,off)
     old=json.loads(f.read_text(encoding="utf8").splitlines()[-1])
-    old["keepalive"]["status"]="停止"
+    old["keepalive"]["policy"]="停止"
     f.write_text(json.dumps(old),encoding="utf8")
     assert "keepalive" not in daily.record(f,"a",entry,off)
 print("Recommendation / controls / history OK")
