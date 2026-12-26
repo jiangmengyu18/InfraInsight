@@ -142,22 +142,22 @@ def keepalive_status(entry, report):
 
 def service_summary(entry, report, management, service):
     k = entry.get("keepalive", {})
-    policy = {"已启用": "自动", "已暂停": "暂停", "远端未启用": "停用"}.get(management)
+    status = {"已启用": "自动", "已暂停": "暂停", "远端未启用": "停用"}.get(management)
     if management == "未启用" and k.get("start_confirmed") is True and k.get("machine_sha256") == report.get("machine_sha256"):
-        policy = "停用"
+        status = "停用"
     summary = {"monitor": service, "stress": "未知"}
-    if management == "未启用" and not policy:
+    if management == "未启用" and not status:
         if service == "运行中":
             summary["note"] = "未接管"
         else:
-            summary["policy"] = "停用"
+            summary["status"] = "停用"
             if service != "未启动":
                 summary["note"] = "未接管"
         return summary
-    if not policy:
+    if not status:
         summary["note"] = management + ("，未接管" if service=="运行中" else "")
         return summary
-    summary["policy"] = policy
+    summary["status"] = status
     if service != "运行中":
         if report.get("worker_count",0)>0:
             summary["warning"]="发现疑似残留压测进程，核实归属"
@@ -170,7 +170,7 @@ def service_summary(entry, report, management, service):
                 devices.get(str(i),devices.get(i,{})).get("processes")==0 for i in ids):
             summary["stress"] = "无占卡"
         return summary
-    if policy == "停用":
+    if status == "停用":
         summary["warning"] = "监控仍在运行，请核实归属"
     if not k.get("monitor") or report.get("monitor") != k["monitor"]:
         summary["monitor"] = "待核实"
@@ -184,9 +184,9 @@ def service_summary(entry, report, management, service):
         "paused": "已暂停", "loading": "加载中", "running": "压测中",
         "draining": "退出中", "releasing": "释放中", "error": "异常"
     }.get(phase, "未知")
-    if policy != "自动" and phase in ("running", "loading"):
+    if status != "自动" and phase in ("running", "loading"):
         summary["warning"] = "压测仍在运行，请核实"
-    if policy=="暂停" and phase not in ("paused","draining","releasing","loading","running"):
+    if status=="暂停" and phase not in ("paused","draining","releasing","loading","running"):
         summary["warning"]="暂停状态不一致，请核实"
     return summary
 
@@ -213,11 +213,11 @@ def compact(host,entry,report):
         out["process_warning"]="进程权限不足，需复核"
     if report.get("log_warning"):
         out["log_warning"]=report["log_warning"]
-    if (out["keepalive"].get("policy")=="停用" and entry.get("keepalive",{}).get("start_confirmed")
+    if (out["keepalive"].get("status")=="停用" and entry.get("keepalive",{}).get("start_confirmed")
             and "UnitFileState=enabled" in (report.get("service") or "").splitlines()):
         out["unit_warning"]="停用状态下仍有开机自启，核实归属"
     if verdict in ("check-unit","enable-after-preflight"):
-        out["unit_warning"]="review unit registration and startup policy"
+        out["unit_warning"]="review unit registration and startup configuration"
     return {k:v for k,v in out.items() if v is not None}
 
 
@@ -232,6 +232,9 @@ def record(path,host,entry,report,action=None):
     if rows and rows[-1]==current:
         return []
     previous=next((json.loads(x) for x in reversed(rows) if json.loads(x).get("host")==host),{})
+    prior=previous.get("keepalive")
+    if isinstance(prior,dict) and "policy" in prior:
+        prior.setdefault("status",prior.pop("policy"))
     changes=[k for k in ("status","keepalive","phase","model","cards","cases","containers","driver","workdir") if previous.get(k)!=item.get(k)]
     path.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:

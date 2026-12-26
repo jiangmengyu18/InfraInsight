@@ -6,7 +6,7 @@
 
 ## 保活控制
 
-策略见上级 SKILL.md。按目标机独立配置，保留控制文件、预约、模型和本机授权。默认参数来自 config.example.yaml；重启延时、日志速率和自启目标来自 npu-keepalive.service，零点由客户端计划控制。升级前备份并核实归属，部署匹配的脚本及单元后执行 systemctl daemon-reload，不为测试启动服务。
+保活状态见上级 SKILL.md。按目标机独立配置，保留控制文件、预约、模型和本机授权。默认参数来自 config.example.yaml；重启延时、日志速率和自启目标来自 npu-keepalive.service，零点由客户端计划控制。升级前备份并核实归属，部署匹配的脚本及单元后执行 systemctl daemon-reload，不为测试启动服务。
 
 - 首次启动或停用后启动必须由用户指定主机。确认身份、脚本、单元、配置和设备，设置双方授权和启用字段、monitor.auto_recovery，运行 settings.py preflight。确认无冲突，使用 control.py resume 清理旧暂停但保留有效预留，执行 systemctl enable --now npu-keepalive.service。复查自启、PID 和运行状态。
 - 暂停和恢复分别用 control.py pause、resume。暂停记录 Linux boot_id，同次开机重启监控不会解暂停。开机标识变化时只解除本机上次开机的暂停；旧版无标识记录等待零点核对。腾卡只用 drain，预留用 reserve。
