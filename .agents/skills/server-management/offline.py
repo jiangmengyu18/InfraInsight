@@ -54,9 +54,21 @@ for e,r,management,service in [
     (entry,{},"身份未知，仅查询","未知"),
     (entry,report,"已启用","未启动"),(entry,active,"已启用","运行中")]:
     out=daily.compact("host",e,r)
-    assert (out["keepalive_management"],out["keepalive_service"])==(management,service)
+    assert daily.keepalive_status(e,r)==(management,service)
+    assert out["keepalive"]["monitor"]==service
     if management!="已启用":
         assert out["status"].startswith("query-only") and "model" not in out
+def summary(r, e=entry):
+    return daily.compact("host",e,r)["keepalive"]
+assert summary(active,{})["note"] == "未接管"
+assert summary(report)["stress"] == "未知"
+assert summary(report,{"keepalive":dict(entry["keepalive"],enabled=False)})["policy"] == "停用"
+for phase, label in [("idle","等待空闲"),("busy","业务避让"),("reserved","已预留"),("running","压测中")]:
+    sample=dict(active,runtime_age=1,runtime={"phase":phase})
+    assert summary(sample)==dict(policy="自动",monitor="运行中",stress=label)
+assert summary(dict(sample,runtime_age=30))["stress"]=="未知"
+assert summary(dict(sample,paused=True))["warning"]
+assert summary(dict(sample,paused=True,runtime={"phase":"paused"}))==dict(policy="暂停",monitor="运行中",stress="已暂停")
 assert decide(entry,dict(report,auto_recovery=False))=="query-only"
 assert decide(entry,dict(report,hashes={}))=="check-version"
 assert decide(entry,dict(report,service=base+"ActiveState=active\nSubState=running\nMainPID=123"))=="running"

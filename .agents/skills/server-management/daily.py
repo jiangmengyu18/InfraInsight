@@ -104,6 +104,35 @@ def keepalive_status(entry, report):
     return "已启用", service
 
 
+def service_summary(entry, report, management, service):
+    k = entry.get("keepalive", {})
+    policy = {"已启用": "自动", "已暂停": "暂停", "远端未启用": "停用"}.get(management)
+    if management == "未启用" and k.get("start_confirmed") is True and k.get("machine_sha256") == report.get("machine_sha256"):
+        policy = "停用"
+    summary = {"monitor": service, "stress": "未知"}
+    if not policy:
+        summary["note"] = "未接管" if management == "未启用" else management
+        return summary
+    summary["policy"] = policy
+    if service != "运行中":
+        return summary
+    if not k.get("monitor") or report.get("monitor") != k["monitor"]:
+        summary["monitor"] = "待核实"
+        return summary
+    age = report.get("runtime_age")
+    if not isinstance(age, (float, int)) or not 0 <= age < 25:
+        return summary
+    phase = report.get("runtime", {}).get("phase")
+    summary["stress"] = {
+        "idle": "等待空闲", "busy": "业务避让", "reserved": "已预留",
+        "paused": "已暂停", "loading": "加载中", "running": "压测中",
+        "draining": "退出中", "releasing": "释放中", "error": "异常"
+    }.get(phase, "未知")
+    if policy != "自动" and phase in ("running", "loading"):
+        summary["warning"] = "压测仍在运行，请核实"
+    return summary
+
+
 def compact(host,entry,report):
     verdict=decision(entry,report,hashes())
     management,service=keepalive_status(entry,report)
@@ -111,7 +140,7 @@ def compact(host,entry,report):
     meter=rt.get("governor",{})
     out=dict(host=host,time=report.get("time"),workdir=report.get("workdir"),
              containers=report.get("personal"),status=verdict,
-             keepalive_management=management,keepalive_service=service,
+             keepalive=service_summary(entry,report,management,service),
              phase=rt.get("phase"),model=rt.get("model"),cards=rt.get("cards"),
              cases=rt.get("case_set"),completed=rt.get("metrics",{}).get("completed"),
              requests_failed=rt.get("metrics",{}).get("errors"),
@@ -133,7 +162,7 @@ def record(path,host,entry,report,action=None):
     if rows and rows[-1]==current:
         return []
     previous=next((json.loads(x) for x in reversed(rows) if json.loads(x).get("host")==host),{})
-    changes=[k for k in ("status","keepalive_management","keepalive_service","phase","model","cards","cases","containers","driver","workdir") if previous.get(k)!=item.get(k)]
+    changes=[k for k in ("status","keepalive","phase","model","cards","cases","containers","driver","workdir") if previous.get(k)!=item.get(k)]
     path.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:
         f.write("\n".join(rows[-499:]+[current])+"\n")
