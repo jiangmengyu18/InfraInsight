@@ -58,6 +58,8 @@ def decision(entry, report, expected_hashes):
         if not runtime.get("phase") or not 0 <= report.get("runtime_age",999) < (
                 max(100,report.get("busy_interval",30)+15) if phase=="busy" else 100 if phase=="idle" else 25):
             return "check-progress"
+        if phase=="idle" and runtime.get("failures",0)>0:
+            return "check-retry"
         if phase=="running" and (report.get("last_ok_age",float("inf")) > report.get("stall_timeout",300)
                 or not runtime.get("metrics",{}).get("completed")):
             return "check-progress"
@@ -184,6 +186,11 @@ def service_summary(entry, report, management, service):
         "paused": "已暂停", "loading": "加载中", "running": "压测中",
         "draining": "退出中", "releasing": "释放中", "error": "异常"
     }.get(phase, "未知")
+    runtime = report.get("runtime", {})
+    if policy=="自动" and phase=="idle" and runtime.get("failures",0)>0:
+        summary["stress"]="失败后等待重试"
+        summary["failures"]=runtime["failures"]
+        summary["warning"]="核查预检和最近的压测结果"
     if policy != "自动" and phase in ("running", "loading"):
         summary["warning"] = "压测仍在运行，请核实"
     if policy=="暂停" and phase not in ("paused","draining","releasing","loading","running"):

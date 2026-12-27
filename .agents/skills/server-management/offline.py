@@ -92,6 +92,12 @@ assert summary(report,{"keepalive":dict(entry["keepalive"],enabled=False)})["pol
 for phase, label in [("idle","等待空闲"),("busy","等待空闲（占用中）"),("reserved","已预留"),("running","压测中")]:
     sample=dict(active,runtime_age=1,runtime={"phase":phase})
     assert summary(sample)==dict(after_reboot="自启，保持自动",policy="自动",monitor="运行中",stress=label)
+retry=dict(active,runtime_age=1,runtime={"phase":"idle","failures":3})
+assert decide(entry,retry)=="check-retry"
+assert summary(retry)["failures"]==3 and summary(retry)["stress"]=="失败后等待重试"
+assert decide(entry,dict(retry,runtime_age=150))=="check-progress"
+assert "failures" not in summary(dict(retry,runtime_age=150))
+assert decide({},retry)=="query-only"
 assert summary(dict(sample,runtime_age=30))["stress"]=="未知"
 assert summary(dict(sample,paused=True))["warning"]
 assert decide(entry,dict(sample,paused=True))=="check-pause"
