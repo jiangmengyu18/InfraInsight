@@ -62,3 +62,18 @@ assert elapsed==600
 assert window.elapsed(False,(1,),610)==0
 assert window.elapsed(True,(),620)==0
 print("policy, ownership, model profiles, occupancy, idle timer passed")
+
+idle=dict(phase="idle",elapsed=30,threshold=600,failures=0)
+assert s.guard_event(idle)==s.guard_event(dict(idle,elapsed=50))
+assert s.guard_event(idle)!=s.guard_event(dict(idle,elapsed=560))
+assert s.guard_event(idle)!=s.guard_event(dict(idle,failures=3))
+assert s.guard_event(dict(phase="running",metrics={"completed":1}))==("running",True)
+with patch.object(s,"guard_source",return_value={"id":"test","model":"/test","manifest":"index"}), patch.object(s,"inspect_target",return_value=(1,False)), patch.object(s,"attach_model") as attach:
+    try:
+        s.ensure_model(root)
+    except FileNotFoundError:
+        pass
+    else:
+        raise AssertionError("missing mount")
+    attach.assert_not_called()
+print("binding event filter and read-only validation OK")

@@ -226,6 +226,14 @@ def compact(host,entry,report):
         out["keepalive"]["after_reboot"]=reboot_behavior(policy,enabled)
         if out["keepalive"]["after_reboot"]=="待核实":
             out["unit_warning"]="开机自启与保活策略不一致或未知"
+    if policy=="自动":
+        guard=report.get("guard",{})
+        if report.get("guard_active") is False:
+            out["model_warning"]="挂载恢复服务未运行"
+        elif guard.get("alert") or report.get("runtime",{}).get("failures",0)>=3:
+            out["model_warning"]="连续失败至少 3 次，请检查预检、模型挂载和请求进展"
+        elif guard.get("state") not in (None,"ready","running"):
+            out["model_warning"]="模型挂载检查失败"
     if report.get("log_warning"):
         out["log_warning"]=report["log_warning"]
     if (out["keepalive"].get("policy")=="停用" and entry.get("keepalive",{}).get("start_confirmed")

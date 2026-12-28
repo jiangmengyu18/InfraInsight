@@ -94,6 +94,9 @@ for phase, label in [("idle","等待空闲"),("busy","等待空闲（占用中�
     assert summary(sample)==dict(after_reboot="自启，保持自动",policy="自动",monitor="运行中",stress=label)
 retry=dict(active,runtime_age=1,runtime={"phase":"idle","failures":3})
 assert decide(entry,retry)=="check-retry"
+assert "model_warning" in daily.compact("host",entry,retry)
+assert "model_warning" in daily.compact("host",entry,dict(active,guard_active=False))
+assert "model_warning" not in daily.compact("host",{},dict(active,guard_active=False))
 assert summary(retry)["failures"]==3 and summary(retry)["stress"]=="失败后等待重试"
 assert decide(entry,dict(retry,runtime_age=150))=="check-progress"
 assert "failures" not in summary(dict(retry,runtime_age=150))

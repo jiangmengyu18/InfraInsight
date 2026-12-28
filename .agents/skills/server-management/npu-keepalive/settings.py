@@ -1,4 +1,4 @@
-"""Read-only discovery and fail-closed configuration for npu-keepalive."""
+"""Discovery, configuration and explicitly pinned model recovery for npu-keepalive."""
 from pathlib import Path
 import argparse
 import json
@@ -119,13 +119,190 @@ def candidates(cfg, directory):
         yield alt,p
 
 
+GUARD_UNIT = "[Unit]\nDescription=Keepalive model mount and failure notifications\nAfter=npu-keepalive.service\nRequisite=npu-keepalive.service\nPartOf=npu-keepalive.service\nConditionPathExists=/opt/npu-keepalive/model-binding.json\n\n[Service]\nType=simple\nWorkingDirectory=/opt/npu-keepalive\nExecStart=/usr/bin/python3 -B -u /opt/npu-keepalive/settings.py guard\nRestart=on-failure\nRestartSec=30\nUMask=0077\nNoNewPrivileges=yes\nSyslogIdentifier=npu-keepalive-model\n\n[Install]\nWantedBy=npu-keepalive.service\n"
+
+
+def guard_event(rt):
+    """Check at state changes and once just before admission, not on every tick."""
+    phase = rt.get("phase")
+    failures = rt.get("failures", 0)
+    if phase == "idle":
+        left = rt["threshold"] - rt["elapsed"]
+        return (phase, failures, left <= 45)
+    if phase == "running":
+        return (phase, bool(rt.get("metrics", {}).get("completed")))
+    return (phase,)
+
+
+def guard_source(directory):
+    """Local, operator-approved binding. No identity or path defaults."""
+    def trusted(path):
+        stat = path.lstat()
+        if path.is_symlink() or stat.st_uid != 0 or stat.st_mode & 0o022:
+            raise PermissionError("unsafe registration")
+    trusted(directory)
+    pin = directory / "model-binding.json"
+    trusted(pin)
+    binding = json.loads(pin.read_text())
+    cfg = yaml.safe_load((directory / "config.yaml").read_text())
+    k = cfg["keepalive"]
+    fp = identity()
+    if (mode(cfg,fp) != "enabled" or binding["machine"] != fp or
+            binding["profile"] != k["model"] or binding["container"] != k["container"] or
+            not re.fullmatch("[a-z0-9_-]+",k["model"]) or
+            not re.fullmatch("[0-9a-f]{64}",binding["id"])):
+        raise PermissionError("registration mismatch")
+    profile = yaml.safe_load((directory/"models"/(k["model"]+".yaml")).read_text())
+    source = Path(binding["source"])
+    leaf = profile.get("manifest","config.json")
+    if (not source.is_absolute() or len(source.parts)<3 or source.resolve(strict=True)!=source
+            or profile["model"]!=binding["model"] or Path(profile["model"]).resolve(strict=True)!=source
+            or leaf!=binding["manifest"] or Path(leaf).name != leaf or not source.is_dir()):
+        raise ValueError("profile changed")
+    for path in (source,*source.parents,source/leaf):
+        trusted(path)
+    if hashlib.sha256((source/leaf).read_bytes()).hexdigest()!=binding["sha256"]:
+        raise ValueError("manifest changed")
+    return binding
+
+
+def inspect_target(binding):
+    import os
+    data=json.loads(subprocess.check_output(["docker","inspect","--type=container",binding["id"]],
+                                           timeout=10))[0]
+    pid=data["State"]["Pid"]
+    if (data["Id"]!=binding["id"] or data["Name"]!="/"+binding["container"]
+            or data["Image"]!=binding["image"] or not data["State"]["Running"] or pid<=1):
+        raise ValueError("container changed or stopped")
+    proc=Path("/proc")/str(pid)
+    if (proc/"ns/mnt").samefile("/proc/self/ns/mnt"):
+        raise PermissionError("shared host namespace")
+    target=proc/"root"/binding["source"].lstrip("/")
+    source=Path(binding["source"])
+    if target.samefile(source):
+        flags=os.statvfs(target).f_flag
+        if not flags & os.ST_RDONLY:
+            raise PermissionError("model mount writable")
+        return pid,True
+    if target.is_symlink() or not target.is_dir() or any(target.iterdir()):
+        raise ValueError("occupied model destination")
+    return pid,False
+
+
+def attach_model(binding,pid):
+    """One-shot child only. Attach an already read-only tree to a pinned empty directory."""
+    import ctypes as ct, os, platform
+    if platform.machine() not in ("aarch64","x86_64"):
+        raise RuntimeError("unsupported Linux ABI")
+    lib=ct.CDLL(None,use_errno=True)
+    def checked(rc):
+        if rc<0:
+            raise OSError(ct.get_errno(),"model mount")
+        return rc
+    source=Path(binding["source"])
+    proc=Path("/proc")/str(pid)
+    ns=os.open(proc/"ns/mnt",os.O_RDONLY)
+    root=os.open(proc/"root",os.O_DIRECTORY)
+    if inspect_target(binding)!=(pid,False):
+        raise RuntimeError("container changed")
+    # Linux open_tree(CLONE), mount_setattr(AT_EMPTY_PATH), move_mount.
+    tree=checked(lib.syscall(428,-100,os.fsencode(source),1|os.O_CLOEXEC))
+    attrs=(ct.c_uint64*4)(15,0,0,0)  # ro,nosuid,nodev,noexec
+    checked(lib.syscall(442,tree,b"",0x1000,ct.byref(attrs),ct.sizeof(attrs)))
+    checked(lib.setns(ns,0))
+    os.fchdir(root)
+    os.chroot(".")
+    os.chdir("/")
+    if source.resolve(strict=True)!=source or any(source.iterdir()):
+        raise ValueError("destination changed")
+    target=os.open(source,os.O_PATH|os.O_NOFOLLOW|os.O_DIRECTORY)
+    checked(lib.syscall(429,tree,b"",target,b"",0x44))
+
+
+def ensure_model(directory,repair=False):
+    import os
+    binding=guard_source(directory)
+    pid,ready=inspect_target(binding)
+    if not ready and repair:
+        import control
+        if control.state()!="auto" or guard_source(directory)!=binding:
+            raise RuntimeError("authorization changed")
+        child=os.fork()
+        if child==0:
+            try:
+                attach_model(binding,pid)
+            except BaseException:
+                os._exit(1)
+            os._exit(0)
+        if os.waitpid(child,0)[1]!=0 or inspect_target(binding)!=(pid,True):
+            raise RuntimeError("read-only mount failed")
+        ready=True
+    if not ready:
+        raise FileNotFoundError("model mount absent")
+    subprocess.run(["docker","exec",binding["id"],"test","-r",
+                    binding["model"]+"/"+binding["manifest"]],check=True,timeout=10)
+
+
+def watch_binding(directory):
+    import ctypes as ct, os, struct, time
+    import control
+    lib=ct.CDLL(None,use_errno=True)
+    fd=lib.inotify_init1(os.O_CLOEXEC)
+    if fd<0 or lib.inotify_add_watch(fd,os.fsencode(directory),0x80)<0:
+        raise OSError("inotify unavailable")
+    last=None
+    alerted=bool(control.read("guard.json").get("alert"))
+    while True:
+        rt=control.read("runtime.json")
+        event=guard_event(rt)
+        if event!=last and 0<=time.time()-rt.get("ts",0)<100:
+            last=event
+            phase=event[0]
+            failures=rt.get("failures",0)
+            if phase=="running" and event[1]:
+                alerted=False
+                control.write("guard.json",dict(state="running",time=time.time()))
+            elif phase=="idle":
+                try:
+                    ensure_model(directory,repair=(control.state()=="auto"))
+                    state="ready"
+                except Exception as exc:
+                    state=type(exc).__name__
+                    print("<4>Model readiness failed: "+state,flush=True)
+                if failures>=3 and not alerted:
+                    print("<3>Keepalive failed at least three times; check preflight and model binding",flush=True)
+                    alerted=True
+                control.write("guard.json",dict(state=state,time=time.time(),failures=failures,alert=alerted))
+        while True:
+            buf=os.read(fd,65536)
+            pos=0
+            names=set()
+            while pos<len(buf):
+                _,mask,_,size=struct.unpack_from("iIII",buf,pos)
+                pos+=16
+                names.add(buf[pos:pos+size].rstrip(b"\0"))
+                pos+=size
+                if mask & 0x4000:
+                    last=None
+                    break
+            if last is None or b"runtime.json" in names:
+                break
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["discover", "check", "generate","preflight"])
+    parser.add_argument("command", choices=["discover", "check", "generate","preflight","guard","check-binding","guard-unit"])
     parser.add_argument("file", type=Path, nargs="?", default=Path(__file__).with_name("config.yaml"))
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if args.command in ("check","preflight"):
+    if args.command=="guard-unit":
+        print(GUARD_UNIT,end="")
+    elif args.command=="guard":
+        watch_binding(Path(__file__).resolve().parent)
+    elif args.command=="check-binding":
+        ensure_model(Path(__file__).resolve().parent)
+        print("Read-only model binding OK")
+    elif args.command in ("check","preflight"):
         config, profile = load(args.file)
         if args.command=="preflight":
             preflight(config,profile)

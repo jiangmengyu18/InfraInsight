@@ -160,6 +160,13 @@ def main():
             if isinstance(stamp,(int,float)) and stamp>0:
                 result["pause_due"]=(stamp+28800)//86400 < (time.time()+28800)//86400
         result["reserve_remaining"]=max(0,ctl.get("until",0)-time.time())
+        if (root/"model-binding.json").is_file():
+            try:
+                result["guard_active"]=run("systemctl","is-active","npu-keepalive-model.service")=="active"
+                if (root/"guard.json").is_file():
+                    result["guard"]=json.loads((root/"guard.json").read_text())
+            except (OSError,subprocess.SubprocessError,ValueError):
+                result["guard_active"]=False
         result["case_set"]=k.get("case_set")
         result["cases"]=k.get("case_tags")
         result["limits"]=cfg["monitor"].get("utilization")
