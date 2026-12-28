@@ -1,3 +1,7 @@
+# 1.8.4
+
+更新 CANNBot 双源迁移基线，新增麒麟直调模板、性能实践、采集和分析入口，更新 DSL 与文档质检技能。
+
 # 1.8.3
 
 更新 CANNBot 双源迁移基线，包含 distributed-profiling 子技能与 CATLASS Python 通信算子工作流。补充 Windows 已构建索引的查询入口和命中校验。
