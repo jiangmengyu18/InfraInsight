@@ -7,6 +7,17 @@ import track as t
 def test():
     db = sqlite3.connect(":memory:")
     times = ["08:00","13:00","17:00"]
+    assert not t.periods("2026-05-31T13:00",times)
+    assert t.periods("2026-05-31T17:00",times)=={"week":"2026-05-25","month":"2026-05-01"}
+    assert t.periods("2028-02-29T16:00",["08:00","16:00"])=={"month":"2028-02-01"}
+    assert t.periods("2027-01-03T17:00",times)=={"week":"2026-12-28"}
+    assert not t.archive(db,"2026-01-01","2026-01-31")["items"]
+    with db:
+        assert t.feedback(db,{"interest":["Flow"]})["interest"]==["Flow"]
+    with db:
+        db.execute("UPDATE interests SET until_day='2000-01-01'")
+    with db:
+        assert "interest" not in t.feedback(db,{})
     now = int(datetime(2026,1,1,8,tzinfo=t.BJ).timestamp())
     hour = 3600
     with db:
@@ -56,7 +67,7 @@ def test():
     assert noon["since"]["models"]==t.stamp(now-hour)
     assert noon["source_since"]["Example"] == first["source_since"]["Example"]
     assert noon["backfill_since"] is None
-    weights = dict(event,id="model-a:weights")
+    weights = dict(event,id="model-a:weights",topics=["语音","Flow","Flow"])
     assert save(noon,[event,weights])["new"]==[weights["id"]]
     with db:
         expired = t.begin(db,now+9*hour,times,[])
@@ -66,6 +77,11 @@ def test():
     assert last["last_slot"] and not last["quota_by_minutes"]
     assert last["backfill_since"] == t.stamp(last["started"]-7*t.DAY)
     assert len(save(last,[])["today"])==2
+    history = t.archive(db,"2026-01-01","2026-01-01","flow")
+    assert history["recorded_days"] == ["2026-01-01"]
+    assert [r["id"] for r in history["items"]] == ["model-a:weights"]
+    assert set(history["items"][0]["topics"])=={"语音","Flow"}
+    assert not t.archive(db,"2026-01-02","2026-01-31")["items"]
     with db:
         tomorrow = t.begin(db,now+t.DAY,times,[(300,10,0)])
     assert tomorrow["quota_by_minutes"]["300"]["next_reset"] is None
@@ -98,9 +114,14 @@ def test():
     assert again["source_since"]["Example"] == first["source_since"]["Example"]
     assert again["source_since"]["New source"] == t.stamp(batch["started"]-hour)
     assert not save(again,items)["new"]
+    with db:
+        final = t.begin(db,now+95*t.DAY,times,[])
+    invalid(final,[dict(event,id="topic:bad",topics=["https://bad"])])
+    save(final,[])
+    assert not db.execute("SELECT * FROM topics").fetchall()
     db.close()
 
 
 if __name__=="__main__":
     test()
-    print("PASS independent slots, retries, duplicate events, quota and daily recap")
+    print("PASS slots, retries, deduplication, quota, weekly/monthly periods, topics and interest expiry")

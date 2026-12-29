@@ -1,6 +1,6 @@
 """Local cursors for independent source groups. No credentials or article bodies."""
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -51,19 +51,71 @@ def feedback(db, changes):
 
 def update_watch(db, changes):
     db.execute("CREATE TABLE IF NOT EXISTS watch(kind TEXT, label TEXT, PRIMARY KEY(kind,label))")
+    db.execute("CREATE TABLE IF NOT EXISTS interests(label TEXT PRIMARY KEY, until_day TEXT)")
+    today = datetime.now(BJ).date()
+    db.execute("DELETE FROM interests WHERE until_day<=?", (today.isoformat(),))
     for op, labels in changes.items():
         kind = op.removeprefix("remove_")
-        if kind not in ("focus", "source", "miss") or not isinstance(labels, list):
-            raise ValueError("Expected focus, source or miss labels")
+        if kind not in ("focus", "source", "miss", "interest") or not isinstance(labels, list):
+            raise ValueError("Expected focus, source, interest or miss labels")
         for label in labels:
             if not isinstance(label, str) or not re.fullmatch(r"[\w][\w .+/-]{0,63}", label):
                 raise ValueError("Expected a short public label")
-            if op == kind:
+            if kind == "interest":
+                if op == kind:
+                    db.execute("INSERT OR REPLACE INTO interests VALUES(?,?)",
+                               (label,(today+timedelta(days=7)).isoformat()))
+                else:
+                    db.execute("DELETE FROM interests WHERE label=?", (label,))
+            elif op == kind:
                 db.execute("INSERT OR IGNORE INTO watch VALUES(?,?)", (kind,label))
             else:
                 db.execute("DELETE FROM watch WHERE kind=? AND label=?", (kind,label))
-    return {kind:[r[0] for r in db.execute("SELECT label FROM watch WHERE kind=? ORDER BY rowid",(kind,))]
-            for kind in ("focus","source","miss")}
+    watch = {kind:[r[0] for r in db.execute("SELECT label FROM watch WHERE kind=? ORDER BY rowid",(kind,))]
+             for kind in ("focus","source","miss")}
+    interest = [r[0] for r in db.execute("SELECT label FROM interests ORDER BY rowid DESC")]
+    if interest:
+        watch["interest"] = interest
+    return watch
+
+
+def periods(slot, times):
+    if not slot or slot[-5:] != max(times):
+        return {}
+    day = date.fromisoformat(slot[:10])
+    ranges = {}
+    if day.weekday() == 6:
+        ranges["week"] = (day - timedelta(days=6)).isoformat()
+    if (day + timedelta(days=1)).day == 1:
+        ranges["month"] = day.replace(day=1).isoformat()
+    return ranges
+
+
+def archive(db, start, end, topic=""):
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if first > last:
+        raise ValueError("Start must not follow end")
+    lower, upper = first.isoformat(), (last + timedelta(days=1)).isoformat()
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    reports = []
+    if "runs" in tables:
+        reports = [r[0] for r in db.execute(
+            "SELECT DISTINCT substr(slot,1,10) FROM runs WHERE done=1 AND slot>=? AND slot<? ORDER BY 1",
+            (lower,upper))]
+    tags_by_id = {}
+    if "topics" in tables and "news" in tables:
+        for key, tag in db.execute("SELECT id,tag FROM topics JOIN news USING(id) WHERE slot>=? AND slot<?",
+                                   (lower,upper)):
+            tags_by_id.setdefault(key,[]).append(tag)
+    items = []
+    if "news" in tables:
+        for key, slot, title, url in db.execute(
+                "SELECT id,slot,title,url FROM news WHERE slot>=? AND slot<? ORDER BY slot,rowid",
+                (lower,upper)):
+            tags = tags_by_id.get(key,[])
+            if topic.casefold() in " ".join([key,title,*tags]).casefold():
+                items.append(dict(id=key,reported=slot,title=title,url=url,topics=tags))
+    return dict(start=lower,end=last.isoformat(),recorded_days=reports,items=items)
 
 
 def begin(db, now, times, windows, preview=False):
@@ -94,6 +146,7 @@ def begin(db, now, times, windows, preview=False):
     recent = db.execute("SELECT id,title FROM news ORDER BY rowid DESC LIMIT 20").fetchall()
     return dict(slot=slot, started=now, through=stamp(now), last_slot=bool(slot and slot[-5:]==max(times)),
                 quota_by_minutes=limits, recent=recent, watch=watch,
+                recap_from=periods(slot,times),
                 source_since={s:stamp(cursors.get("feed:"+s,now-DAY+3600)-3600) for s in watch["source"]},
                 backfill_since=stamp(now-7*DAY) if slot and slot[-5:]==max(times) else None,
                 since={s:stamp(cursors[s]-3600 if s in cursors else now-DAY) for s in SOURCES})
@@ -113,6 +166,7 @@ def finish(db, payload):
     if not isinstance(checked, list) or any(s not in watch["source"] for s in checked):
         raise ValueError("Expected checked source labels from watch")
     retry_sources = sorted(set(watch["source"])-set(checked))
+    db.execute("CREATE TABLE IF NOT EXISTS topics(id TEXT, tag TEXT, PRIMARY KEY(id,tag))")
     new = []
     for item in payload["items"]:
         key, title, url = (item[k].strip() for k in ("id","title","url"))
@@ -121,14 +175,20 @@ def finish(db, payload):
                 or not 0 < len(title) <= 160 or len(url)>600 or parsed.scheme!="https"
                 or not parsed.hostname or parsed.username is not None or parsed.password is not None):
             raise ValueError("Expected stable event id, short public title and public HTTPS link")
+        tags = item.get("topics", [])
+        if not isinstance(tags, list) or any(not isinstance(tag,str) or not re.fullmatch(
+                r"[\w][\w .+/-]{0,63}",tag) for tag in tags):
+            raise ValueError("Expected short public topic labels")
         if db.execute("INSERT OR IGNORE INTO news VALUES(?,?,?,?)",(key,slot,title,url)).rowcount:
             new.append(key)
+            db.executemany("INSERT OR IGNORE INTO topics VALUES(?,?)", ((key,tag) for tag in tags))
     for source in ok | {"feed:"+s for s in checked}:
         db.execute("INSERT OR REPLACE INTO cursors VALUES(?,?)",(source,started))
     db.execute("UPDATE runs SET done=1 WHERE slot=?", (slot,))
     today = db.execute("SELECT id,title,url FROM news WHERE slot LIKE ? ORDER BY rowid", (slot[:10]+"%",)).fetchall()
     db.execute("DELETE FROM runs WHERE started<?",(started-30*DAY,))
     db.execute("DELETE FROM news WHERE slot<?",(stamp(started-90*DAY)[:10],))
+    db.execute("DELETE FROM topics WHERE id NOT IN (SELECT id FROM news)")
     db.execute("CREATE TABLE IF NOT EXISTS stats(started INTEGER PRIMARY KEY, fresh INTEGER, duplicates INTEGER, failed TEXT)")
     retry = sorted(set(SOURCES)-ok)
     db.execute("INSERT INTO stats VALUES(?,?,?,?)",
@@ -143,13 +203,22 @@ def finish(db, payload):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action",choices=["begin","finish","preview","feedback"])
+    parser.add_argument("action",choices=["begin","finish","preview","feedback","history"])
+    parser.add_argument("--dates",nargs=2,metavar=("START","END"))
+    parser.add_argument("--topic",default="")
     parser.add_argument("--times",nargs="+",default=["08:00","13:00","17:00"])
     parser.add_argument("--window",action="append",nargs=3,type=int,default=[],
                         metavar=("MINUTES","USED_PERCENT","RESET_UNIX_OR_0"))
     args = parser.parse_args()
     home = Path(os.getenv("CODEX_HOME") or Path.home()/".codex")
     path = home.expanduser().resolve()/"maintenance-state"/"ai-frontier"/"history.sqlite"
+    if args.action=="history":
+        if not args.dates:
+            parser.error("history requires --dates YYYY-MM-DD YYYY-MM-DD")
+        source = path.as_uri()+"?mode=ro" if path.exists() else ":memory:"
+        with sqlite3.connect(source,uri=True,timeout=10) as db:
+            print(json.dumps(archive(db,*args.dates,args.topic),ensure_ascii=False))
+        return
     preview = args.action=="preview"
     if not preview:
         path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
