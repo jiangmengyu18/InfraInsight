@@ -44,9 +44,31 @@ def usage(windows, previous, now):
     return out
 
 
+def feedback(db, changes):
+    db.execute("BEGIN IMMEDIATE")
+    return update_watch(db, changes)
+
+
+def update_watch(db, changes):
+    db.execute("CREATE TABLE IF NOT EXISTS watch(kind TEXT, label TEXT, PRIMARY KEY(kind,label))")
+    for op, labels in changes.items():
+        kind = op.removeprefix("remove_")
+        if kind not in ("focus", "source", "miss") or not isinstance(labels, list):
+            raise ValueError("Expected focus, source or miss labels")
+        for label in labels:
+            if not isinstance(label, str) or not re.fullmatch(r"[\w][\w .+/-]{0,63}", label):
+                raise ValueError("Expected a short public label")
+            if op == kind:
+                db.execute("INSERT OR IGNORE INTO watch VALUES(?,?)", (kind,label))
+            else:
+                db.execute("DELETE FROM watch WHERE kind=? AND label=?", (kind,label))
+    return {kind:[r[0] for r in db.execute("SELECT label FROM watch WHERE kind=? ORDER BY rowid",(kind,))]
+            for kind in ("focus","source","miss")}
+
+
 def begin(db, now, times, windows, preview=False):
     slot = slot_at(now, times)
-    db.execute("BEGIN IMMEDIATE")
+    watch = feedback(db, {})
     db.execute("CREATE TABLE IF NOT EXISTS runs(slot TEXT PRIMARY KEY, started INTEGER, done INTEGER, quota TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS cursors(source TEXT PRIMARY KEY, through INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS news(id TEXT PRIMARY KEY, slot TEXT, title TEXT, url TEXT)")
@@ -67,7 +89,7 @@ def begin(db, now, times, windows, preview=False):
             db.execute("INSERT OR IGNORE INTO cursors VALUES(?,?)",(source,now-DAY+3600))
     recent = db.execute("SELECT id,title FROM news ORDER BY rowid DESC LIMIT 20").fetchall()
     return dict(slot=slot, started=now, through=stamp(now), last_slot=bool(slot and slot[-5:]==max(times)),
-                quota_by_minutes=limits, recent=recent,
+                quota_by_minutes=limits, recent=recent, watch=watch,
                 since={s:stamp(cursors[s]-3600 if s in cursors else now-DAY) for s in SOURCES})
 
 
@@ -80,6 +102,7 @@ def finish(db, payload):
     ok = set(payload["ok"])
     if not ok.issubset(SOURCES):
         raise ValueError("Unknown source group")
+    watch = update_watch(db, payload.get("feedback", {}))
     new = []
     for item in payload["items"]:
         key, title, url = (item[k].strip() for k in ("id","title","url"))
@@ -96,12 +119,21 @@ def finish(db, payload):
     today = db.execute("SELECT id,title,url FROM news WHERE slot LIKE ? ORDER BY rowid", (slot[:10]+"%",)).fetchall()
     db.execute("DELETE FROM runs WHERE started<?",(started-30*DAY,))
     db.execute("DELETE FROM news WHERE slot<?",(stamp(started-90*DAY)[:10],))
-    return dict(new=new, retry=sorted(set(SOURCES)-ok), today=today)
+    db.execute("CREATE TABLE IF NOT EXISTS stats(started INTEGER PRIMARY KEY, fresh INTEGER, duplicates INTEGER, failed TEXT)")
+    retry = sorted(set(SOURCES)-ok)
+    db.execute("INSERT INTO stats VALUES(?,?,?,?)",
+               (started,len(new),len(payload["items"])-len(new),json.dumps(retry)))
+    db.execute("DELETE FROM stats WHERE started<=?", (started-7*DAY,))
+    rows = db.execute("SELECT fresh,duplicates,failed FROM stats").fetchall()
+    review = dict(runs=len(rows), fresh=sum(r[0] for r in rows), duplicates=sum(r[1] for r in rows),
+                  failures={s:sum(s in json.loads(r[2]) for r in rows) for s in SOURCES},
+                  pending=watch["miss"])
+    return dict(new=new, retry=retry, today=today, review_7d=review)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action",choices=["begin","finish","preview"])
+    parser.add_argument("action",choices=["begin","finish","preview","feedback"])
     parser.add_argument("--times",nargs="+",default=["08:00","13:00","17:00"])
     parser.add_argument("--window",action="append",nargs=3,type=int,default=[],
                         metavar=("MINUTES","USED_PERCENT","RESET_UNIX_OR_0"))
@@ -115,8 +147,10 @@ def main():
         if preview and path.exists():
             with sqlite3.connect(path.as_uri()+"?mode=ro",uri=True) as original:
                 original.backup(db)
-        if args.action=="finish":
-            result = finish(db,json.load(sys.stdin))
+        if args.action=="feedback":
+            result = feedback(db,json.load(sys.stdin.buffer))
+        elif args.action=="finish":
+            result = finish(db,json.load(sys.stdin.buffer))
         else:
             result = begin(db,int(datetime.now(BJ).timestamp()),args.times,args.window,preview)
     print(json.dumps(result,ensure_ascii=False))

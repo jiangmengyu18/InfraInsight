@@ -9,10 +9,20 @@ def test():
     times = ["08:00","13:00","17:00"]
     now = int(datetime(2026,1,1,8,tzinfo=t.BJ).timestamp())
     hour = 3600
+    with db:
+        t.feedback(db, {"focus":["语音","语音"], "miss":["Model A"], "source":["Example"]})
+    try:
+        with db:
+            t.feedback(db, {"remove_focus":["语音"], "source":["https://example.org/?token=1"]})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("invalid label accepted")
     assert t.slot_at(now-1,times) is None
     assert t.slot_at(now,["07:30","16:00"]).endswith("07:30")
     with db:
         first = t.begin(db,now,times,[(300,100,now+hour)])
+    assert first["watch"] == {"focus":["语音"], "miss":["Model A"], "source":["Example"]}
     with db:
         assert "skip" in t.begin(db,now+1,times,[])
     event = dict(id="model-a:release",title="Model A",url="https://example.org/a")
@@ -27,6 +37,12 @@ def test():
         raise AssertionError("stale or invalid batch accepted")
     invalid(first,[event,dict(event,url="file:///local")])
     morning = save(first,[event,event],["models","openai"])
+    review = morning["review_7d"]
+    assert (review["runs"],review["fresh"],review["duplicates"]) == (1,1,1)
+    assert review["failures"]["models"] == 0 and review["failures"]["kernels"] == 1
+    assert review["pending"] == ["Model A"]
+    with db:
+        t.feedback(db, {"remove_miss":["Model A"]})
     assert morning["new"]==[event["id"]] and "kernels" in morning["retry"]
     invalid(first,[])
     with db:
@@ -49,7 +65,16 @@ def test():
     with db:
         tomorrow = t.begin(db,now+t.DAY,times,[(300,10,0)])
     assert tomorrow["quota_by_minutes"]["300"]["next_reset"] is None
-    assert not save(tomorrow,[event])["today"]
+    result = save(tomorrow,[event])
+    assert not result["today"] and not result["review_7d"]["pending"]
+    with db:
+        later = t.begin(db,now+9*t.DAY,times,[])
+    with db:
+        result = t.finish(db,dict(slot=later["slot"],started=later["started"],ok=[],items=[],
+                                  feedback={"source":["New source"]}))
+    assert result["review_7d"]["runs"] == 1
+    with db:
+        assert t.feedback(db,{})["source"] == ["Example","New source"]
     db.close()
 
 
