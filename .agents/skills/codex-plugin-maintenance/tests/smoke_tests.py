@@ -148,6 +148,98 @@ class Tests(unittest.TestCase):
         (folder/"third_segment.jsonl").write_text(record("meta","session_meta",id="manager")+trigger("composer")+user("new request"))
         self.assertEqual(efficiency.start("manager",self.h,self.state)["review_count"],1)
 
+    def test_autonomous_inspection(self):
+        import improvement
+        sessions=self.h/"sessions"
+        sessions.mkdir()
+        core.save(self.state/"offsets.json",{})
+        message=dict(type="response_item",payload=dict(type="message",role="user",content="wrong route private phrase"))
+        (sessions/"new.jsonl").write_text(json.dumps(message)+"\n")
+        first=efficiency.start("owner",self.h,self.state)
+        self.assertEqual(first["optimization"]["feedback"]["evidence"],{"correction":1})
+        self.assertNotIn("private phrase",(self.state/"running.json").read_text())
+        self.assertEqual(efficiency.improve(False,self.h,self.state)["optimization"],first["optimization"])
+        with self.assertRaises(ValueError):
+            efficiency.decide("feedback","fixed",state=self.state)
+        self.assertIn("feedback",efficiency.finish(self.state)["optimization"]["pending"])
+        next_run=efficiency.start("owner",self.h,self.state)
+        self.assertEqual(next_run["review_count"],0)
+        self.assertIn("feedback",next_run["optimization"])
+        improvement.flag(self.state,"workflow")
+        with self.assertRaises(ValueError):
+            improvement.flag(self.state,"private free text")
+        sha="b"*40
+        with patch("subprocess.check_output",side_effect=[sha,"",".agents/skills/demo/SKILL.md"]):
+            result=efficiency.decide("feedback,review.workflow","fixed",sha,"probe.workflow",self.state)
+        self.assertEqual(result["counts"]["fixed"],2)
+        self.assertEqual(efficiency.recurrence("probe.workflow",self.state)["fixes"],1)
+        with self.assertRaises(ValueError):
+            efficiency.decide("feedback","reviewed",state=self.state)
+        efficiency.finish(self.state)
+        last=efficiency.start("owner",self.h,self.state)
+        self.assertNotIn("feedback",last["optimization"])
+        self.assertEqual(last["optimization"]["followup."+sha[:10]]["status"],"observe")
+        efficiency.finish(self.state)
+        with self.assertRaises(ValueError):
+            efficiency.improve(True,self.h,self.state)
+
+    def test_autonomous_signals(self):
+        import improvement
+        def sample(i,n):
+            return dict(started=i,metrics={"sample.web":10,"repeat.web":n,
+                        "comparable_calls":10,"repeated":n},events={"user_events":5},seconds=1)
+        first=sample(1,1)
+        self.assertNotIn("repeat.web",improvement.discover(first,{},[],self.state))
+        core.save(self.state/"trends.json",[sample(i,5 if i==6 else 1) for i in range(1,7)])
+        core.save(self.state/"fixes"/"key"/"r.json",{"time":3.5,"commit":"d"*40})
+        row=sample(7,5)
+        del row["seconds"]
+        row["metrics"]["possible_retries"]=2
+        plan=improvement.discover(row,{},[],self.state)
+        self.assertEqual(plan["errors"]["evidence"]["retries"],2)
+        self.assertEqual(plan["repeat.web"]["evidence"]["change_pp"],33.33)
+        after=plan["followup."+"d"*10]
+        self.assertIn("repeat_pct",after["evidence"]["review"])
+        self.assertEqual(after["evidence"]["delta"]["seconds_per_round"],0)
+        self.assertNotIn("tokens_per_request",after["evidence"]["delta"])
+        self.assertNotIn("repeat.web",improvement.discover(sample(8,1),{},[],self.state))
+        self.assertNotIn("routing",plan)
+
+    def test_post_upgrade_reassessment(self):
+        import improvement
+        skill=self.h/"skills/demo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\nname: demo\ndescription: one\n---\n")
+        (self.h/"sessions").mkdir()
+        first=efficiency.start("owner",self.h,self.state)
+        self.assertNotIn("routing",first["optimization"])
+        other=self.h/"plugins/cache/other/skills/demo/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other.write_text(skill.read_text())
+        delta_report=efficiency.improve(True,self.h,self.state)
+        self.assertEqual(delta_report["optimization"]["routing"]["evidence"]["shared_names"],1)
+        self.assertFalse(efficiency.improve(True,self.h,self.state)["changed_entries"])
+        self.assertNotIn(str(self.h),(self.state/"running.json").read_text())
+        efficiency.decide("routing","reviewed",state=self.state)
+        efficiency.finish(self.state)
+        self.assertNotIn("routing",efficiency.start("owner",self.h,self.state)["optimization"])
+        efficiency.finish(self.state)
+
+    def test_new_managed_feature(self):
+        import improvement
+        repo=self.h/"repo"
+        root=repo/".agents/skills/demo"
+        root.mkdir(parents=True)
+        (root/"SKILL.md").write_text("fixture")
+        info={"skills":{"demo":{"features":["old"]}}}
+        core.save(repo/"infra.json",info)
+        self.assertFalse(improvement.feature_changes(self.state,root))
+        info["skills"]["demo"]["features"].append("new")
+        core.save(repo/"infra.json",info)
+        self.assertEqual(improvement.feature_changes(self.state,root),["demo"])
+        self.assertFalse(improvement.feature_changes(self.state,root))
+        self.assertNotIn("fixture",(self.state/"managed-features.json").read_text())
+
     def test_immediate_feedback(self):
         folder=self.h/"sessions"
         folder.mkdir()
@@ -432,6 +524,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(json.loads((d/"manifest.json").read_text("utf8")),core.M)
         self.assertTrue((d/core.M["management"]["runbook"]).is_file())
         self.assertTrue((d/"scripts/efficiency.py").is_file())
+        self.assertTrue((d/"scripts/improvement.py").is_file())
         (d/"auth.json").write_text("private")
         for i in range(5):
             (d/"CHANGELOG.md").write_text(str(i))

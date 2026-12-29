@@ -32,7 +32,7 @@ def sync(action):
         claims=coord.owned(ROOT,coord.owner()) if os.getenv("CODEX_THREAD_ID") else {}
         coord.check_base(ROOT,git,claims)
         allowed=set(git("ls-files",".agents/skills","tools/infra.py","tools/setup_suite.py","tools/msmodeling.py",
-                        "tools/test_setup.py","tools/homepage.py","tools/test_homepage.py",
+                        "tools/test_setup.py","tools/feature_checks.py","tools/homepage.py","tools/test_homepage.py",
                         "tools/README.template.md","tools/cover.template.svg","assets/cover.svg",
                         "infra.json","README.md","CHANGELOG.md","docs/operations.md").splitlines())
         changes=set(git("diff","--name-only").splitlines())

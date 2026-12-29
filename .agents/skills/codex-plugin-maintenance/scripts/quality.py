@@ -237,9 +237,7 @@ def handoff(project,task,revision,note=None,state=STATE,now=None):
         return {"hit":False,"reason":"missing or invalid"}
 
 
-def daily(rows,state=STATE):
-    now=time.time()
-    prune(state,now)
+def recent_fixes(state,now):
     changes={}
     for f in (state/"fixes").glob("*/*.json"):
         try:
@@ -248,7 +246,13 @@ def daily(rows,state=STATE):
                 changes[obj["commit"]]=obj["time"]
         except (OSError,ValueError,KeyError,TypeError):
             continue
-    latest=dict(sorted(changes.items(),key=lambda kv:kv[1])[-5:])
+    return dict(sorted(changes.items(),key=lambda kv:kv[1])[-5:])
+
+
+def daily(rows,state=STATE):
+    now=time.time()
+    prune(state,now)
+    latest=recent_fixes(state,now)
     return {"index_7d":index_summary(state,now),"skills":skill_sizes(state,True),"comparable_tools":compare(rows),"fix_windows":effects(rows,latest)}
 
 

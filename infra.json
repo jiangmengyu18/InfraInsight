@@ -8,27 +8,43 @@
     "model-architecture": {
       "title": "模型结构分析",
       "example": "Vidu S3 生成下一段视频时，哪些 KV 会被复用？",
-      "output": "分阶段执行图、张量形状和缓存读写路径"
+      "output": "分阶段执行图、张量形状和缓存读写路径",
+      "features": [
+        "architecture"
+      ]
     },
     "inference-modeling": {
       "title": "模型建模",
       "example": "用这份 Trace 核对预测时延，哪个 Rank 在等通信？",
-      "output": "各 Rank 的耗时、预测与实测差异、缺失的证据"
+      "output": "各 Rank 的耗时、预测与实测差异、缺失的证据",
+      "features": [
+        "modeling"
+      ]
     },
     "server-management": {
       "title": "服务器管理",
       "example": "哪台机器有连续四张空闲卡？只查询。",
-      "output": "空闲卡组、占用情况、本人容器和工作目录"
+      "output": "空闲卡组、占用情况、本人容器和工作目录",
+      "features": [
+        "servers"
+      ]
     },
     "ai-frontier": {
       "title": "AI 前沿追踪",
       "example": "今天有哪些 GPU 推理算子值得在 NPU 上验证？",
-      "output": "原始链接、测试条件和适用硬件"
+      "output": "原始链接、测试条件和适用硬件",
+      "features": [
+        "frontier"
+      ]
     },
     "codex-plugin-maintenance": {
       "title": "Agent 插件管理",
-      "example": "检查插件更新，哪些已安装，哪些现在能调用？",
-      "output": "升级结果、可用性验证和待处理冲突"
+      "example": "检查插件更新，最近有哪些误调或重复调用？",
+      "output": "插件可用性、已验证的改进和待复核项",
+      "features": [
+        "plugins",
+        "improvement"
+      ]
     }
   },
   "upstreams": {
@@ -51,8 +67,8 @@
         "publish",
         "report"
       ],
-      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 执行增量复核、插件升级、共享技能优化验证、插件健康检查及同步。只汇报本功能，不巡检服务器。",
-      "summary": "复核新增反馈，升级并验证插件，检查首页同步"
+      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 增量复核、升级插件、主动排查并修复已证实的问题、验证与复查插件健康、同步及汇报。包括新功能自优化检查和上轮效果，不代跑其他巡检。",
+      "summary": "复核增量反馈和修复效果，升级插件，验证自主改进"
     },
     "server-management": {
       "times": [

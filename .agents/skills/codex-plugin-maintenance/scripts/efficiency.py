@@ -7,6 +7,7 @@ from core import STATE, HOME, save
 from delta import collect, descriptions, user_text, archived, is_archived, baseline_manager, metadata, request_key
 import re, os, subprocess
 from core import ROOT
+import improvement
 
 
 def source_key(thread,home=HOME):
@@ -79,7 +80,10 @@ def record_fix(key,commit,state=STATE,root=ROOT,issue=None):
     sha=git("rev-parse","--verify",commit+"^{commit}")
     git("merge-base","--is-ancestor",sha,"HEAD")
     paths=git("diff-tree","--root","--no-commit-id","--name-only","-r",sha).splitlines()
-    if not any(path.startswith(".agents/skills/") for path in paths):
+    if not any(path.startswith(".agents/skills/") or path in {
+            "infra.json","tools/feature_checks.py","tools/infra.py","tools/homepage.py",
+            "tools/test_homepage.py","tools/setup_suite.py","tools/test_setup.py","tools/msmodeling.py"}
+            for path in paths):
         raise ValueError("no managed skill change")
     receipt=state/"fixes"/key/(sha+".json")
     if not receipt.exists():
@@ -110,10 +114,12 @@ def start(manager, home=HOME, state=STATE):
     if not manager.strip():
         raise ValueError("management session id required")
     path=state/"running.json"
-    if restore_checkpoint(state):
-        return {"recovered":True,**json.loads(path.read_text("utf8"))}
+    recovered=restore_checkpoint(state)
     if path.exists():
-        return {"unfinished":json.loads(path.read_text("utf8"))}
+        previous=json.loads(path.read_text("utf8"))
+        if recovered or "optimization" not in previous:
+            return {"recovered":True,**prepare(previous,home,state)}
+        return {"unfinished":previous}
     started=time.time()
     metrics=Counter()
     review=[]
@@ -126,13 +132,54 @@ def start(manager, home=HOME, state=STATE):
     collect(home,state,manager,metrics,review,checkpoint)
     restore_checkpoint(state)
     record=json.loads(path.read_text("utf8"))
-    result={**record,"skill_metadata":descriptions(home,state)}
+    return prepare(record,home,state)
+
+
+def prepare(record,home,state):
+    index=json.loads((state/"review-index.json").read_text("utf8"))
+    if index["started"]!=record["started"]:
+        raise ValueError("stale review index")
+    tags=Counter(tag for item in index["items"] for tag in item["tags"])
+    changed=descriptions(home,state)
+    try:
+        record["optimization"]=improvement.discover(record,tags,changed,state)
+    except (KeyError,ValueError,TypeError,OSError) as exc:
+        record["optimization_error"]=type(exc).__name__
+        record["optimization"]={}
+    save(state/"running.json",record)
+    result={**record,"skill_metadata":changed}
     catalog=state/"capabilities.json"
     if catalog.exists():
         data=json.loads(catalog.read_text("utf8"))
         result["capabilities"]={"entries":data["entries"],"names":len(data["by_name"]),
                                 "same_name":len(data["same_name"]),"same_description":len(data["same_description"])}
     return result
+
+
+def improve(refresh=False,home=HOME,state=STATE):
+    if not (state/"running.json").is_file():
+        raise ValueError("no active plugin inspection")
+    return improvement.refresh(state,descriptions(home,state) if refresh else None)
+
+
+def decide(keys,status,commit=None,issue=None,state=STATE,root=ROOT):
+    record=improvement.read(state/"running.json",{})
+    selected=keys.split(",")
+    queue=record.get("optimization",{})
+    if any(k not in queue for k in selected):
+        raise ValueError("unknown review item")
+    if status in ("fixed","reverted"):
+        if not commit or not issue:
+            raise ValueError("require verified commit and generic issue")
+        from quality import digest
+        key=digest(["daily",record["started"],issue_key(issue)])
+        if any(queue[k]["status"] not in ("open","observe",status) or
+               not queue[k].get("commit",commit).startswith(commit) for k in selected):
+            raise ValueError("review item already closed")
+        commit=record_fix(key,commit,state,root,issue)
+    elif commit or issue:
+        raise ValueError("unexpected commit or issue")
+    return improvement.decide(state,selected,status,commit)
 
 
 def finish(state=STATE):
@@ -146,7 +193,8 @@ def finish(state=STATE):
     if m.get("comparable_calls"):
         row["repeat_pct"]=round(100*m.get("repeated",0)/m["comparable_calls"],2)
     prior=[r for r in rows[-7:] if "repeat_pct" in r]
-    result={"current":row,"previous":rows[-1] if rows else None}
+    result={"current":row,"previous":rows[-1] if rows else None,
+            "optimization":improvement.summary(row)}
     if prior and "repeat_pct" in row:
         base=100*sum(r["metrics"].get("repeated",0) for r in prior)/sum(
             r["metrics"]["comparable_calls"] for r in prior)
@@ -239,8 +287,14 @@ if __name__=="__main__":
         result=review_page(int(sys.argv[2]))
     elif len(sys.argv)==3 and sys.argv[1]=="context":
         result=review_page(context=int(sys.argv[2]))
+    elif sys.argv[1:] in (["improve"],["improve","--refresh"]):
+        result=improve("--refresh" in sys.argv)
+    elif len(sys.argv)==3 and sys.argv[1]=="flag":
+        result=improvement.flag(STATE,sys.argv[2])
+    elif len(sys.argv) in (4,6) and sys.argv[1]=="decide":
+        result=decide(*sys.argv[2:])
     elif sys.argv[1:]==["finish"]:
         result=finish()
     else:
-        raise SystemExit("source | check-issue ISSUE | record-fix KEY SHA [ISSUE] | start SESSION_ID | review PAGE | context ID | finish")
+        raise SystemExit("source | check-issue ISSUE | record-fix KEY SHA [ISSUE] | start SESSION_ID | review PAGE | context ID | improve [--refresh] | flag CATEGORY | decide IDS STATUS [COMMIT ISSUE] | finish")
     print(json.dumps(result,ensure_ascii=False))

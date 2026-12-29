@@ -1,6 +1,7 @@
 """Portable install and functional checks for the skill suite."""
 from pathlib import Path
 import homepage
+import feature_checks
 import argparse, json, os, subprocess, sys, tempfile, csv, io
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -42,6 +43,7 @@ ROADMAP = "[模型性能优化](roadmap/model-optimization/README.md)"
 
 def readme(write=False):
     schedules()
+    feature_checks.validate(BASE, SKILLS)
     homepage.sync(ROOT, MANIFEST, ROADMAP, write)
 
 
@@ -71,6 +73,7 @@ def verify(selected=None):
     check(__debug__,"Do not disable assertions")
     readme()
     print(run(ROOT/"tools/test_homepage.py").strip())
+    print(run(ROOT/"tools/feature_checks.py",*sorted(selected)).strip())
     with tempfile.TemporaryDirectory() as tmp:
         d=Path(tmp)
         if "codex-plugin-maintenance" in selected:
@@ -140,6 +143,8 @@ if __name__=="__main__":
             except (OSError,ValueError,RuntimeError,subprocess.CalledProcessError) as exc:
                 sys.exit(f"安装未完成 · {exc}。核对上述输出和 docs/operations.md 后可重试。")
         else:
+            if args.apply:
+                feature_checks.validate(BASE, SKILLS)
             install(dict.fromkeys(args.skill or SKILLS),home,args.apply)
     elif args.action=="schedules":
         print(json.dumps(schedules(),ensure_ascii=False,indent=2))
