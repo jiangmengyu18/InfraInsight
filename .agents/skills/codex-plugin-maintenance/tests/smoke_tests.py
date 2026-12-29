@@ -97,7 +97,8 @@ class Tests(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.h=Path(temp.name)
+        # Match core.ROOT when a system temp path is a short name or symlink.
+        self.h=Path(temp.name).resolve()
         self.state=self.h/"state"
 
     def test_incremental_review(self):
