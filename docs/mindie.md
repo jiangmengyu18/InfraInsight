@@ -1,6 +1,6 @@
 # MindIE Agent 接入
 
-两个 Skill 共用此说明。只依赖公开工具接口，不需要把 MindIE Agent 放入本仓库。复制单个 Skill 到其他位置时，保留本说明的链接或使用 [在线说明](https://github.com/jiangmengyu18/InfraInsight/blob/main/docs/mindie.md)。
+两个 Skill 共用此说明。只依赖公开工具接口，不需要把 MindIE Agent 放入本仓库。复制单个 Skill 到其他位置时，保留本说明的相对路径，或从原仓库的 docs/mindie.md 读取。
 
 1. 检查当前工具清单中的 MindIE Agent MCP 工具。命令行用 `Get-Command mindie,mindie-agent -ErrorAction SilentlyContinue` 或 `command -v mindie || command -v mindie-agent`。只缺一种接口时先用另一种。
 2. 两者均缺失时，告知需要哪些能力并询问是否安装。用户同意后，依据 [Ascend/MindIE-Agent](https://gitcode.com/Ascend/MindIE-Agent) 当前安装说明，先预检，选择当前客户端，保留本地隐私档位，安装后执行 `mindie doctor --json`。安装、远程绑定和发布是独立操作。若当前会话尚未加载 MCP，先用 CLI 或本地文件。

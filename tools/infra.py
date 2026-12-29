@@ -1,5 +1,6 @@
-"""Portable install and functional checks for InfraInsight."""
+"""Portable install and functional checks for the skill suite."""
 from pathlib import Path
+import homepage
 import argparse, json, os, subprocess, sys, tempfile, csv, io
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -36,22 +37,13 @@ def install(names,home,apply):
             dest.symlink_to(src,target_is_directory=True)
         check(dest.resolve()==src.resolve(),dest.name)
 
+ROADMAP = "[模型性能优化](roadmap/model-optimization/README.md)"
+
+
 def readme(write=False):
-    p=ROOT/"README.md"
-    start,end="<!-- skills:start -->","<!-- skills:end -->"
-    raw=p.read_text("utf8")
-    left,tail=raw.split(start)
-    _,right=tail.split(end)
-    rows=["| 功能 | 使用示例 |","|---|---|"]
-    for name,item in SKILLS.items():
-        path=BASE/name/"SKILL.md"
-        check("name: "+name+"\n" in path.read_text("utf8"),name)
-        rows.append(f"| [{item['title']}]({path.relative_to(ROOT).as_posix()}) | {item['example']} |")
-    rows.append("| [模型性能优化](roadmap/model-optimization/README.md) | 规划中，仅占位。 |")
-    result=left+start+"\n"+"\n".join(rows)+"\n"+end+right
-    if write and result!=raw:
-        p.write_text(result,encoding="utf8",newline="\n")
-    check(write or result==raw,"Run tools/infra.py docs")
+    schedules()
+    homepage.sync(ROOT, MANIFEST, ROADMAP, write)
+
 
 def run(script,*args):
     return subprocess.check_output([sys.executable,"-B",str(script),*map(str,args)],
@@ -61,7 +53,7 @@ def schedules():
     from datetime import time
     tasks=MANIFEST["schedules"]
     check(MANIFEST["scheduleTimezone"]=="Asia/Shanghai","schedule timezone")
-    check(set(tasks)=={"codex-plugin-maintenance","server-management","ai-frontier"},"scheduled skills")
+    check(set(tasks)>={"codex-plugin-maintenance","server-management","ai-frontier"},"scheduled skills")
     for name,task in tasks.items():
         times=task["times"]
         check(times and times==sorted(set(times)) and
@@ -78,7 +70,7 @@ def verify(selected=None):
     selected=set(selected or SKILLS)
     check(__debug__,"Do not disable assertions")
     readme()
-    schedules()
+    print(run(ROOT/"tools/test_homepage.py").strip())
     with tempfile.TemporaryDirectory() as tmp:
         d=Path(tmp)
         if "codex-plugin-maintenance" in selected:
@@ -131,7 +123,7 @@ def verify(selected=None):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["install","docs","verify","schedules"])
+    parser.add_argument("action",choices=["install","docs","check-docs","verify","schedules"])
     parser.add_argument("--skill",action="append",choices=SKILLS)
     parser.add_argument("--apply",action="store_true")
     args=parser.parse_args()
@@ -140,7 +132,7 @@ if __name__=="__main__":
         install(dict.fromkeys(args.skill or SKILLS),home,args.apply)
     elif args.action=="schedules":
         print(json.dumps(schedules(),ensure_ascii=False,indent=2))
-    elif args.action=="docs":
-        readme(True)
+    elif args.action in ("docs","check-docs"):
+        readme(args.action=="docs")
     else:
         verify(args.skill)

@@ -31,7 +31,9 @@ def sync(action):
         initial=git("rev-parse","HEAD")
         claims=coord.owned(ROOT,coord.owner()) if os.getenv("CODEX_THREAD_ID") else {}
         coord.check_base(ROOT,git,claims)
-        allowed=set(git("ls-files",".agents/skills","tools/infra.py","infra.json","README.md","docs/operations.md").splitlines())
+        allowed=set(git("ls-files",".agents/skills","tools/infra.py","tools/homepage.py","tools/test_homepage.py",
+                        "tools/README.template.md","tools/cover.template.svg","assets/cover.svg",
+                        "infra.json","README.md","docs/operations.md").splitlines())
         changes=set(git("diff","--name-only").splitlines())
         if claims:
             changes &= claims.keys()
@@ -80,7 +82,7 @@ def sync(action):
             require(coord.owned(ROOT,coord.owner())==claims,"claims changed")
             require(coord.fingerprint(ROOT,changes)==before,"changed during validation")
             git("diff","--check","--",*sorted(changes))
-            git("commit","--only","-m","Update verified InfraInsight skills","--",*sorted(changes))
+            git("commit","--only","-m","Update verified skills and documentation","--",*sorted(changes))
             require(coord.fingerprint(ROOT,changes)==before,"concurrent edit; review local commit")
         elif not SUITE:
             git("add","--",*FILES)

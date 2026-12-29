@@ -1,5 +1,7 @@
 """Generate GitHub-readable reports from the repository HTML format."""
 import re
+import json
+from homepage import project
 from pathlib import Path
 from diagrams import MAP, detail_links
 from contents import HEADING, number_headings
@@ -7,7 +9,8 @@ from contents import HEADING, number_headings
 root = Path(__file__).resolve().parents[1]
 reader = root / "read"
 reader.mkdir(exist_ok=True)
-index = ["# InfraInsight · 模型结构分析", "选择模型进入报告。点击结构图可查看原图，图下附有 Mermaid 源码。"]
+brand = project(json.loads((root / "infra.json").read_text("utf8")))
+index = [f"# {brand['name']} · 模型结构分析", "选择模型进入报告。点击结构图可查看原图，图下附有 Mermaid 源码。"]
 
 
 def site(link):
@@ -63,7 +66,7 @@ for report in sorted((root / "reports").glob("*.html")):
                    for key, ops in backlinks.get(anchor, {}).items()]
         back = "\n\n返回关联图　" + " · ".join(sources) if sources else ""
         if anchor == "weights":
-            back += f"\n\n[在线查询完整权重](https://jiangmengyu18.github.io/InfraInsight/reports/{report.name}#weights)"
+            back += f"\n\n[在线查询完整权重]({brand['pages']}/reports/{report.name}#weights)"
         return f'\n\n<a name="{anchor}"></a>\n\n<h{level}>{title}</h{level}>{back}\n\n'
 
     entries = []

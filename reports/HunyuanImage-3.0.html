@@ -2,6 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HunyuanImage 3.0</title>
+<meta name="reading-guide" content="从 AR 切到 DiT，哪些文本和 KV 会留给图像生成？">
+<meta name="reading-anchor" content="mask">
 <meta name="description" content="HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图像。前缀匹配时，DiT 可复用 AR 的 KV Cache。Instruct-Distil 推荐使用 8 步去噪。">
 <link rel="stylesheet" href="../assets/site.css">
 <style>
@@ -9,7 +11,7 @@ h1{overflow-wrap:anywhere}.steps{display:grid;grid-template-columns:repeat(4,1fr
 .steps button{padding:8px 2px}.steps button span{display:block;font-size:12px}
 .partial{background:#ffefd3}.bar{background:linear-gradient(to right,#d8f4ec var(--w),#f1f5fa var(--w));color:#09493f;font-weight:bold}
 </style></head><body><main>
-<header><a href="../index.html">◈ InfraInsight</a><small>IMAGE / 2026.12.16</small></header>
+<header><a href="../index.html">◈ 模型图解</a><small>IMAGE / 2026.12.16</small></header>
 <section class="hero"><small>IMAGE　 /　 MODEL FAMILY</small><h1>HunyuanImage 3.0</h1>
 <p>HunyuanImage 3.0 采用统一的 MoE Backbone，AR 生成文本，DiT 生成图像。前缀匹配时，DiT 可复用 AR 的 KV Cache。Instruct-Distil 推荐使用 8 步去噪。</p>
 <div class="model-facts">

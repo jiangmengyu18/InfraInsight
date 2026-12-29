@@ -6,7 +6,7 @@ import math
 import re
 from xml.etree import ElementTree
 from html import escape
-from html.parser import HTMLParser
+from homepage import Meta, project
 from pathlib import Path
 from urllib.parse import quote
 
@@ -28,39 +28,10 @@ def check_terms(text, source):
         raise ValueError(f"{source} contains a terminology alias: {match[0]}")
 
 
-class Meta(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.title = ""
-        self.desc = ""
-        self.inside = False
-        self.ids = set()
-        self.links = set()
-
-    def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        if tag == "title":
-            self.inside = True
-        if tag == "meta" and a.get("name") == "description":
-            self.desc = a["content"]
-        if "id" in a:
-            assert a["id"] not in self.ids, a["id"]
-            self.ids.add(a["id"])
-        if a.get("href", "").startswith("#"):
-            self.links.add(a["href"][1:])
-
-    def handle_endtag(self, tag):
-        if tag == "title":
-            self.inside = False
-
-    def handle_data(self, data):
-        if self.inside:
-            self.title += data
-
-
 root = Path(__file__).resolve().parents[1]
 assert (root / "assets/diagram-index.js").read_text(encoding="utf8") == diagrams.generate(), "Run python tools/diagrams.py"
 masks.render(check=True)
+brand = project(json.loads((root / "infra.json").read_text("utf8")))
 site = root / "_site"
 if site.exists():
     shutil.rmtree(site)
@@ -168,7 +139,9 @@ for p in sorted((root / "reports").glob("*.html")):
     assert set(re.findall(r'<section id="([^"]+)"', html)) <= meta.links, p
     assert "<table>" in html and not re.search(r"推理优化|性能数据|时延|实测|吞吐|加速比|耗时|id=\"(?:performance|optimization)\"", html) and 'id="refs"' in html, p
     assert not re.search(r'<(?:script|img|link)\b[^>]*?(?:src|href)="(?:https?:)?//', html), p
-    shutil.copy(p, site / "reports")
+    nav = f'<a href="../index.html">◈ {brand["name"]}</a><a href="{brand["repo"]}">GitHub ↗</a>'
+    html = html.replace('<a href="../index.html">◈ 模型图解</a>', nav, 1)
+    (site / "reports" / p.name).write_bytes(html.encode())
     cover = next(g for g in graphs if g.endswith("-series"))
     cards.append(f'<a class="card" href="reports/{quote(p.name)}"><small>REPORT {len(cards)+1:02}　/　{len(graphs)} 张架构图</small><h2>{escape(meta.title)} ↗</h2><p>{escape(meta.desc)}</p><img src="assets/graphs/{cover}.svg" alt=""></a>')
 assert cards
@@ -179,10 +152,10 @@ for old, current in {"Vidu-S3-Avatar-Pro": "Vidu-S3", "HunyuanImage-3.0-Instruct
         f'<script>location.replace("{current}.html"+location.search+location.hash)</script>'
         f'<a href="{current}.html">{current}</a>', encoding="utf8")
 (site / "index.html").write_text(f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>InfraInsight · 模型结构分析</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{brand['name']} · 模型结构分析</title>
 <link rel="stylesheet" href="assets/site.css"><main>
-<header><b>◈ InfraInsight</b><a href="https://github.com/jiangmengyu18/InfraInsight">GitHub ↗</a></header>
+<header><b>◈ {brand['name']}</b><a href="{brand['repo']}">GitHub ↗</a></header>
 <section class="hero"><small>INFERENCE RESEARCH / {len(cards):02} 篇报告</small><h1>模型结构分析</h1>
 <p>按模型系列对照变体，沿架构图核算张量形状、权重布局与缓存数据流。</p></section>
-{''.join(cards)}<footer>InfraInsight · <a href="https://github.com/jiangmengyu18/InfraInsight/tree/main/.agents/skills">使用分析 Skills ↗</a></footer></main></html>""", encoding="utf8")
+{''.join(cards)}<footer>{brand['name']} · <a href="{brand['repo']}/tree/{brand['branch']}/.agents/skills">使用分析 Skills ↗</a></footer></main></html>""", encoding="utf8")
 print("Built", len(cards), "reports")

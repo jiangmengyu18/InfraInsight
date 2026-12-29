@@ -1,10 +1,10 @@
-# InfraInsight 操作指南
+# 操作指南
 
 ## 安装与迁移
 
 使用 Git 与 Python 3.11 以上版本。完整离线测试需要 PyYAML，可在当前 Python 环境运行 `python -m pip install PyYAML`。Windows 需 PowerShell 和目录联接权限，其他平台需支持符号链接。安装前在仓库根目录运行 `python -B tools/infra.py install`。核对来源和目标后加 `--apply`。链接写入 CODEX_HOME 的 skills 目录，默认使用用户目录下的 .codex。重复安装复用同一目标。遇到独立安装时先备份并对比，不会自动覆盖。卸载时核实链接目标，仅解除对应目录链接，保留仓库和本机数据。
 
-在线迁移从可信仓库克隆。离线迁移用 `git archive -o ../InfraInsight.zip HEAD` 导出已审核的提交，解压到新目录再安装。压缩包不含 Git 历史，不能直接推送。重新加载技能，在管理窗口要求按清单恢复已授权的插件与本地调度。按下节逐项查重并注册已授权功能，核实时间、时区和接收窗口。无调度能力时手动调用。上游凭据、服务器登记、运行日志、真实模型配置和实验数据不得入库。
+在线迁移从可信仓库克隆。离线迁移用 `git archive -o ../skills.zip HEAD` 导出已审核的提交，解压到新目录再安装。压缩包不含 Git 历史，不能直接推送。重新加载技能，在管理窗口要求按清单恢复已授权的插件与本地调度。按下节逐项查重并注册已授权功能，核实时间、时区和接收窗口。无调度能力时手动调用。上游凭据、服务器登记、运行日志、真实模型配置和实验数据不得入库。
 
 ## 按需协同
 
@@ -16,11 +16,7 @@
 
 运行 `python -B tools/infra.py schedules` 查看默认时间、步骤和任务模板。安装 Skill 本身不写入调度。使用宿主本地调度，同一功能的多个时刻优先放进一条任务。按功能查重，调整时原位更新，保留其他任务。迁移旧综合任务时先核实已覆盖范围，再拆为独立任务，避免保留两份服务器巡检。
 
-| 功能 | 默认北京时间 | 运行范围 |
-|---|---|---|
-| [Agent 插件管理](../.agents/skills/codex-plugin-maintenance/SKILL.md) | 00:00 | 增量复核、可信插件升级、优化共享能力、验证变化、插件健康检查、发布、汇报。仅此任务采集窗口反馈和维护插件 |
-| [服务器管理](../.agents/skills/server-management/daily-prompt.txt) | 00:00 | 独立核实系统权限、服务器、本人容器和保活策略。新机只读，首次启动须手动发起。前一日暂停按北京时间跨日复核，有效预留不变 |
-| [AI 前沿追踪](../.agents/skills/ai-frontier/SKILL.md) | 08:00、13:00、17:00 | 先核实账号可用额度和官方公告，再增量查模型与推理技术。需要联网检索，账号额度依赖宿主用量工具。末轮复用当天内容 |
+[默认时间与汇报内容](../README.md#每日巡检)由清单生成。只有插件管理采集窗口反馈。服务器任务按当前权限检查，跨日复核前一天的暂停，有效预留不变。前沿追踪需要联网检索，核实账号额度还需要宿主用量工具。
 
 时间、周期、启停和接收窗口分别在目标客户端配置。可集中或分散，窗口不绑定功能。目标时区不同时换算并核实下次执行时间。前沿追踪改时间时把当日全部北京时间用 --times 传给脚本。模板不含个人路径和会话 ID，按当地实际入口、权限和目标窗口填写，注册后核对启用状态、时间及目标。设备离线、宿主限流或任务排队可能延迟执行。
 
@@ -28,6 +24,14 @@
 
 ## 开发、发布与回滚
 
-- 安装或全量验收运行 `python -B tools/infra.py verify`。修改清单后运行 `python -B tools/infra.py docs` 更新首页功能表。结构报告变化运行 `python -B tools/build.py` 和 `python -B tools/reader.py`，核对锚点、图表和阅读版再发布。
+### 同步首页
+
+1. 增删技能或改变用法时，同步维护 [infra.json](../infra.json) 中的名称、真实问法和交付结果。检查相应技能入口、调度、上游用途与验证样例。项目名称、账号和分支也由清单管理。
+2. 案例按 reports 目录自动收录。使用 HTML 标题和简介，可选用 reading-guide 和 reading-anchor 元数据指定导读和入口。修改示例图或首页文案请编辑 [模板](../tools/README.template.md)，封面布局见 [SVG 模板](../tools/cover.template.svg)。不直接编辑生成物。
+3. 运行 `python -B tools/infra.py docs`，核对首页及封面差异。`python -B tools/infra.py check-docs` 只读检查目录、字段、链接、锚点和生成物。校验无法判断文案是否准确，审核时按示例走一遍。将源文件和生成物在同一提交发布。GitHub 检查失败时更正来源后重新生成。
+
+### 验证与发布
+
+- 安装或全量验收运行 `python -B tools/infra.py verify`。结构报告变化运行 `python -B tools/build.py` 和 `python -B tools/reader.py`，核对锚点、图表和阅读版再发布。
 - 主端在本地仓库配置 `git config --local maintenance.role primary`。在插件维护 Skill 目录运行 `python -B scripts/sync.py publish`，仅自动提交已跟踪的通用能力和相关文档。新增文件、报告和部署流程单独审查。迁移端在使用前运行 `python -B scripts/sync.py pull`，只允许干净工作区快进，更新后重新加载技能。
 - 记录已验证提交。异常时保留本地改动，可用 `git worktree add --detach ../infra-stable <已验证提交>` 在独立目录复测，再切换链接。已发布问题通过审查后的反向提交修复，禁止强推。插件回滚按 [故障说明](../.agents/skills/codex-plugin-maintenance/references/troubleshooting.md) 核实版本和槽位。

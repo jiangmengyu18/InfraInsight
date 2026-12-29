@@ -1,4 +1,4 @@
-"""Opt-in per-file claims shared by windows using one InfraInsight checkout."""
+"""Opt-in per-file claims shared by windows using one skill suite checkout."""
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 import hashlib, json, os, subprocess, sys, tempfile, time, zipfile

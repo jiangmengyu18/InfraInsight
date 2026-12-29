@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MAGI-2</title>
+<meta name="reading-guide" content="音频与视频怎样联合生成？两路 CFG 如何隔离？">
+<meta name="reading-anchor" content="mask">
 <meta name="description" content="MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保留残差状态，12 个 MoE Head 分别路由。一次请求生成 10 秒视频和双声道音频。">
 <link rel="stylesheet" href="../assets/site.css"></head><body><main>
-<header><a href="../index.html">◈ InfraInsight</a><a href="https://github.com/jiangmengyu18/InfraInsight">GitHub ↗</a></header>
+<header><a href="../index.html">◈ 模型图解</a></header>
 <section class="hero"><small>VIDEO / MODEL FAMILY</small><h1>MAGI-2</h1><p>MAGI-2 Preview 在同一条序列里联合预测视频与音频。4 路 mHC 保留残差状态，12 个 MoE Head 分别路由。一次请求生成 10 秒视频和双声道音频。</p>
 <div class="model-facts">
 <a href="#weight-summary"><span>Preview 参数量</span><b>113.93B</b><span>不含条件编码与解码</span></a>

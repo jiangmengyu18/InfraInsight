@@ -1,27 +1,39 @@
 {
+  "project": {
+    "name": "InfraInsight",
+    "owner": "jiangmengyu18",
+    "branch": "main"
+  },
   "skills": {
-    "codex-plugin-maintenance": {
-      "title": "Agent 插件管理",
-      "example": "检查插件更新，找出最近重复调用的工具。"
-    },
-    "server-management": {
-      "title": "服务器管理",
-      "example": "只读查看可用设备和本人容器，不启动服务。"
-    },
     "model-architecture": {
       "title": "模型结构分析",
-      "example": "沿源码解释 Vidu-S3 的 KV Cache，按阶段画出每次 Attention 的 Mask。"
+      "example": "Vidu S3 生成下一段视频时，哪些 KV 会被复用？",
+      "output": "分阶段执行图、张量形状和缓存读写路径"
     },
     "inference-modeling": {
       "title": "模型建模",
-      "example": "按 Rank 汇总实测数据，解释通信建模与实际时延的差异。"
+      "example": "用这份 Trace 核对预测时延，哪个 Rank 在等通信？",
+      "output": "各 Rank 的耗时、预测与实测差异、缺失的证据"
+    },
+    "server-management": {
+      "title": "服务器管理",
+      "example": "哪台机器有连续四张空闲卡？只查询。",
+      "output": "空闲卡组、占用情况、本人容器和工作目录"
     },
     "ai-frontier": {
       "title": "AI 前沿追踪",
-      "example": "查 Codex 额度恢复信息，汇总 GPU 和 NPU 推理新进展。"
+      "example": "今天有哪些 GPU 推理算子值得在 NPU 上验证？",
+      "output": "原始链接、测试条件和适用硬件"
+    },
+    "codex-plugin-maintenance": {
+      "title": "Agent 插件管理",
+      "example": "检查插件更新，哪些已安装，哪些现在能调用？",
+      "output": "升级结果、可用性验证和待处理冲突"
     }
   },
   "upstreams": {
+    "MindIE-Agent": "https://gitcode.com/Ascend/MindIE-Agent",
+    "CANNBot": "https://gitcode.com/cann/cannbot",
     "msModeling": "https://gitcode.com/Ascend/msmodeling"
   },
   "scheduleTimezone": "Asia/Shanghai",
@@ -39,7 +51,8 @@
         "publish",
         "report"
       ],
-      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 执行增量复核、插件升级、共享技能优化验证、插件健康检查及同步。只汇报本功能，不巡检服务器。"
+      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 执行增量复核、插件升级、共享技能优化验证、插件健康检查及同步。只汇报本功能，不巡检服务器。",
+      "summary": "复核新增反馈，升级并验证插件，检查首页同步"
     },
     "server-management": {
       "times": [
@@ -50,7 +63,8 @@
         "keepalive",
         "report"
       ],
-      "prompt": "使用 $server-management 及 daily-prompt.txt 检查服务器与保活，按当前系统权限及保活策略处理并单独汇报。新增服务器首次保活须手动启动。"
+      "prompt": "使用 $server-management 及 daily-prompt.txt 检查服务器与保活，按当前系统权限及保活策略处理并单独汇报。新增服务器首次保活须手动启动。",
+      "summary": "核实占用、容器和保活进程。新机首次保活须手动启动"
     },
     "ai-frontier": {
       "times": [
@@ -64,7 +78,13 @@
         "deduplicate",
         "report"
       ],
-      "prompt": "使用 $ai-frontier 按 SKILL.md 执行本时段增量追踪。优先核实 Codex 账号额度与官方恢复公告，汇报模型、算法、算子和 GPU/NPU 推理技术，末轮汇总当日。"
+      "prompt": "使用 $ai-frontier 按 SKILL.md 执行本时段增量追踪。优先核实 Codex 账号额度与官方恢复公告，汇报模型、算法、算子和 GPU/NPU 推理技术，末轮汇总当日。",
+      "summary": "优先核实 Codex 额度恢复动态，跟踪推理技术，末轮汇总"
     }
+  },
+  "usage": {
+    "MindIE-Agent": "在已授权的昇腾环境远程执行任务、记录实验",
+    "CANNBot": "开发、排查和优化昇腾算子",
+    "msModeling": "用 TensorCast 预测推理时延、建模通信并校准参数"
   }
 }
