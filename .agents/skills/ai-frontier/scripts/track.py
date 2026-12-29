@@ -83,13 +83,19 @@ def begin(db, now, times, windows, preview=False):
             return {"skip": "already reported" if row[1] else "in progress"}
         db.execute("INSERT OR REPLACE INTO runs VALUES(?,?,0,?)", (slot,now,json.dumps(limits)))
     cursors = dict(db.execute("SELECT * FROM cursors"))
+    feeds = {"feed:"+label for label in watch["source"]}
     if not preview:
         # Keep the first lower bound even across several failed runs.
-        for source in SOURCES:
+        for source in set(SOURCES) | feeds:
             db.execute("INSERT OR IGNORE INTO cursors VALUES(?,?)",(source,now-DAY+3600))
+        for old in set(cursors) - feeds:
+            if old.startswith("feed:"):
+                db.execute("DELETE FROM cursors WHERE source=?", (old,))
     recent = db.execute("SELECT id,title FROM news ORDER BY rowid DESC LIMIT 20").fetchall()
     return dict(slot=slot, started=now, through=stamp(now), last_slot=bool(slot and slot[-5:]==max(times)),
                 quota_by_minutes=limits, recent=recent, watch=watch,
+                source_since={s:stamp(cursors.get("feed:"+s,now-DAY+3600)-3600) for s in watch["source"]},
+                backfill_since=stamp(now-7*DAY) if slot and slot[-5:]==max(times) else None,
                 since={s:stamp(cursors[s]-3600 if s in cursors else now-DAY) for s in SOURCES})
 
 
@@ -103,6 +109,10 @@ def finish(db, payload):
     if not ok.issubset(SOURCES):
         raise ValueError("Unknown source group")
     watch = update_watch(db, payload.get("feedback", {}))
+    checked = payload.get("checked_sources", [])
+    if not isinstance(checked, list) or any(s not in watch["source"] for s in checked):
+        raise ValueError("Expected checked source labels from watch")
+    retry_sources = sorted(set(watch["source"])-set(checked))
     new = []
     for item in payload["items"]:
         key, title, url = (item[k].strip() for k in ("id","title","url"))
@@ -113,7 +123,7 @@ def finish(db, payload):
             raise ValueError("Expected stable event id, short public title and public HTTPS link")
         if db.execute("INSERT OR IGNORE INTO news VALUES(?,?,?,?)",(key,slot,title,url)).rowcount:
             new.append(key)
-    for source in ok:
+    for source in ok | {"feed:"+s for s in checked}:
         db.execute("INSERT OR REPLACE INTO cursors VALUES(?,?)",(source,started))
     db.execute("UPDATE runs SET done=1 WHERE slot=?", (slot,))
     today = db.execute("SELECT id,title,url FROM news WHERE slot LIKE ? ORDER BY rowid", (slot[:10]+"%",)).fetchall()
@@ -128,7 +138,7 @@ def finish(db, payload):
     review = dict(runs=len(rows), fresh=sum(r[0] for r in rows), duplicates=sum(r[1] for r in rows),
                   failures={s:sum(s in json.loads(r[2]) for r in rows) for s in SOURCES},
                   pending=watch["miss"])
-    return dict(new=new, retry=retry, today=today, review_7d=review)
+    return dict(new=new, retry=retry, retry_sources=retry_sources, today=today, review_7d=review)
 
 
 def main():

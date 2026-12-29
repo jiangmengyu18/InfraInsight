@@ -37,6 +37,7 @@ def test():
         raise AssertionError("stale or invalid batch accepted")
     invalid(first,[event,dict(event,url="file:///local")])
     morning = save(first,[event,event],["models","openai"])
+    assert morning["retry_sources"] == ["Example"]
     review = morning["review_7d"]
     assert (review["runs"],review["fresh"],review["duplicates"]) == (1,1,1)
     assert review["failures"]["models"] == 0 and review["failures"]["kernels"] == 1
@@ -53,6 +54,8 @@ def test():
     assert window["available_again"] and window["reset_time_advanced"] and window["remaining_pct"]==99
     assert noon["since"]["kernels"]==first["since"]["kernels"]
     assert noon["since"]["models"]==t.stamp(now-hour)
+    assert noon["source_since"]["Example"] == first["source_since"]["Example"]
+    assert noon["backfill_since"] is None
     weights = dict(event,id="model-a:weights")
     assert save(noon,[event,weights])["new"]==[weights["id"]]
     with db:
@@ -61,6 +64,7 @@ def test():
         last = t.begin(db,now+10*hour,times,[])
     invalid(expired,[])
     assert last["last_slot"] and not last["quota_by_minutes"]
+    assert last["backfill_since"] == t.stamp(last["started"]-7*t.DAY)
     assert len(save(last,[])["today"])==2
     with db:
         tomorrow = t.begin(db,now+t.DAY,times,[(300,10,0)])
@@ -75,6 +79,25 @@ def test():
     assert result["review_7d"]["runs"] == 1
     with db:
         assert t.feedback(db,{})["source"] == ["Example","New source"]
+    with db:
+        batch = t.begin(db,now+10*t.DAY,times,[])
+    items = [dict(event,id=f"model-{i}:release") for i in range(32)]
+    payload = dict(slot=batch["slot"], started=batch["started"], ok=list(t.SOURCES), items=items)
+    try:
+        with db:
+            t.finish(db,dict(payload,checked_sources=["Unknown"]))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown source accepted")
+    with db:
+        result = t.finish(db,dict(payload,checked_sources=["New source"]))
+    assert len(result["new"]) == 32 and result["retry_sources"] == ["Example"]
+    with db:
+        again = t.begin(db,now+11*t.DAY,times,[])
+    assert again["source_since"]["Example"] == first["source_since"]["Example"]
+    assert again["source_since"]["New source"] == t.stamp(batch["started"]-hour)
+    assert not save(again,items)["new"]
     db.close()
 
 
