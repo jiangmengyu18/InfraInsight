@@ -1,0 +1,27 @@
+flowchart TD
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    References["References"] -->|"References: [J]"| L["LoadMedia"]
+    L -->|"RefPCM: [2,Na]"| A["EAREncoder"]
+    L -->|"RefImage: [1,3,1,Hi,Wi]"| I["WanEncoder"]
+    L -->|"RefVideo: [1,3,Fr,Hr,Wr]"| V["WanEncoder"]
+    I -->|"ImageLatent: [48,1,hi,wi]"| X["Flatten"]
+    V -->|"RefLatent: [48,fr,hr,wr]"| Y["Flatten"]
+    X -->|"ImageTokens: [Ri,48]"| P["Pad"]
+    Y -->|"VideoTokens: [Rv,48]"| Q["Pad"]
+    A -->|"RefAudio: [Ra,64]"| C["Concat"]
+    P -->|"RefImageRows: [Ri,64]"| C
+    Q -->|"RefVideoRows: [Rv,64]"| C
+    C -->|"ReferenceRows: [R,64]"| ReferenceRows["ReferenceRows"]
+    class References aux
+    class L core
+    class A core
+    class I core
+    class V core
+    class X aux
+    class Y aux
+    class P aux
+    class Q aux
+    class C hot
+    class ReferenceRows aux

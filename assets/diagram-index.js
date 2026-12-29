@@ -1562,189 +1562,187 @@ const diagramIndex = {
     ]
   },
   "mg-series": {
-    "title": "MAGI-2 Preview · 音视频联合生成",
-    "note": "272p 示例 · 448×256，10 秒，125 个 Video Frame。音频和视频分别解码。",
+    "title": "MAGI-2 · 三类输入与音视频输出",
+    "note": "T2V 沿文本路径进入采样器。I2V 在目标网格内固定首帧。R2V 将参考内容作为额外条件。",
     "links": [
       {
-        "id": "Sampler",
-        "op": "PreviewSampler",
+        "id": "S",
+        "op": "Magi2Sampler",
         "to": "mg-overview",
         "kind": "展开",
         "box": [
-          40.98,
-          48.45606,
-          14.77903,
-          5.4104
+          46.81476,
+          37.52094,
+          22.61365,
+          6.86767
         ]
       },
       {
         "id": "R",
         "op": "ReferenceEncoder",
-        "to": "reference",
-        "kind": "说明",
+        "to": "mg-references",
+        "kind": "展开",
         "box": [
-          82.99013,
-          31.88176,
-          16.29399,
-          5.4104
+          44.56142,
+          19.43049,
+          27.12032,
+          6.86767
         ]
       },
       {
-        "id": "Qwen35",
-        "op": "Qwen35",
+        "id": "Q",
+        "op": "QwenTextEncoder",
         "to": "conditioning",
         "kind": "说明",
-        "scope": "正文本",
         "box": [
-          11.8781,
-          15.30747,
-          9.63713,
-          5.4104
+          6.99971,
+          19.43049,
+          26.7212,
+          6.86767
         ]
       },
       {
-        "id": "QN",
-        "op": "Qwen35",
-        "to": "conditioning",
-        "kind": "说明",
-        "scope": "负文本",
-        "box": [
-          35.45744,
-          31.88176,
-          9.63713,
-          5.4104
-        ]
-      },
-      {
-        "id": "Pool",
-        "op": "FigurePool",
-        "to": "reference",
+        "id": "W",
+        "op": "WanEncoder",
+        "to": "first",
         "kind": "说明",
         "box": [
-          19.02958,
-          31.88176,
-          11.2192,
-          5.4104
+          76.74578,
+          19.43049,
+          21.08583,
+          6.86767
         ]
       },
       {
-        "id": "TurboVAE",
-        "op": "TurboVAE",
+        "id": "V",
+        "op": "TurboVAED",
         "to": "decoders",
         "kind": "说明",
         "box": [
-          34.49443,
-          62.70784,
-          10.77038,
-          5.4104
+          32.66988,
+          55.61139,
+          19.59989,
+          6.86767
         ]
       },
       {
-        "id": "AudioDecoder",
-        "op": "AudioDecoder",
-        "to": "decoders",
+        "id": "D",
+        "op": "EARDecoder",
+        "to": "ear",
         "kind": "说明",
         "box": [
-          50.10015,
-          62.70784,
-          13.51855,
-          5.4104
+          62.12673,
+          55.61139,
+          21.15681,
+          6.86767
+        ]
+      },
+      {
+        "id": "C",
+        "op": "AppendTail",
+        "to": "lengths",
+        "kind": "说明",
+        "box": [
+          32.92471,
+          73.70184,
+          19.09023,
+          6.86767
         ]
       }
     ]
   },
   "mg-overview": {
-    "title": "PreviewSampler · 双路 CFG 与同步更新",
-    "note": "默认 100 步，每步各有一条正文本分支和一条负文本分支。",
+    "title": "Magi2Sampler · 单步预测与两条 Euler 更新",
+    "note": "图中展开一次迭代。第 1 步从独立噪声开始，后续步骤接收上次更新后的 Latent。首帧约束仅在提供 FirstRGB 时启用。",
     "links": [
       {
-        "id": "D",
-        "op": "PreviewTransformer",
+        "id": "M",
+        "op": "Magi2Transformer",
         "to": "mg-transformer",
         "kind": "展开",
         "box": [
-          64.15427,
-          40.37884,
-          11.06223,
-          4.7355
+          43.96214,
+          40.83641,
+          10.51975,
+          5.04305
+        ]
+      },
+      {
+        "id": "H",
+        "op": "HoldFirst",
+        "to": "first",
+        "kind": "说明",
+        "box": [
+          4.99015,
+          14.26814,
+          6.62334,
+          5.04305
         ]
       },
       {
         "id": "P",
-        "op": "PackCFG",
+        "op": "DataProxy",
         "to": "pack",
         "kind": "说明",
         "box": [
-          72.06124,
-          27.90483,
-          6.757,
-          4.7355
+          45.5442,
+          27.55228,
+          7.27841,
+          5.04305
         ]
       },
       {
-        "id": "VC",
-        "op": "VideoCFG",
+        "id": "S",
+        "op": "Schedule",
         "to": "guidance",
         "kind": "说明",
         "box": [
-          78.29449,
-          67.35967,
-          7.1061,
-          4.7355
+          85.51271,
+          14.26814,
+          6.75619,
+          5.04305
         ]
       },
       {
-        "id": "AC",
-        "op": "AudioCFG",
-        "to": "guidance",
+        "id": "U",
+        "op": "Unpack",
+        "to": "pack",
         "kind": "说明",
         "box": [
-          51.26413,
-          67.35967,
-          7.12319,
-          4.7355
+          46.18433,
+          54.12054,
+          6.07538,
+          5.04305
         ]
       },
       {
-        "id": "VS",
-        "op": "VideoUniPC",
-        "to": "guidance",
+        "id": "Z",
+        "op": "HoldFirst",
+        "to": "first",
         "kind": "说明",
         "box": [
-          13.91528,
-          79.83368,
-          7.84928,
-          4.7355
-        ]
-      },
-      {
-        "id": "AS",
-        "op": "AudioUniPC",
-        "to": "guidance",
-        "kind": "说明",
-        "box": [
-          50.89276,
-          79.83368,
-          7.86592,
-          4.7355
+          36.58812,
+          80.68881,
+          6.62334,
+          5.04305
         ]
       }
     ]
   },
   "mg-transformer": {
-    "title": "PreviewTransformer · 从分发到输出投影",
-    "note": "T2VA 示例 · 每次合批 29364 行，LayerInput 的最后一维为 4×3072。",
+    "title": "Magi2Transformer · 输入投影与 40 层循环",
+    "note": "PreAdapter 为三种模态选择各自投影。TimeFeatures 覆盖最前面的 64 个通道。图示全局逻辑轴，实际分片见并行章节。",
     "links": [
       {
-        "id": "L",
-        "op": "LayerStack",
+        "id": "B",
+        "op": "TransformerLayer",
         "to": "mg-block",
         "kind": "展开",
         "box": [
-          52.50123,
-          53.25559,
-          23.41583,
-          3.98445
+          50.15426,
+          54.12054,
+          26.69237,
+          5.04305
         ]
       },
       {
@@ -1753,303 +1751,454 @@ const diagramIndex = {
         "to": "adapters",
         "kind": "说明",
         "box": [
-          16.5426,
-          21.76871,
-          18.99974,
-          3.98445
+          14.92662,
+          14.26814,
+          19.74348,
+          5.04305
         ]
       },
       {
-        "id": "A",
+        "id": "O",
         "op": "PostAdapter",
         "to": "adapters",
         "kind": "说明",
         "box": [
-          54.18762,
-          74.24684,
-          20.04306,
-          3.98445
+          63.94286,
+          80.68881,
+          20.82764,
+          5.04305
         ]
       },
       {
-        "id": "Dispatch",
-        "op": "Dispatch",
-        "to": "parallel",
+        "id": "F",
+        "op": "FourierRoPE",
+        "to": "rope",
         "kind": "说明",
         "box": [
-          6.31893,
-          11.27308,
-          16.17669,
-          3.98445
+          58.07456,
+          40.83641,
+          21.44887,
+          5.04305
+        ]
+      },
+      {
+        "id": "X",
+        "op": "Permute",
+        "to": "pack",
+        "kind": "说明",
+        "box": [
+          34.9215,
+          40.83641,
+          16.53858,
+          5.04305
         ]
       },
       {
         "id": "W",
-        "op": "WriteTime",
-        "to": "pack",
+        "op": "Overwrite",
+        "to": "guidance",
         "kind": "说明",
         "box": [
-          30.21519,
-          32.26433,
-          17.75256,
-          3.98445
+          34.31337,
+          27.55228,
+          17.75485,
+          5.04305
         ]
       }
     ]
   },
   "mg-block": {
-    "title": "LayerStack · mHC 双分支与层号选择",
-    "note": "Block 0–1、38–39 使用 DenseMLP，Block 2–37 使用 MultiHeadMoE。",
+    "title": "TransformerLayer · 双分支与四路残差",
+    "note": "两个 MHCPre 使用不同权重。中间 36 层走 MoELayer，两端四层在同一位置调用 DenseMLP。",
     "links": [
       {
-        "id": "AP",
+        "id": "A",
         "op": "MHCPre",
         "to": "mg-mhc",
         "kind": "展开",
-        "scope": "Attention",
         "box": [
-          14.69922,
-          21.40264,
-          14.39605,
-          3.91745
+          40.24522,
+          21.76871,
+          17.61542,
+          3.98445
         ]
       },
       {
-        "id": "AT",
-        "op": "PackedAttention",
+        "id": "B",
+        "op": "MHCPre",
+        "to": "mg-mhc",
+        "kind": "展开",
+        "box": [
+          56.40253,
+          53.25559,
+          17.61542,
+          3.98445
+        ]
+      },
+      {
+        "id": "T",
+        "op": "Attention",
         "to": "mg-attn",
         "kind": "展开",
         "box": [
-          44.80266,
-          31.72177,
-          21.65573,
-          3.91745
+          17.99519,
+          32.26433,
+          18.06938,
+          3.98445
         ]
       },
       {
-        "id": "MO",
-        "op": "MultiHeadMoE",
+        "id": "M",
+        "op": "MoELayer",
         "to": "mg-moe",
         "kind": "展开",
         "box": [
-          11.07528,
-          64.36079,
-          20.16042,
-          3.91745
+          4.46044,
+          63.75121,
+          19.57213,
+          3.98445
         ]
       },
       {
-        "id": "AR",
-        "op": "MHCConnect",
+        "id": "P",
+        "op": "MHCPost",
         "to": "mhc",
         "kind": "说明",
-        "scope": "Attention",
         "box": [
-          38.13801,
-          42.0409,
-          19.01968,
-          3.91745
+          53.13202,
+          42.75996,
+          18.83396,
+          3.98445
         ]
       },
       {
-        "id": "MP",
-        "op": "MHCPre",
+        "id": "Q",
+        "op": "MHCPost",
         "to": "mhc",
         "kind": "说明",
-        "scope": "FFN",
         "box": [
-          36.51578,
-          52.36002,
-          14.39605,
-          3.91745
+          45.74218,
+          74.24684,
+          18.83396,
+          3.98445
+        ]
+      }
+    ]
+  },
+  "mg-mhc": {
+    "title": "MHCPre · 混合系数的三个去向",
+    "note": "从四路残差得到一路 6144 维分支输入，另两组系数保留到 MHCPost。",
+    "links": [
+      {
+        "id": "P",
+        "op": "Linear",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          46.29429,
+          32.26433,
+          16.53561,
+          3.98445
         ]
       },
       {
-        "id": "MR",
-        "op": "MHCConnect",
+        "id": "K",
+        "op": "Sinkhorn",
         "to": "mhc",
         "kind": "说明",
-        "scope": "FFN",
         "box": [
-          43.2349,
-          74.67992,
-          19.01968,
-          3.91745
-        ]
-      },
-      {
-        "id": "DE",
-        "op": "DenseMLP",
-        "to": "layers",
-        "kind": "说明",
-        "box": [
-          36.85518,
-          64.36079,
-          16.76901,
-          3.91745
+          74.57597,
+          84.74247,
+          19.74898,
+          3.98445
         ]
       }
     ]
   },
   "mg-attn": {
-    "title": "PackedAttention · 可变长度、Sink 与逐头门控",
-    "note": "24 个 Query Head 和 24 个 KV Head，每头 128 维。",
+    "title": "Attention · GQA、Sink 与逐头门控",
+    "note": "以未分片的 Dense 路径为例。RestoreQ、RestoreK、RestoreV 恢复序列顺序。Padding 不参与 Softmax。",
     "links": [
       {
-        "id": "QKV",
+        "id": "A",
+        "op": "FlashAttention",
+        "to": "mask",
+        "kind": "说明",
+        "box": [
+          44.35949,
+          42.80112,
+          19.57701,
+          2.29692
+        ]
+      },
+      {
+        "id": "X",
+        "op": "RoPE",
+        "to": "rope",
+        "kind": "说明",
+        "box": [
+          58.53246,
+          36.7507,
+          11.73258,
+          2.29692
+        ]
+      },
+      {
+        "id": "G",
+        "op": "GateLinear",
+        "to": "projection",
+        "kind": "说明",
+        "box": [
+          2.75974,
+          67.0028,
+          16.64183,
+          2.29692
+        ]
+      },
+      {
+        "id": "H",
+        "op": "Subtract",
+        "to": "visibility",
+        "kind": "说明",
+        "box": [
+          46.40832,
+          48.85154,
+          14.07787,
+          2.29692
+        ]
+      },
+      {
+        "id": "P",
         "op": "QKVLinear",
         "to": "projection",
         "kind": "说明",
         "box": [
-          23.50414,
-          16.5558,
-          10.70754,
-          3.0303
-        ]
-      },
-      {
-        "id": "FA",
-        "op": "VarlenAttention",
-        "to": "mask",
-        "kind": "说明",
-        "scope": "Packed CFG",
-        "box": [
-          58.17679,
-          56.46711,
-          13.27042,
-          3.0303
-        ]
-      },
-      {
-        "id": "O",
-        "op": "OutputLinear",
-        "to": "projection",
-        "kind": "说明",
-        "box": [
-          76.97018,
-          88.39616,
-          11.90891,
-          3.0303
+          35.59108,
+          12.54902,
+          16.52487,
+          2.29692
         ]
       }
     ]
   },
   "mg-moe": {
-    "title": "MultiHeadMoE · 12 个路由头与两条共享路径",
-    "note": "每个路由头的输入为 256 维，两个共享分支的输入均为 3072 维。",
+    "title": "MoELayer · 路由、全局共享与模态分支",
+    "note": "SplitLinear 将 6144 维映射到 8192 维，仅路由分支拆成 16 个头。每行在另两条分支使用完整的 6144 维输入。",
     "links": [
       {
-        "id": "MH",
-        "op": "HeadRouter",
+        "id": "M",
+        "op": "MultiHeadMoE",
         "to": "mg-router",
         "kind": "展开",
         "box": [
-          72.54057,
-          47.77416,
-          23.16347,
-          4.45168
+          70.79301,
+          54.12054,
+          26.81677,
+          5.04305
         ]
       },
       {
-        "id": "A",
-        "op": "SharedFC1",
+        "id": "S",
+        "op": "SplitLinear",
         "to": "experts",
         "kind": "说明",
         "box": [
-          5.19378,
-          24.32139,
-          22.2851,
-          4.45168
+          73.32882,
+          40.83641,
+          21.74513,
+          5.04305
         ]
       },
       {
-        "id": "D",
-        "op": "ModalityFC1",
-        "to": "experts",
-        "kind": "说明",
-        "box": [
-          38.32506,
-          24.32139,
-          23.65563,
-          4.45168
-        ]
-      },
-      {
-        "id": "MergeLinear",
+        "id": "R",
         "op": "MergeLinear",
         "to": "experts",
         "kind": "说明",
         "box": [
-          72.23548,
-          71.22693,
-          23.77364,
-          4.45168
+          72.08415,
+          67.40467,
+          24.23447,
+          5.04305
+        ]
+      },
+      {
+        "id": "G",
+        "op": "SharedGateUp",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          3.34167,
+          27.55228,
+          27.0929,
+          5.04305
+        ]
+      },
+      {
+        "id": "C",
+        "op": "ModalityGateUp",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          37.11792,
+          27.55228,
+          28.48999,
+          5.04305
+        ]
+      },
+      {
+        "id": "E",
+        "op": "ModalityDown",
+        "to": "experts",
+        "kind": "说明",
+        "box": [
+          38.36327,
+          54.12054,
+          25.99929,
+          5.04305
         ]
       }
     ]
   },
   "mg-router": {
-    "title": "HeadRouter · 选择分数与实际混合系数",
-    "note": "每头 256 个 Routed Experts，Top-K = 6。这里只展开路由分支。",
+    "title": "MultiHeadMoE · 每个 token 的 128 次分派",
+    "note": "逻辑图将 EP 交换前后的全局行数记为 L。不同头内相同的专家编号对应不同权重。",
     "links": [
       {
-        "id": "Router",
+        "id": "E",
         "op": "Einsum",
         "to": "experts",
         "kind": "说明",
         "box": [
-          37.70001,
-          9.31727,
-          16.03698,
-          3.29317
+          38.74479,
+          16.5558,
+          14.55194,
+          3.0303
         ]
       },
       {
-        "id": "TopK",
-        "op": "TopK",
-        "to": "routing",
-        "kind": "说明",
-        "box": [
-          38.93116,
-          35.34137,
-          13.5747,
-          3.29317
-        ]
-      },
-      {
-        "id": "GL",
-        "op": "GateLinear",
+        "id": "P",
+        "op": "GateUpLinear",
         "to": "experts",
         "kind": "说明",
         "box": [
-          6.23667,
-          52.69076,
-          20.22608,
-          3.29317
+          8.1127,
+          56.46711,
+          21.28953,
+          3.0303
         ]
       },
       {
-        "id": "UL",
-        "op": "UpLinear",
-        "to": "experts",
-        "kind": "说明",
-        "box": [
-          36.09434,
-          52.69076,
-          17.97393,
-          3.29317
-        ]
-      },
-      {
-        "id": "DL",
+        "id": "W",
         "op": "DownLinear",
         "to": "experts",
         "kind": "说明",
         "box": [
-          8.58709,
-          70.04016,
-          21.21,
-          3.29317
+          9.1345,
+          72.43163,
+          19.24593,
+          3.0303
+        ]
+      },
+      {
+        "id": "D",
+        "op": "Dispatch",
+        "to": "npu",
+        "kind": "说明",
+        "box": [
+          10.836,
+          48.48485,
+          15.84293,
+          3.0303
+        ]
+      },
+      {
+        "id": "U",
+        "op": "Unpermute",
+        "to": "npu",
+        "kind": "说明",
+        "box": [
+          32.54334,
+          80.4139,
+          18.269,
+          3.0303
+        ]
+      },
+      {
+        "id": "K",
+        "op": "TopK",
+        "to": "routing",
+        "kind": "说明",
+        "box": [
+          39.86193,
+          40.50259,
+          12.31767,
+          3.0303
+        ]
+      }
+    ]
+  },
+  "mg-references": {
+    "title": "ReferenceEncoder · 按媒体类型整理条件",
+    "note": "输入 J 是媒体项数。三类输入均可缺省。参考视频的音轨在音频组内，位置编码保留父视频关系。",
+    "links": [
+      {
+        "id": "A",
+        "op": "EAREncoder",
+        "to": "ear",
+        "kind": "说明",
+        "box": [
+          1.5039,
+          62.41135,
+          26.53713,
+          5.8156
+        ]
+      },
+      {
+        "id": "I",
+        "op": "WanEncoder",
+        "to": "reference",
+        "kind": "说明",
+        "box": [
+          33.31204,
+          31.77305,
+          26.6135,
+          5.8156
+        ]
+      },
+      {
+        "id": "V",
+        "op": "WanEncoder",
+        "to": "reference",
+        "kind": "说明",
+        "box": [
+          69.2794,
+          31.77305,
+          26.6135,
+          5.8156
+        ]
+      },
+      {
+        "id": "C",
+        "op": "Concat",
+        "to": "pack",
+        "kind": "说明",
+        "box": [
+          37.28989,
+          77.7305,
+          18.6578,
+          5.8156
+        ]
+      },
+      {
+        "id": "L",
+        "op": "LoadMedia",
+        "to": "reference",
+        "kind": "说明",
+        "box": [
+          34.65586,
+          16.4539,
+          23.92586,
+          5.8156
         ]
       }
     ]
@@ -2522,24 +2671,6 @@ const diagramIndex = {
           54.12054,
           20.62556,
           5.04305
-        ]
-      }
-    ]
-  },
-  "mg-mhc": {
-    "title": "MHCPre · Stream 系数与分支输入",
-    "note": "4 路输入合成 1 路分支输入，连接时仍保留 4 路状态。",
-    "links": [
-      {
-        "id": "Phi",
-        "op": "MatMul",
-        "to": "projection",
-        "kind": "说明",
-        "box": [
-          23.41994,
-          32.26433,
-          23.96511,
-          3.98445
         ]
       }
     ]

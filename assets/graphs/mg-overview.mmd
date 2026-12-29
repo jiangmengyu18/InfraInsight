@@ -1,33 +1,46 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    VideoNoise["VideoNoise"] -->|"VideoNoise: [1,48,32,h,w]"| V["VideoStateInput"]
-    AudioNoise["AudioNoise"] -->|"AudioNoise: [1,250,64]"| A["AudioStateInput"]
-    V -->|"VideoLatent: [1,48,32,h,w]"| P["PackCFG"]
-    A -->|"AudioLatent: [1,250,64]"| P
-    TextFeatures["TextFeatures"] -->|"TextFeatures: [1,T,5120]"| P
-    NegativeFeatures["NegativeFeatures"] -->|"NegativeFeatures: [1,U,5120]"| P
-    FigureToken["FigureToken"] -->|"FigureToken: [1,1,5120] (I2VA)"| P
-    ImageCondition["ImageCondition"] -->|"ImageCondition: [1,1,48,1,hr,wr] (I2VA)"| P
-    Timestep["Timestep"] -->|"Timestep: [1] (t/1000)"| P
-    P -->|"PackedTokens: [S,5120]"| D["PreviewTransformer"]
-    P -->|"TimeChannels: [S,64]"| D
-    P -->|"PositionIDs: [S,9]"| D
-    P -->|"ModalityIDs: [S]"| D
-    P -->|"CuSeqLens: [Bcfg+1]"| D
-    D -->|"PackedVelocity: [S,64]"| U["Depack"]
-    U -->|"VideoPair: [2,48,32,h,w]"| VC["VideoCFG"]
-    U -->|"AudioPair: [2,250,64]"| AC["AudioCFG"]
-    VC -->|"VideoVelocity: [1,48,32,h,w]"| VS["VideoUniPC"]
-    AC -->|"AudioVelocity: [1,250,64]"| AS["AudioUniPC"]
-    V -->|"VideoLatent: [1,48,32,h,w]"| VS
-    A -->|"AudioLatent: [1,250,64]"| AS
-    VS -.->|"VideoState: [1,48,32,h,w] (next)"| V
-    AS -.->|"AudioState: [1,250,64] (next)"| A
-    VS -->|"FinalVideo: [1,48,32,h,w] (last)"| FinalVideo["FinalVideo"]
-    AS -->|"FinalAudio: [1,250,64] (last)"| FinalAudio["FinalAudio"]
-    class VC,AC core
-    class D key
-    linkStyle 21 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
-    linkStyle 22 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    VideoState["VideoState"] -.->|"VideoState: [48,F,h,w]"| H["HoldFirst"]
+    FirstLatent["FirstLatent"] -->|"FirstLatent: [48,1,h,w]"| H
+    H -->|"VideoInput: [48,F,h,w]"| P["DataProxy"]
+    AudioState["AudioState"] -.->|"AudioState: [A,64]"| P
+    TextFeatures["TextFeatures"] -->|"TextFeatures: [T,5120]"| P
+    ReferenceRows["ReferenceRows"] -->|"ReferenceRows: [R,64]"| P
+    Step["Step"] -->|"Step: [1]"| S["Schedule"]
+    S -->|"VideoTime: [F]"| P
+    S -->|"AudioTime: [1]"| P
+    P -->|"LatentRows: [L,64]"| M["Magi2Transformer"]
+    P -->|"TextRows: [T+P,5120]"| M
+    P -->|"Coordinates: [L,10]"| M
+    P -->|"TimeFeatures: [L,64]"| M
+    P -->|"Modality: [L]"| M
+    M -->|"Velocity: [L,64]"| U["Unpack"]
+    U -->|"VideoVelocity: [48,F,h,w]"| X["EulerVideo"]
+    U -->|"AudioVelocity: [A,64]"| Y["EulerAudio"]
+    S -->|"VideoDelta: [1]"| X
+    S -->|"AudioDelta: [1]"| Y
+    H -->|"VideoInput: [48,F,h,w]"| X
+    AudioState -.->|"AudioState: [A,64]"| Y
+    X -->|"VideoUpdate: [48,F,h,w]"| Z["HoldFirst"]
+    FirstLatent -->|"FirstLatent: [48,1,h,w]"| Z
+    Z -->|"VideoLatent: [48,F,h,w]"| VideoLatent["VideoLatent"]
+    Y -->|"AudioLatent: [A,64]"| AudioLatent["AudioLatent"]
+    class VideoState aux
+    class H core
+    class FirstLatent aux
+    class P core
+    class AudioState aux
+    class TextFeatures aux
+    class ReferenceRows aux
+    class Step aux
+    class S core
+    class M hot
+    class U core
+    class X aux
+    class Y aux
+    class Z core
+    class VideoLatent aux
+    class AudioLatent aux
+    linkStyle 0,3,20 stroke:#087951,stroke-width:2px,stroke-dasharray:5 4

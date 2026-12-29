@@ -1,23 +1,31 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    LayerInput["LayerInput"] -->|"LayerInput: [S,12288]"| Reshape["Reshape"]
-    Reshape -->|"Streams: [S,4,3072]"| AP["MHCPre"]
-    AP -->|"AttentionInput: [S,3072]"| AT["PackedAttention"]
-    Rotary["Rotary"] -->|"Rotary: [S,96]"| AT
-    CuSeqLens["CuSeqLens"] -->|"CuSeqLens: [Bcfg+1]"| AT
-    AT -->|"AttentionOutput: [S,3072]"| AR["MHCConnect"]
-    Reshape -->|"Streams: [S,4,3072]"| AR
-    AP -->|"AttentionMix: [S,20]"| AR
-    AR -->|"MidStreams: [S,4,3072]"| MP["MHCPre"]
-    MP -->|"FFNInput: [S,3072] (2-37)"| MO["MultiHeadMoE"]
-    MP -->|"FFNInput: [S,3072] (0,1,38,39)"| DE["DenseMLP"]
-    MO -->|"FFNOutput: [S,3072]"| MR["MHCConnect"]
-    DE -->|"FFNOutput: [S,3072]"| MR
-    MP -->|"FFNMix: [S,20]"| MR
-    AR -->|"MidStreams: [S,4,3072]"| MR
-    MR -->|"FinalStreams: [S,4,3072]"| Flatten["Flatten"]
-    Flatten -->|"LayerOutput: [S,12288]"| LayerOutput["LayerOutput"]
-    class AR,MR core
-    class AP,AT,MO key
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    LayerInput["LayerInput"] -->|"LayerInput: [L,24576]"| V["Reshape"]
+    V -->|"Streams: [L,4,6144]"| A["MHCPre"]
+    A -->|"BranchInput: [L,6144]"| T["Attention"]
+    Rotary["Rotary"] -->|"Rotary: [L,96]"| T
+    T -->|"AttentionOut: [L,6144]"| P["MHCPost"]
+    A -->|"Spread: [L,4]"| P
+    A -->|"Mix: [L,4,4]"| P
+    V -->|"Streams: [L,4,6144]"| P
+    P -->|"Streams: [L,4,6144]"| B["MHCPre"]
+    B -->|"BranchInput: [L,6144]"| M["MoELayer"]
+    M -->|"FFNOut: [L,6144]"| Q["MHCPost"]
+    P -->|"Streams: [L,4,6144]"| Q
+    B -->|"Spread: [L,4]"| Q
+    B -->|"Mix: [L,4,4]"| Q
+    Q -->|"Updated: [L,4,6144]"| R["Flatten"]
+    R -->|"LayerOutput: [L,24576]"| LayerOutput["LayerOutput"]
+    class LayerInput aux
+    class V aux
+    class A core
+    class T hot
+    class Rotary aux
+    class P core
+    class B core
+    class M hot
+    class Q core
+    class R aux
+    class LayerOutput aux

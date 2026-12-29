@@ -43,7 +43,7 @@ Codex 会检查环境、安装技能、按授权配置插件并汇报验证结�
 |:---|:---|
 | [HunyuanImage 3.0](https://jiangmengyu18.github.io/InfraInsight/reports/HunyuanImage-3.0.html#hy-series) | 从 AR 切到 DiT，哪些文本和 KV 会留给图像生成？ |
 | [LingBot-World v2](https://jiangmengyu18.github.io/InfraInsight/reports/LingBot-World-v2.html#lb-series) | 滑动窗口前进时，哪些 Clean KV 会被写回？ |
-| [MAGI-2](https://jiangmengyu18.github.io/InfraInsight/reports/MAGI-2.html#mg-series) | 音频与视频怎样联合生成？两路 CFG 如何隔离？ |
+| [MAGI-2](https://jiangmengyu18.github.io/InfraInsight/reports/MAGI-2.html#mg-series) | 首帧与参考素材如何进入同一序列？16 个 MoE Head 怎样选专家？ |
 | [MiniCPM-o 5.5](https://jiangmengyu18.github.io/InfraInsight/reports/MiniCPM-o-5.5.html#cp-series) | 实时对话何时从听切到说？工具调用发生在哪一步？ |
 | [Vidu S3](https://jiangmengyu18.github.io/InfraInsight/reports/Vidu-S3.html#vi-series) | 切换 Chunk，比较 Avatar 和 Editing 对 KV 的复用。 |
 
@@ -63,6 +63,7 @@ Codex 会检查环境、安装技能、按授权配置插件并汇报验证结�
 
 | 日期 | 功能 | 更新内容 |
 |:---|:---|:---|
+| 2026-12-29 | 模型图解 | 更新 MAGI-2 正式版，核对 482B 权重、16 步音视频联合生成和三类输入的可见范围。 |
 | 2026-12-29 | 一键安装 | 向 Codex 发送一句指令即可安装全部技能，保留已有配置。 |
 | 2026-12-29 | Agent 插件管理 | 巡检主动排查误调和重复调用，跟踪修复效果。新功能须通过自主优化检查。 |
 | 2026-12-29 | 模型建模 | 只在使用 TensorCast 时获取 msModeling，分析已有日志无需下载源码。 |
@@ -70,6 +71,5 @@ Codex 会检查环境、安装技能、按授权配置插件并汇报验证结�
 | 2026-12-29 | 服务器管理 | 多人可按系统权限共管保活服务，个人工作目录和容器偏好分别保留。 |
 | 2026-12-28 | 服务器管理 | 容器重启后可按授权恢复模型的只读挂载，默认关闭。 |
 | 2026-12-27 | Agent 插件管理 | CANNBot 新增分布式性能分析和 CATLASS Python 通信算子工作流。 |
-| 2026-12-26 | 模型图解 | 新增 MiniCPM-o 5.5，沿时间线查看听说切换、工具调用和流式语音生成。 |
 
 [查看完整更新记录 →](CHANGELOG.md)

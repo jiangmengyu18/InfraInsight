@@ -806,223 +806,294 @@
     }
   },
   "mg-series": {
-    "title": "MAGI-2 Preview · 音视频联合生成",
-    "note": "272p 示例 · 448×256，10 秒，125 个 Video Frame。音频和视频分别解码。",
+    "title": "MAGI-2 · 三类输入与音视频输出",
+    "note": "T2V 沿文本路径进入采样器。I2V 在目标网格内固定首帧。R2V 将参考内容作为额外条件。",
     "links": [
       {
-        "id": "Sampler",
-        "op": "PreviewSampler",
+        "id": "S",
+        "op": "Magi2Sampler",
         "to": "mg-overview",
+        "kind": "展开"
+      },
+      {
+        "id": "R",
+        "op": "ReferenceEncoder",
+        "to": "mg-references",
         "kind": "展开"
       }
     ],
     "details": {
-      "R": [
-        "ReferenceEncoder",
-        "reference"
+      "Q": [
+        "QwenTextEncoder",
+        "conditioning"
       ],
-      "Qwen35": [
-        "Qwen35",
-        "conditioning",
-        "正文本"
+      "W": [
+        "WanEncoder",
+        "first"
       ],
-      "QN": [
-        "Qwen35",
-        "conditioning",
-        "负文本"
-      ],
-      "Pool": [
-        "FigurePool",
-        "reference"
-      ],
-      "TurboVAE": [
-        "TurboVAE",
+      "V": [
+        "TurboVAED",
         "decoders"
       ],
-      "AudioDecoder": [
-        "AudioDecoder",
-        "decoders"
+      "D": [
+        "EARDecoder",
+        "ear"
+      ],
+      "C": [
+        "AppendTail",
+        "lengths"
       ]
     }
   },
   "mg-overview": {
-    "title": "PreviewSampler · 双路 CFG 与同步更新",
-    "note": "默认 100 步，每步各有一条正文本分支和一条负文本分支。",
+    "title": "Magi2Sampler · 单步预测与两条 Euler 更新",
+    "note": "图中展开一次迭代。第 1 步从独立噪声开始，后续步骤接收上次更新后的 Latent。首帧约束仅在提供 FirstRGB 时启用。",
     "links": [
       {
-        "id": "D",
-        "op": "PreviewTransformer",
+        "id": "M",
+        "op": "Magi2Transformer",
         "to": "mg-transformer",
         "kind": "展开"
       }
     ],
-    "caller": "PreviewSampler",
     "details": {
+      "H": [
+        "HoldFirst",
+        "first"
+      ],
       "P": [
-        "PackCFG",
+        "DataProxy",
         "pack"
       ],
-      "VC": [
-        "VideoCFG",
+      "S": [
+        "Schedule",
         "guidance"
       ],
-      "AC": [
-        "AudioCFG",
-        "guidance"
+      "U": [
+        "Unpack",
+        "pack"
       ],
-      "VS": [
-        "VideoUniPC",
-        "guidance"
-      ],
-      "AS": [
-        "AudioUniPC",
-        "guidance"
+      "Z": [
+        "HoldFirst",
+        "first"
       ]
-    }
+    },
+    "caller": "Magi2Sampler"
   },
   "mg-transformer": {
-    "title": "PreviewTransformer · 从分发到输出投影",
-    "note": "T2VA 示例 · 每次合批 29364 行，LayerInput 的最后一维为 4×3072。",
+    "title": "Magi2Transformer · 输入投影与 40 层循环",
+    "note": "PreAdapter 为三种模态选择各自投影。TimeFeatures 覆盖最前面的 64 个通道。图示全局逻辑轴，实际分片见并行章节。",
     "links": [
       {
-        "id": "L",
-        "op": "LayerStack",
+        "id": "B",
+        "op": "TransformerLayer",
         "to": "mg-block",
         "kind": "展开"
       }
     ],
-    "caller": "PreviewTransformer",
     "details": {
       "P": [
         "PreAdapter",
         "adapters"
       ],
-      "A": [
+      "O": [
         "PostAdapter",
         "adapters"
       ],
-      "Dispatch": [
-        "Dispatch",
-        "parallel"
+      "F": [
+        "FourierRoPE",
+        "rope"
+      ],
+      "X": [
+        "Permute",
+        "pack"
       ],
       "W": [
-        "WriteTime",
-        "pack"
+        "Overwrite",
+        "guidance"
       ]
-    }
+    },
+    "caller": "Magi2Transformer"
   },
   "mg-block": {
-    "title": "LayerStack · mHC 双分支与层号选择",
-    "note": "Block 0–1、38–39 使用 DenseMLP，Block 2–37 使用 MultiHeadMoE。",
+    "title": "TransformerLayer · 双分支与四路残差",
+    "note": "两个 MHCPre 使用不同权重。中间 36 层走 MoELayer，两端四层在同一位置调用 DenseMLP。",
     "links": [
       {
-        "id": "AP",
+        "id": "A",
         "op": "MHCPre",
         "to": "mg-mhc",
-        "kind": "展开",
-        "scope": "Attention"
+        "kind": "展开"
       },
       {
-        "id": "AT",
-        "op": "PackedAttention",
+        "id": "B",
+        "op": "MHCPre",
+        "to": "mg-mhc",
+        "kind": "展开"
+      },
+      {
+        "id": "T",
+        "op": "Attention",
         "to": "mg-attn",
         "kind": "展开"
       },
       {
-        "id": "MO",
-        "op": "MultiHeadMoE",
+        "id": "M",
+        "op": "MoELayer",
         "to": "mg-moe",
         "kind": "展开"
       }
     ],
-    "caller": "LayerStack",
     "details": {
-      "AR": [
-        "MHCConnect",
-        "mhc",
-        "Attention"
+      "P": [
+        "MHCPost",
+        "mhc"
       ],
-      "MP": [
-        "MHCPre",
-        "mhc",
-        "FFN"
-      ],
-      "MR": [
-        "MHCConnect",
-        "mhc",
-        "FFN"
-      ],
-      "DE": [
-        "DenseMLP",
-        "layers"
+      "Q": [
+        "MHCPost",
+        "mhc"
       ]
-    }
+    },
+    "caller": "TransformerLayer"
+  },
+  "mg-mhc": {
+    "title": "MHCPre · 混合系数的三个去向",
+    "note": "从四路残差得到一路 6144 维分支输入，另两组系数保留到 MHCPost。",
+    "links": [],
+    "details": {
+      "P": [
+        "Linear",
+        "projection"
+      ],
+      "K": [
+        "Sinkhorn",
+        "mhc"
+      ]
+    },
+    "caller": "MHCPre"
   },
   "mg-attn": {
-    "title": "PackedAttention · 可变长度、Sink 与逐头门控",
-    "note": "24 个 Query Head 和 24 个 KV Head，每头 128 维。",
+    "title": "Attention · GQA、Sink 与逐头门控",
+    "note": "以未分片的 Dense 路径为例。RestoreQ、RestoreK、RestoreV 恢复序列顺序。Padding 不参与 Softmax。",
     "links": [],
-    "caller": "PackedAttention",
     "details": {
-      "QKV": ["QKVLinear", "projection"],
-      "FA": ["VarlenAttention", "mask", "Packed CFG"],
-      "O": ["OutputLinear", "projection"]
-    }
+      "A": [
+        "FlashAttention",
+        "mask"
+      ],
+      "X": [
+        "RoPE",
+        "rope"
+      ],
+      "G": [
+        "GateLinear",
+        "projection"
+      ],
+      "H": [
+        "Subtract",
+        "visibility"
+      ],
+      "P": [
+        "QKVLinear",
+        "projection"
+      ]
+    },
+    "caller": "Attention"
   },
   "mg-moe": {
-    "title": "MultiHeadMoE · 12 个路由头与两条共享路径",
-    "note": "每个路由头的输入为 256 维，两个共享分支的输入均为 3072 维。",
+    "title": "MoELayer · 路由、全局共享与模态分支",
+    "note": "SplitLinear 将 6144 维映射到 8192 维，仅路由分支拆成 16 个头。每行在另两条分支使用完整的 6144 维输入。",
     "links": [
       {
-        "id": "MH",
-        "op": "HeadRouter",
+        "id": "M",
+        "op": "MultiHeadMoE",
         "to": "mg-router",
         "kind": "展开"
       }
     ],
-    "caller": "MultiHeadMoE",
     "details": {
-      "A": [
-        "SharedFC1",
+      "S": [
+        "SplitLinear",
         "experts"
       ],
-      "D": [
-        "ModalityFC1",
-        "experts"
-      ],
-      "MergeLinear": [
+      "R": [
         "MergeLinear",
         "experts"
+      ],
+      "G": [
+        "SharedGateUp",
+        "experts"
+      ],
+      "C": [
+        "ModalityGateUp",
+        "experts"
+      ],
+      "E": [
+        "ModalityDown",
+        "experts"
       ]
-    }
+    },
+    "caller": "MoELayer"
   },
   "mg-router": {
-    "title": "HeadRouter · 选择分数与实际混合系数",
-    "note": "每头 256 个 Routed Experts，Top-K = 6。这里只展开路由分支。",
+    "title": "MultiHeadMoE · 每个 token 的 128 次分派",
+    "note": "逻辑图将 EP 交换前后的全局行数记为 L。不同头内相同的专家编号对应不同权重。",
     "links": [],
-    "caller": "HeadRouter",
     "details": {
-      "Router": [
+      "E": [
         "Einsum",
         "experts"
       ],
-      "TopK": [
-        "TopK",
-        "routing"
-      ],
-      "GL": [
-        "GateLinear",
+      "P": [
+        "GateUpLinear",
         "experts"
       ],
-      "UL": [
-        "UpLinear",
-        "experts"
-      ],
-      "DL": [
+      "W": [
         "DownLinear",
         "experts"
+      ],
+      "D": [
+        "Dispatch",
+        "npu"
+      ],
+      "U": [
+        "Unpermute",
+        "npu"
+      ],
+      "K": [
+        "TopK",
+        "routing"
       ]
-    }
+    },
+    "caller": "MultiHeadMoE"
+  },
+  "mg-references": {
+    "title": "ReferenceEncoder · 按媒体类型整理条件",
+    "note": "输入 J 是媒体项数。三类输入均可缺省。参考视频的音轨在音频组内，位置编码保留父视频关系。",
+    "links": [],
+    "details": {
+      "A": [
+        "EAREncoder",
+        "ear"
+      ],
+      "I": [
+        "WanEncoder",
+        "reference"
+      ],
+      "V": [
+        "WanEncoder",
+        "reference"
+      ],
+      "C": [
+        "Concat",
+        "pack"
+      ],
+      "L": [
+        "LoadMedia",
+        "reference"
+      ]
+    },
+    "caller": "ReferenceEncoder"
   },
   "lb-series": {
     "title": "LingBot-World v2 · Stepwise 控制与逐 Chunk 交付",
@@ -1221,18 +1292,6 @@
       "V": ["ValueLinear", "text"],
       "Q": ["QueryLinear", "layer-weights"],
       "FA": ["Attention", "mask-cross", "CrossAttention"]
-    }
-  },
-  "mg-mhc": {
-    "title": "MHCPre · Stream 系数与分支输入",
-    "note": "4 路输入合成 1 路分支输入，连接时仍保留 4 路状态。",
-    "links": [],
-    "caller": "MHCPre",
-    "details": {
-      "Phi": [
-        "MatMul",
-        "projection"
-      ]
     }
   },
   "cp-series": {

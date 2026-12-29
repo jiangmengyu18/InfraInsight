@@ -218,25 +218,35 @@ def hy():
 
 
 def magi():
-    def branch(sign, n):
-        return [Group("VideoLatent " + sign, 20, "video", 5, sign),
-                Group("AudioLatent " + sign, 5, "audio", branch=sign),
-                Group("TextFeatures " + sign, n, "text", branch=sign)]
-    pos, neg = branch("CFG+", 4), branch("CFG−", 2)
-    def with_reference(groups, sign):
-        return groups + [Group("FigureToken " + sign, 1, "aux", branch=sign),
-                         Group("Reference Image " + sign, 5, "ref", branch=sign)]
-    positive = with_reference(pos, "CFG+")
-    negative = with_reference(neg, "CFG−")
-    yield Panel("mask", "PackedAttention · VarlenAttention", "mg-attn", "RotatedQ", "RotatedK / OrderedV",
-                "[N,24,128]", [
-        joint("Packed CFG", pos + neg, 29364, "CuSeqLens = [0,14714,29364]，示例边界为 [0,29,56]。两个样本各自归一化。SinkLogits 只参与分母。", "cfg"),
-        joint("CFG+ · 分卡", pos, 14714, "正分支按 Video、Audio、Text 排列，有效长度分别为 14336、250、128。"),
-        joint("CFG− · 分卡", neg, 14650, "负分支只保留 64 个有效文本位置，移除 Padding。"),
-        joint("I2VA · CFG+", positive, "S₊", "正分支在文本之后追加 FigureToken 和 Reference Image，S₊ = 14714 + R。"),
-        joint("I2VA · CFG−", negative, "S₋", "负分支保留同样的 R 个参考位置，S₋ = 14650 + R。"),
-        joint("I2VA · Packed CFG", positive + negative, "29364+2R",
-              "每个分支各有一组参考位置，R = 1 + hr × wr。两个分支分别计算 Softmax，示例边界为 [0,35,68]。", "cfg")])
+    # 2 s, 540p, 25 fps: 13 video latents, 87 audio rows and 128 prompt rows.
+    video = [Group("VideoInput", 26, "video", 2)]
+    fixed = [Group("FirstLatent", 2, "source"), Group("VideoInput", 24, "video", 2)]
+    tail = [Group("AudioState", 4, "audio"), Group("TextFeatures", 5, "text")]
+    ra = [Group("RefAudio", 4, "source")]
+    ri = [Group("RefImageRows", 3, "ref")]
+    rv = [Group("RefVideoRows", 7, "aux")]
+    def dense(label, groups, size, note):
+        return combine(joint(label, groups, size, note))
+    views = [
+        dense("T2V", video+tail, 23511, "13 × 1792 个 Video token、87 个 Audio token 和 128 个 Text token 共享一次双向 Attention。"),
+        dense("I2V", fixed+tail, 23511, "FirstLatent 占用最前面的 1792 行，Timestep 固定为 0。其 Query 与 Key 均保留。"),
+        dense("R2V · 图像", video+tail+ri, "23511+Ri", "RefImage 追加在文本之后，Ri 是参考网格面积。目标视频的首帧仍由噪声初始化。"),
+        dense("R2V · 带音轨视频", video+tail+ra+rv, "23511+Ra+Rv", "音轨先于视频网格进入序列，二者使用同一参考组的时间原点。"),
+        dense("R2V · 混合参考", video+tail+ra+ri+rv, "23511+R", "R = Ra + Ri + Rv。参考条件保持在零时刻，仍与目标序列双向可见。"),
+    ]
+    # Align the four video calls and the one global suffix call on a common Key axis.
+    blocks = [Group(f"Video B{i+1}", n*2, "video", 2) for i,n in enumerate((4,4,4,1))]
+    sizes = [7168,7168,7168,1792]
+    calls = []
+    for i, group in enumerate(blocks):
+        span = slice(max(0,i-1),i+2)
+        calls.append(Stage("T2V · 局部窗口", [group], blocks[span]+tail, sizes[i], sum(sizes[span])+215,
+                           "", names=(group.name+" Q", "Visible K/V")))
+    calls.append(Stage("T2V · 局部窗口", tail, blocks+tail, 215, 23511, "",
+                       names=("Audio + Text Q", "Visible K/V")))
+    views.append(combine(*calls, keys=blocks+tail, note="仅示例配置 magi2_sparse_window = 7168。四个视频块各自读取左右最多 7168 行及完整后缀。音频和文本一起读取全序列。"))
+    yield Panel("mask", "Attention · 音视频联合序列", "mg-attn", "RotatedQ", "RotatedK / OrderedV",
+                "[N,H,128]", views, 8, 64)
 
 
 def lingbot():

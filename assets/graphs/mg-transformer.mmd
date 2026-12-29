@@ -1,20 +1,30 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    PackedTokens["PackedTokens"] -->|"PackedTokens: [S,5120]"| Dispatch["Dispatch"]
-    Dispatch -->|"LocalTokens: [S,5120]"| P["PreAdapter"]
-    ModalityIDs["ModalityIDs"] -->|"ModalityIDs: [S]"| P
-    P -->|"Embedded: [S,12288]"| W["WriteTime"]
-    TimeChannels["TimeChannels"] -->|"TimeChannels: [S,64]"| W
-    W -->|"TimedTokens: [S,12288]"| M["Permute"]
-    M -->|"LayerInput: [S,12288]"| L["LayerStack ×40"]
-    PositionIDs["PositionIDs"] -->|"PositionIDs: [S,9]"| RoPEMap["RoPEMap"]
-    RoPEMap -->|"Rotary: [S,96]"| L
-    CuSeqLens["CuSeqLens"] -->|"CuSeqLens: [Bcfg+1]"| L
-    L -->|"LayerOutput: [S,12288]"| I["InversePermute"]
-    I -->|"OrderedStates: [S,12288]"| A["PostAdapter"]
-    A -->|"LocalVelocity: [S,64]"| Undispatch["Undispatch"]
-    Undispatch -->|"PackedVelocity: [S,64]"| PackedVelocity["PackedVelocity"]
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    LatentRows["LatentRows"] -->|"LatentRows: [L,64]"| P["PreAdapter"]
+    TextRows["TextRows"] -->|"TextRows: [T+P,5120]"| P
+    Modality["Modality"] -->|"Modality: [L]"| P
+    P -->|"Projected: [L,24576]"| W["Overwrite"]
+    TimeFeatures["TimeFeatures"] -->|"TimeFeatures: [L,64]"| W
+    W -->|"Embedded: [L,24576]"| X["Permute"]
+    Coordinates["Coordinates"] -->|"Coordinates: [L,10]"| F["FourierRoPE"]
+    X -->|"LayerInput: [L,24576]"| B["TransformerLayer"]
+    F -->|"Rotary: [L,96]"| B
+    B -->|"LayerOutput: [L,24576]"| I["InversePermute"]
+    I -->|"SequenceRows: [L,24576]"| O["PostAdapter"]
+    Modality -->|"Modality: [L]"| O
+    O -->|"Velocity: [L,64]"| Velocity["Velocity"]
+    class LatentRows aux
+    class P core
+    class TextRows aux
+    class Modality aux
     class W core
-    class L key
+    class TimeFeatures aux
+    class X core
+    class Coordinates aux
+    class F core
+    class B hot
+    class I aux
+    class O core
+    class Velocity aux

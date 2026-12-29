@@ -1,30 +1,56 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    AttentionInput["AttentionInput"] -->|"AttentionInput: [S,3072]"| PreNorm["RMSNorm"]
-    PreNorm -->|"Normalized: [S,3072]"| QKV["QKVLinear"]
-    PreNorm -->|"Normalized: [S,3072]"| G["GateLinear"]
-    G -->|"GateLogits: [S,24]"| Sigmoid["Sigmoid"]
-    QKV -->|"Projected: [S,9216]"| Split["Split"]
-    Split -->|"Query: [S,24,128]"| QN["RMSNorm"]
-    Split -->|"Key: [S,24,128]"| KN["RMSNorm"]
-    QN -->|"NormQ: [S,24,128]"| IQ["InversePermute"]
-    KN -->|"NormK: [S,24,128]"| IK["InversePermute"]
-    Split -->|"Value: [S,24,128]"| IV["InversePermute"]
-    IQ -->|"OrderedQ: [S,24,128]"| QR["RoPE"]
-    IK -->|"OrderedK: [S,24,128]"| KR["RoPE"]
-    Rotary["Rotary"] -->|"Rotary: [S,96]"| QR
-    Rotary -->|"Rotary: [S,96]"| KR
-    QR -->|"RotatedQ: [S,24,128]"| FA["VarlenAttention"]
-    KR -->|"RotatedK: [S,24,128]"| FA
-    IV -->|"OrderedV: [S,24,128]"| FA
-    CuSeqLens["CuSeqLens"] -->|"CuSeqLens: [Bcfg+1]"| FA
-    SinkLogits["SinkLogits"] -->|"SinkLogits: [1,24]"| FA
-    FA -->|"Context: [S,24,128]"| Permute["Permute"]
-    Permute -->|"OrderedContext: [S,24,128]"| Mul["Mul"]
-    Sigmoid -->|"Gate: [S,24,1]"| Mul
-    Mul -->|"Gated: [S,24,128]"| Flatten["Flatten"]
-    Flatten -->|"FlatContext: [S,3072]"| O["OutputLinear"]
-    O -->|"AttentionOutput: [S,3072]"| AttentionOutput["AttentionOutput"]
-    class FA core
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    BranchInput["BranchInput"] -->|"BranchInput: [L,6144]"| N["RMSNorm"]
+    N -->|"AttentionIn: [L,6144]"| P["QKVLinear"]
+    N -->|"AttentionIn: [L,6144]"| G["GateLinear"]
+    P -->|"QKV: [L,10240]"| S["Split"]
+    S -->|"Query: [L,64,128]"| Q["RMSNorm"]
+    S -->|"Key: [L,8,128]"| K["RMSNorm"]
+    Q -->|"NormQ: [L,64,128]"| R["RestoreQ"]
+    K -->|"NormK: [L,8,128]"| D["RestoreK"]
+    R -->|"OrderedQ: [L,64,128]"| X["RoPE"]
+    D -->|"OrderedK: [L,8,128]"| X
+    Rotary["Rotary"] -->|"Rotary: [L,96]"| X
+    S -->|"Value: [L,8,128]"| V["RestoreV"]
+    V -->|"OrderedV: [L,8,128]"| A["FlashAttention"]
+    X -->|"RotatedQ: [L,64,128]"| A
+    X -->|"RotatedK: [L,8,128]"| A
+    A -->|"LSE: [S,64]"| H["Subtract"]
+    Sinks["Sinks"] -->|"Sinks: [64]"| H
+    H -->|"LogRatio: [S,64]"| I["Sigmoid"]
+    I -->|"SinkWeight: [S,64]"| M["Mul"]
+    A -->|"Context: [S,64,128]"| M
+    M -->|"ValidOutput: [S,64,128]"| Z["Pad"]
+    Z -->|"SequenceOut: [L,64,128]"| B["Permute"]
+    G -->|"GateLogits: [L,64]"| J["Sigmoid"]
+    J -->|"HeadGate: [L,64]"| C["Mul"]
+    B -->|"ByModality: [L,64,128]"| C
+    C -->|"Gated: [L,64,128]"| F["Flatten"]
+    F -->|"MergedHeads: [L,8192]"| O["OutputLinear"]
+    O -->|"AttentionOut: [L,6144]"| AttentionOut["AttentionOut"]
+    class BranchInput aux
+    class N aux
+    class P core
+    class G core
+    class S aux
+    class Q aux
+    class K aux
+    class R aux
+    class D aux
+    class X core
+    class Rotary aux
+    class V aux
+    class A hot
+    class H core
+    class Sinks aux
+    class I aux
+    class M aux
+    class Z aux
+    class B aux
+    class J aux
+    class C aux
+    class F aux
+    class O aux
+    class AttentionOut aux

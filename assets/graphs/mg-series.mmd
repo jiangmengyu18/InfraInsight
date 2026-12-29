@@ -1,22 +1,28 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    PromptIDs["PromptIDs"] -->|"PromptIDs: [1,L]"| Qwen35["Qwen35"]
-    Qwen35 -->|"TextFeatures: [1,T,5120]"| Sampler["PreviewSampler"]
-    NegativeIDs["NegativeIDs"] -->|"NegativeIDs: [1,U]"| QN["Qwen35"]
-    QN -->|"NegativeFeatures: [1,U,5120]"| Sampler
-    Qwen35 -->|"TextFeatures: [1,T,5120] (I2VA)"| Pool["FigurePool"]
-    Pool -->|"FigureToken: [1,1,5120] (I2VA)"| Sampler
-    ReferenceRGB["ReferenceRGB"] -->|"ReferenceRGB: [1,3,1,Hr,Wr] (I2VA)"| R["ReferenceEncoder"]
-    R -->|"ImageCondition: [1,1,48,1,hr,wr] (I2VA)"| Sampler
-    VideoNoise["VideoNoise"] -->|"VideoNoise: [1,48,32,h,w]"| Sampler
-    AudioNoise["AudioNoise"] -->|"AudioNoise: [1,250,64]"| Sampler
-    Sampler -->|"FinalVideo: [1,48,32,h,w]"| TurboVAE["TurboVAE"]
-    Sampler -->|"FinalAudio: [1,250,64]"| AudioDecoder["AudioDecoder"]
-    TurboVAE -->|"DecodedRGB: [1,3,125,H,W]"| RGBPack["RGBPack"]
-    RGBPack -->|"VideoRGB: [125,H,W,3]"| VideoRGB["VideoRGB"]
-    AudioDecoder -->|"Waveform: [1,2,Wav]"| Resample["Resample"]
-    Resample -->|"StereoAudio: [A,2]"| StereoAudio["StereoAudio"]
-    class TurboVAE,AudioDecoder core
-    class Sampler key
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    PromptIDs["PromptIDs"] -->|"PromptIDs: [T0]"| Q["QwenTextEncoder"]
+    References["References"] -->|"References: [J]"| Q
+    Q -->|"TextFeatures: [T,5120]"| S["Magi2Sampler"]
+    FirstRGB["FirstRGB"] -->|"FirstRGB: [1,3,1,H,W]"| W["WanEncoder"]
+    W -->|"FirstLatent: [48,1,h,w]"| S
+    References -->|"References: [J]"| R["ReferenceEncoder"]
+    R -->|"ReferenceRows: [R,64]"| S
+    S -->|"VideoLatent: [48,F,h,w]"| V["TurboVAED"]
+    S -->|"AudioLatent: [A,64]"| D["EARDecoder"]
+    V -->|"DecodedRGB: [Fd,H,W,3]"| C["AppendTail"]
+    C -->|"VideoRGB: [Fo,H,W,3]"| VideoRGB["VideoRGB"]
+    D -->|"StereoAudio: [A×1024,2]"| StereoAudio["StereoAudio"]
+    class PromptIDs aux
+    class Q core
+    class References aux
+    class S hot
+    class FirstRGB aux
+    class W core
+    class R core
+    class V core
+    class D core
+    class C core
+    class VideoRGB aux
+    class StereoAudio aux

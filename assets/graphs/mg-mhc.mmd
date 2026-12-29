@@ -1,16 +1,36 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    Streams["Streams"] -->|"Streams: [S,4,3072]"| Flatten["Flatten"]
-    Flatten -->|"StreamVector: [S,12288]"| Norm["RMSNorm"]
-    Norm -->|"Normed: [S,12288]"| Phi["MatMul"]
-    Phi -->|"MixLogits: [S,24]"| Split["Split"]
-    Split -->|"PreLogits: [S,4]"| Scale["Scale"]
-    Scale -->|"ScaledPre: [S,4]"| AddBias["AddBias"]
-    AddBias -->|"PreValues: [S,4]"| Sigmoid["Sigmoid"]
-    Sigmoid -->|"PreWeights: [S,4]"| Mix["Einsum"]
-    Streams -->|"Streams: [S,4,3072]"| Mix
-    Mix -->|"AttentionInput: [S,3072]"| AttentionInput["AttentionInput"]
-    Split -->|"AttentionMix: [S,20]"| AttentionMix["AttentionMix"]
-    class Mix,Phi core
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    Streams["Streams"] -->|"Streams: [L,4,6144]"| F["Flatten"]
+    F -->|"Flat: [L,24576]"| N["RMSNorm"]
+    N -->|"Normed: [L,24576]"| P["Linear"]
+    P -->|"MixLogits: [L,24]"| B["AddBias"]
+    B -->|"Coefficients: [L,24]"| S["Split"]
+    S -->|"Pre: [L,4]"| G["Sigmoid"]
+    G -->|"Weights: [L,4]"| E["Einsum"]
+    Streams -->|"Streams: [L,4,6144]"| E
+    E -->|"BranchInput: [L,6144]"| BranchInput["BranchInput"]
+    S -->|"Post: [L,4]"| I["Sigmoid"]
+    I -->|"PostWeights: [L,4]"| D["Scale"]
+    D -->|"Spread: [L,4]"| Spread["Spread"]
+    S -->|"Residual: [L,16]"| R["Reshape"]
+    R -->|"ResidualMatrix: [L,4,4]"| A["Softmax"]
+    A -->|"RowProb: [L,4,4]"| K["Sinkhorn"]
+    K -->|"Mix: [L,4,4]"| Mix["Mix"]
+    class Streams aux
+    class F aux
+    class N aux
+    class P core
+    class B aux
+    class S aux
+    class G aux
+    class E hot
+    class BranchInput aux
+    class I aux
+    class D aux
+    class Spread aux
+    class R aux
+    class A aux
+    class K core
+    class Mix aux

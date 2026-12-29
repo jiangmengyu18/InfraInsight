@@ -1,25 +1,40 @@
 flowchart TD
-    classDef core fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
-    classDef key fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
+    classDef core fill:#e8f0fe,stroke:#1668dc,stroke-width:1.5px,color:#0b2b52
     classDef aux fill:#f3f4f6,stroke:#9aa0a6,stroke-width:1px,color:#5f6368
-    HeadInput["HeadInput"] -->|"HeadInput: [S,12,256]"| Router["Einsum"]
-    Router -->|"RouterLogits: [12,S,256]"| Sigmoid["Sigmoid"]
-    Sigmoid -->|"Scores: [12,S,256]"| Add["Add"]
-    ExpertBias["ExpertBias"] -->|"ExpertBias: [12,1,256]"| Add
-    Add -->|"Selection: [12,S,256]"| TopK["TopK"]
-    TopK -->|"Indices: [12,S,6]"| Gather["Gather"]
-    Sigmoid -->|"Scores: [12,S,256]"| Gather
-    Gather -->|"Selected: [12,S,6]"| Normalize["Normalize"]
-    Normalize -->|"UnitScores: [12,S,6]"| Scale["Scale"]
-    HeadInput -->|"HeadInput: [S,12,256]"| Dispatch["Dispatch"]
-    TopK -->|"Indices: [12,S,6]"| Dispatch
-    Dispatch -->|"ExpertInput: [m,256]"| GL["GateLinear"]
-    Dispatch -->|"ExpertInput: [m,256]"| UL["UpLinear"]
-    GL -->|"GateValues: [m,1280]"| SwiGLU7["SwiGLU7"]
-    UL -->|"UpValues: [m,1280]"| SwiGLU7
-    SwiGLU7 -->|"Active: [m,1280]"| DL["DownLinear"]
-    DL -->|"ExpertOutput: [m,256]"| Unshuffle["Unshuffle"]
-    Unshuffle -->|"Candidates: [S,12,6,256]"| WeightedSum["WeightedSum"]
-    Scale -->|"Weights: [12,S,6]"| WeightedSum
-    WeightedSum -->|"HeadOutput: [S,12,256]"| HeadOutput["HeadOutput"]
-    class TopK,WeightedSum core
+    classDef hot fill:#fce8e6,stroke:#d93025,stroke-width:2px,color:#8c1d18
+    SplitRows["SplitRows"] -->|"SplitRows: [L,8192]"| V["Reshape"]
+    V -->|"HeadInput: [L,16,512]"| E["Einsum"]
+    E -->|"RouterLogits: [16,L,256]"| S["Sigmoid"]
+    S -->|"RouterScores: [16,L,256]"| A["Add"]
+    ExpertBias["ExpertBias"] -->|"ExpertBias: [16,256]"| A
+    A -->|"Biased: [16,L,256]"| K["TopK"]
+    K -->|"ExpertIDs: [16,L,8]"| G["Gather"]
+    S -->|"RouterScores: [16,L,256]"| G
+    G -->|"Selected: [16,L,8]"| N["L1Normalize"]
+    N -->|"Prob: [16,L,8]"| T["Scale"]
+    V -->|"HeadInput: [L,16,512]"| D["Dispatch"]
+    K -->|"ExpertIDs: [16,L,8]"| D
+    D -->|"ExpertRows: [128L,512]"| P["GateUpLinear"]
+    P -->|"Pair: [128L,4096]"| H["SwiGLU7"]
+    H -->|"Activated: [128L,2048]"| W["DownLinear"]
+    W -->|"Partial: [128L,512]"| U["Unpermute"]
+    T -->|"RouteWeights: [16,L,8]"| U
+    U -->|"Combined: [L,16,512]"| F["Flatten"]
+    F -->|"RoutedHeads: [L,8192]"| RoutedHeads["RoutedHeads"]
+    class SplitRows aux
+    class V aux
+    class E core
+    class S aux
+    class A aux
+    class ExpertBias aux
+    class K core
+    class G aux
+    class N aux
+    class T aux
+    class D hot
+    class P core
+    class H aux
+    class W core
+    class U hot
+    class F aux
+    class RoutedHeads aux
