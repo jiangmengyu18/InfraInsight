@@ -152,7 +152,8 @@ def prepare(record,home,state):
     if catalog.exists():
         data=json.loads(catalog.read_text("utf8"))
         result["capabilities"]={"entries":data["entries"],"names":len(data["by_name"]),
-                                "same_name":len(data["same_name"]),"same_description":len(data["same_description"])}
+                                "same_name":len(data["same_name"]),"alias_groups":data["alias_groups"],
+                                "same_description":len(data["same_description"])}
     return result
 
 

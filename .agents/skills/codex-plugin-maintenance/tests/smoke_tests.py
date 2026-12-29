@@ -392,6 +392,29 @@ class Tests(unittest.TestCase):
         self.assertFalse(delta.descriptions(self.h,self.state))
         self.assertEqual(json.loads((self.state/"capabilities.json").read_text()),data)
 
+    def test_directory_aliases(self):
+        import cannbot
+        target=self.h/"skills"/"parent"/"same"
+        target.mkdir(parents=True)
+        (target/"SKILL.md").write_text("---\nname: same\ndescription: demo\n---\n")
+        cannbot.link(self.h/"skills"/"alias",target)
+        rels=["skills/parent/same/SKILL.md","skills/alias/SKILL.md"]
+        entries={path:{"name":"same","description":"x"} for path in rels}
+        data=delta.capabilities(entries,self.h)
+        self.assertEqual(data["by_name"]["same"],rels)
+        self.assertEqual(data["alias_groups"],1)
+        self.assertNotIn("same",data["same_name"])
+        self.assertNotIn(str(self.h),json.dumps(data))
+        other=self.h/"skills"/"other"/"SKILL.md"
+        other.parent.mkdir()
+        other.write_bytes((target/"SKILL.md").read_bytes())
+        entries["skills/other/SKILL.md"]=entries[rels[0]]
+        mixed=delta.capabilities(entries,self.h)
+        self.assertEqual(len(mixed["same_name"]["same"]),2)
+        self.assertEqual(len(mixed["by_name"]["same"]),3)
+        entries["skills/missing/SKILL.md"]=entries[rels[0]]
+        self.assertEqual(len(delta.capabilities(entries,self.h)["same_name"]["same"]),3)
+
     def test_stop_repeat(self):
         import time
         for i in range(2):

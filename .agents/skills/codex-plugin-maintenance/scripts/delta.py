@@ -245,15 +245,32 @@ def collect(home=HOME,state=STATE,manager="",metrics=None,review=None,checkpoint
     return dict(counts)
 
 
-def capabilities(index):
+def capabilities(index,home=HOME):
     names={}
     descriptions={}
     for rel,entry in index.items():
         names.setdefault(entry["name"],[]).append(rel)
         if entry["description"]:
             descriptions.setdefault(entry["description"],set()).add(entry["name"])
+    # Preserve each discovery path. Only compare directories for colliding names.
+    same_name={}
+    alias_groups=0
+    for name,paths in names.items():
+        if len(paths)<2:
+            continue
+        groups={}
+        for rel in sorted(paths):
+            try:
+                # A file link alone can have a distinct agents/openai.yaml next to it.
+                target=(home/rel).parent.resolve(strict=True)
+            except (OSError,RuntimeError):
+                target=rel
+            groups.setdefault(target,[]).append(rel)
+        alias_groups+=sum(len(group)>1 for group in groups.values())
+        if len(groups)>1:
+            same_name[name]=[group[0] for group in groups.values()]
     return {"entries":len(index),"by_name":names,
-            "same_name":{k:sorted(v) for k,v in names.items() if len(v)>1},
+            "same_name":same_name,"alias_groups":alias_groups,
             "same_description":[sorted(v) for v in descriptions.values() if len(v)>1]}
 
 
@@ -279,7 +296,7 @@ def descriptions(home=HOME,state=STATE):
             except (OSError,IndexError,UnicodeError):
                 now[p.relative_to(home).as_posix()]="unreadable"
     catalog=state/"capabilities.json"
-    expected=capabilities(index)
+    expected=capabilities(index,home)
     try:
         previous=json.loads(catalog.read_text("utf8"))
     except (OSError,ValueError):
