@@ -1,61 +1,51 @@
-"""Decide whether an already registered service may be started during daily checks."""
+"""Inspect a confirmed keepalive service using current server permissions."""
+import hashlib
 import json
 import sys
 from pathlib import Path
 
 
-def effective_entry(entry, report, expected_hashes):
-    """A verified delegation applies only to this probe, never to hosts.json."""
-    import hashlib
+MONITOR = "/opt/npu-keepalive/monitor.py"
+
+
+def service_issue(entry, report, expected_hashes):
+    """A local registration pins identity but cannot grant control."""
     fp = report.get("machine_sha256")
-    k = entry.get("keepalive",{})
+    if not fp:
+        return "query-only: identity unknown"
+    if entry.get("keepalive",{}).get("machine_sha256") not in (None,"",fp):
+        return "query-only"
     live = report.get("keepalive")
+    if not isinstance(live,dict) or live.get("start_confirmed") is not True:
+        return "query-only"
+    if report.get("inspection_error") or report.get("config_identity_matches") is not True:
+        return "check-configuration"
+    if not report.get("snapshot") or not report.get("revision"):
+        return "query-only"
+    if not expected_hashes or report.get("hashes") != expected_hashes:
+        return "check-version"
     unit = Path(__file__).resolve().parent/"npu-keepalive"/"npu-keepalive.service"
     state = dict(line.split("=",1) for line in (report.get("service") or "").splitlines() if "=" in line)
-    if (report.get("shared_admin") is None or not fp or k.get("machine_sha256") not in (None,"",fp)
-            or report.get("inspection_error") or report.get("config_identity_matches") is not True
-            or not isinstance(live,dict) or live.get("start_confirmed") is not True
-            or not expected_hashes or report.get("hashes") != expected_hashes
-            or not report.get("snapshot") or not report.get("revision")
-            or report.get("unit_sha256") != hashlib.sha256(unit.read_bytes()).hexdigest()
-            or state.get("DropInPaths") != "" or state.get("FragmentPath") != "/etc/systemd/system/npu-keepalive.service"):
-        return entry
-    return dict(entry,keepalive=dict(k,machine_sha256=fp,start_confirmed=True,enabled=True,
-                unit="npu-keepalive.service",monitor="/opt/npu-keepalive/monitor.py"))
+    if (report.get("unit_sha256") != hashlib.sha256(unit.read_bytes()).hexdigest()
+            or state.get("DropInPaths") != "" or state.get("FragmentPath") != "/etc/systemd/system/npu-keepalive.service"
+            or state.get("UnitFileState") not in ("enabled","disabled")):
+        return "check-unit"
+    return None
 
 
 def decision(entry, report, expected_hashes):
-    if report.get("shared_admin") is not None:
-        verified = effective_entry(entry, report, expected_hashes)
-        if report["shared_admin"] is not True or verified is entry:
-            return "query-only"
-        entry = verified
-    k = entry.get("keepalive", {})
-    if not report.get("machine_sha256"):
-        return "query-only: identity unknown"
-    if k.get("machine_sha256") != report["machine_sha256"] or k.get("start_confirmed") is not True:
+    return service_issue(entry,report,expected_hashes) or next_action(report)
+
+
+def next_action(report):
+    if report.get("can_control") is not True or report["keepalive"].get("enabled") is not True:
         return "query-only"
     paused = report.get("paused") is True
-    if k.get("enabled") is not True:
-        return "query-only"
-    if report.get("inspection_error") or not report.get("config_identity_matches"):
-        return "check-configuration"
-    live = report.get("keepalive")
-    if not isinstance(live,dict) or live.get("start_confirmed") is not True or live.get("enabled") is not True:
-        return "query-only"
-    if report.get("hashes") != expected_hashes or not expected_hashes:
-        return "check-version"
-    state = dict(line.split("=",1) for line in (report.get("service") or "").splitlines() if "=" in line)
-    if state.get("DropInPaths"):
-        return "check-unit"
-    if (k.get("unit") != "npu-keepalive.service" or state.get("FragmentPath") != "/etc/systemd/system/npu-keepalive.service"
-            or state.get("UnitFileState") not in ("enabled","disabled")):
-        return "check-unit"
+    state = dict(line.split("=",1) for line in report["service"].splitlines() if "=" in line)
     active = state.get("ActiveState") == "active"
     if report.get("monitor_count") != int(active) or report.get("process_scan_incomplete"):
         return "check-process"
-    if active and (not k.get("monitor") or report.get("monitor") != k["monitor"]
-                   or state.get("SubState") != "running"):
+    if active and (report.get("monitor") != MONITOR or state.get("SubState") != "running"):
         return "check-process"
     phase = report.get("runtime",{}).get("phase")
     if report.get("worker_count") not in (0,1) or (report.get("worker_count") and
@@ -104,7 +94,6 @@ def decision(entry, report, expected_hashes):
 
 
 def hashes():
-    import hashlib
     kit=Path(__file__).resolve().parent/"npu-keepalive"
     return {name:hashlib.sha256((kit/name).read_bytes()).hexdigest()
             for name in ("monitor.py","worker.py","coordinator.py","settings.py","control.py","util.py")}
@@ -115,6 +104,7 @@ def rank(reports, cards, hbm=0, model=None, container=None, soc=None):
     if cards<1 or hbm<0:
         raise ValueError("invalid request")
     options=[]
+    expected=hashes()
     for host,report in reports.items():
         live=report.get("keepalive",{})
         if (model or container) and not isinstance(live,dict):
@@ -123,6 +113,7 @@ def rank(reports, cards, hbm=0, model=None, container=None, soc=None):
             continue
         if report.get("reserve_remaining",0)>0 or report.get("runtime",{}).get("phase")=="reserved":
             continue
+        can_drain = report.get("can_control") is True and not service_issue({},report,expected)
         free,held=[],[]
         for i,d in sorted(report.get("devices",{}).items(),key=lambda x:int(x[0])):
             if soc and d.get("name","").casefold()!=soc.casefold():
@@ -131,7 +122,7 @@ def rank(reports, cards, hbm=0, model=None, container=None, soc=None):
                 continue
             if d.get("processes")==0 and d.get("util")==0:
                 free.append(int(i))
-            elif (report.get("shared_admin") is not False and d.get("owned") and 0 <= report.get("runtime_age",999)<25
+            elif (can_drain and d.get("owned") and 0 <= report.get("runtime_age",999)<25
                   and not report.get("paused") and report.get("config_identity_matches")
                   and isinstance(live,dict) and live.get("enabled") is True and live.get("start_confirmed") is True):
                 held.append(int(i))
@@ -231,11 +222,12 @@ def reboot_behavior(policy,enabled):
 
 
 def compact(host,entry,report):
-    expected = hashes()
-    verdict=decision(entry,report,expected)
-    verified = effective_entry(entry,report,expected)
-    shared = verified is not entry and report.get("shared_admin") is True
-    entry = verified
+    issue = service_issue(entry,report,hashes())
+    verdict = issue or next_action(report)
+    if not issue:
+        # For display only. A reader sees the same remote policy as a controller.
+        entry = dict(entry,keepalive=dict(machine_sha256=report["machine_sha256"],
+                     start_confirmed=True,enabled=True,monitor=MONITOR))
     management,service=keepalive_status(entry,report)
     rt=report.get("runtime",{}) if management=="已启用" else {}
     if (service!="运行中" or report.get("monitor")!=entry.get("keepalive",{}).get("monitor")
@@ -272,8 +264,7 @@ def compact(host,entry,report):
         out["unit_warning"]="停用状态下仍有开机自启，核实归属"
     if verdict in ("check-unit","enable-after-preflight"):
         out["unit_warning"]="review unit registration and startup configuration"
-    if report.get("shared_admin") is not None:
-        out["access"] = "共同管理" if shared else "仅查询"
+    out["access"] = "共同管理" if not issue and report.get("can_control") is True else "仅查询"
     return {k:v for k,v in out.items() if v is not None}
 
 
@@ -299,7 +290,7 @@ def record(path,host,entry,report,action=None):
             enabled=prior.pop("autostart")
             if prior.get("policy"):
                 prior["after_reboot"]=reboot_behavior(prior["policy"],enabled)
-    changes=[k for k in ("status","keepalive","phase","model","cards","cases","containers","driver","workdir") if previous.get(k)!=item.get(k)]
+    changes=[k for k in ("status","access","keepalive","phase","model","cards","cases","containers","driver","workdir") if previous.get(k)!=item.get(k)]
     path.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:
         f.write("\n".join(rows[-499:]+[current])+"\n")

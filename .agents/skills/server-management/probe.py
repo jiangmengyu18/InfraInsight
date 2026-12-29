@@ -89,16 +89,11 @@ def personal(result,spec):
         result["personal_status"]="reconcile names and mounts"
 
 
-def shared_access(k):
-    if "admin_uids" not in k:
-        return None
-    try:
-        uid = int(Path("/proc/self/loginuid").read_text())
-    except (OSError,ValueError):
-        return False
-    admins = k["admin_uids"]
-    return (isinstance(admins,list) and uid in admins and
-            all(type(i) is int and 0 <= i < 4294967295 for i in admins))
+def can_control(root):
+    """Check the current session without creating a lock or modifying service files."""
+    return (os.access(root, os.W_OK | os.X_OK) and
+            all(not path.exists() or os.access(path, os.W_OK)
+                for path in (root/"control.lock", root/"control.json")))
 
 
 def main():
@@ -149,8 +144,7 @@ def main():
             try:
                 import yaml
                 k = yaml.safe_load(Path("/opt/npu-keepalive/config.yaml").read_bytes())["keepalive"]
-                if (k.get("machine_sha256")==fp and k.get("start_confirmed") is True
-                        and shared_access(k) is True):
+                if k.get("machine_sha256")==fp and k.get("start_confirmed") is True:
                     result["shared_candidate"]=True
             except Exception:
                 pass
@@ -161,7 +155,7 @@ def main():
         import yaml
         raw_config = (root/"config.yaml").read_bytes()
         cfg = yaml.safe_load(raw_config)
-        result["shared_admin"] = shared_access(cfg["keepalive"])
+        result["can_control"] = can_control(root)
         k = cfg["keepalive"]
         if not re.fullmatch("[a-z0-9_-]+", k["model"]):
             raise ValueError("invalid model")

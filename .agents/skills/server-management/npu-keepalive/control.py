@@ -121,13 +121,6 @@ def login_uid():
         return None
 
 
-def allowed(k, uid):
-    admins = k.get("admin_uids")
-    return ("admin_uids" not in k or
-            (isinstance(admins, list) and uid is not None and uid in admins and
-             all(type(i) is int and 0 <= i < 4294967295 for i in admins)))
-
-
 def snapshot(raw):
     names = ("monitor.py","worker.py","coordinator.py","settings.py","control.py","util.py")
     hashes = {name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in names}
@@ -153,7 +146,7 @@ def recover(command, cfg, ctl):
     settings.preflight(*settings.load(ROOT/"config.yaml"))
     if not inspect():
         return False
-    subprocess.run(["systemctl",command,UNIT],check=True,timeout=60)
+    subprocess.run(["systemctl","--no-ask-password",command,UNIT],check=True,timeout=60)
     change("record",event=command)
     return True
 
@@ -164,7 +157,12 @@ def apply(command, revision, expected, end=None, task=None):
     import yaml
     raw = (ROOT/"config.yaml").read_bytes()
     cfg = yaml.safe_load(raw)
-    if settings.mode(cfg, settings.identity()) != "enabled" or not allowed(cfg["keepalive"],login_uid()):
+    if settings.mode(cfg, settings.identity()) != "enabled":
+        raise PermissionError("Keepalive not enabled on this host")
+    # The caller already opened control.lock for writing. Check atomic replace
+    # permissions before any systemd request. The OS enforces the actual writes.
+    if not os.access(ROOT, os.W_OK | os.X_OK) or (
+            (ROOT/"control.json").exists() and not os.access(ROOT/"control.json",os.W_OK)):
         raise PermissionError("Not authorized here")
     ctl = read("control.json")
     if not revision or revision != ctl.get("revision","initial") or expected != snapshot(raw):

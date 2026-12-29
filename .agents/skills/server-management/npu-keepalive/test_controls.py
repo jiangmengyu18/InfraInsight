@@ -54,9 +54,8 @@ with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder))
         assert c.expire_pause("daily","test",now=midnight+30) is expected
         assert c.read("control.json")["until"]==midnight+500
     c.write("control.json",{})
-    # Two independent administrators observe the same version.
-    shared = dict(cfg,keepalive=dict(cfg["keepalive"],admin_uids=[101,102]))
-    (c.ROOT/"config.yaml").write_text(yaml.safe_dump(shared))
+    # Two sessions observe the same version. UID is used only for auditing.
+    (c.ROOT/"config.yaml").write_text(yaml.safe_dump(cfg))
     def rejected(*args):
         try:
             c.apply(*args)
@@ -71,9 +70,11 @@ with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder))
         rejected("resume","initial","ok")
         rejected("resume",rev,"old")
         assert not c.apply("pause",rev,"ok")
-        for actor.return_value in (None,103):
+        with patch.object(c.os,"access",return_value=False), patch.object(c,"recover") as recover:
             rejected("resume",rev,"ok")
-        actor.return_value=102
+            rejected("start",rev,"ok")
+            recover.assert_not_called()
+            assert c.read("control.json")["revision"]==rev
         assert c.apply("resume",rev,"ok")
         ctl=c.read("control.json")
         assert [item["uid"] for item in ctl["audit"]]==[101,102]
@@ -83,18 +84,26 @@ with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder))
         assert c.apply("drain",ctl["revision"],"ok",None,"new")
         rev=c.read("control.json")["revision"]
         with patch.object(c.subprocess,"check_output",return_value="FragmentPath="+str(c.UNIT_PATH)+"\nDropInPaths=\nUnitFileState=enabled\nActiveState=inactive\nMainPID=0"), \
-             patch.object(settings,"load",return_value=(shared,{})),patch.object(settings,"preflight"), \
+             patch.object(settings,"load",return_value=(cfg,{})),patch.object(settings,"preflight"), \
              patch.object(c.subprocess,"run") as start:
+            start.side_effect=c.subprocess.CalledProcessError(1,"systemctl")
+            try:
+                c.apply("start",rev,"ok")
+            except c.subprocess.CalledProcessError:
+                assert c.read("control.json")["revision"]==rev
+            else:
+                raise AssertionError("systemd denial ignored")
+            start.reset_mock(side_effect=True)
             assert c.apply("start",rev,"ok")
             rejected("start",rev,"ok")
-            start.assert_called_once()
-        assert not c.allowed({"admin_uids":[True]},1)
-        assert not c.allowed({"admin_uids":[]},0)
-        old = c.change("pause")
+            start.assert_called_once_with(["systemctl","--no-ask-password","start",c.UNIT],check=True,timeout=60)
+        actor.return_value=None
+        assert c.apply("pause",c.read("control.json")["revision"],"ok")
+        old = c.read("control.json")
+        assert old["audit"][-1]["uid"] is None
         c.write("control.json",dict(old,paused_at=1))
         assert c.apply("pause",old["revision"],"ok")
         assert not c.expire_pause("daily",c.read("control.json")["revision"])
-        assert not c.allowed({"admin_uids":None},0)
     c.write("control.json",{})
     import ast, inspect
     calls={n.func.id for n in ast.walk(ast.parse(inspect.getsource(m.session)))

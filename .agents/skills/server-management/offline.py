@@ -53,29 +53,36 @@ base="FragmentPath=/etc/systemd/system/npu-keepalive.service\nUnitFileState=enab
 report["service"]=base+"ActiveState=inactive\nMainPID=0"
 def decide(e,r):
     return daily.decision(e,r,daily.hashes())
-assert decide({},report)=="query-only"
-shared=dict(report,shared_admin=True,revision="initial",snapshot="verified",
-            service=report["service"]+"\nDropInPaths=",
-            unit_sha256=hashlib.sha256((kit/"npu-keepalive.service").read_bytes()).hexdigest())
-assert decide({},shared)=="start-after-preflight"
-assert daily.compact("test",{},shared)["access"]=="共同管理"
-assert decide({"keepalive":{"machine_sha256":"other"}},shared)=="query-only"
-viewer=daily.compact("test",{},dict(shared,shared_admin=False,paused=True))
+unverified = report
+base += "DropInPaths=\n"
+report = dict(report,can_control=True,revision="initial",snapshot="verified",
+              service=report["service"]+"\nDropInPaths=",
+              unit_sha256=hashlib.sha256((kit/"npu-keepalive.service").read_bytes()).hexdigest())
+assert decide({},unverified)=="query-only"
+assert decide(entry,unverified)=="query-only"
+assert decide({},report)=="start-after-preflight"
+assert daily.compact("test",{},report)["access"]=="共同管理"
+assert decide({"keepalive":{"machine_sha256":"other"}},report)=="query-only"
+viewer=daily.compact("test",{},dict(report,can_control=False,paused=True))
 assert viewer["access"]=="仅查询" and viewer["keepalive"]["policy"]=="暂停"
 assert viewer["status"]=="query-only"
-for diff in (dict(shared_admin=False),dict(hashes={}),dict(snapshot=""),dict(unit_sha256="bad"),
-             dict(service=shared["service"]+"override"),dict(config_identity_matches=False),
+for diff in (dict(can_control=False),dict(can_control=None),dict(snapshot=""),
+             dict(keepalive=dict(report["keepalive"],start_confirmed=False)),
              dict(keepalive=dict(report["keepalive"],enabled=False))):
-    assert decide(entry,dict(shared,**diff))=="query-only"
-with patch.object(Path,"read_text",return_value="101"):
-    assert probe.shared_access({"admin_uids":[101,102]})
-    assert not probe.shared_access({"admin_uids":[102]})
-    assert probe.shared_access({}) is None
+    assert decide(entry,dict(report,**diff))=="query-only"
+assert decide(entry,dict(report,unit_sha256="bad"))=="check-unit"
+assert decide(entry,dict(report,service=report["service"]+"override"))=="check-unit"
+assert decide(entry,dict(report,config_identity_matches=False))=="check-configuration"
+with patch.object(Path,"exists",return_value=True):
+    for denied in (kit,kit/"control.lock",kit/"control.json",None):
+        with patch.object(probe.os,"access",side_effect=lambda path,mode: path!=denied):
+            assert probe.can_control(kit) is (denied is None)
 assert decide(entry,dict(report,machine_sha256="other"))=="query-only"
 assert decide(entry,report)=="start-after-preflight"
 active=dict(report,monitor_count=1,service=base+"ActiveState=active\nSubState=running\nMainPID=123",runtime={"model":"test"})
+unverified_active=dict(active,snapshot=None)
 for e,r,management,service in [
-    ({},report,"未启用","未启动"),({},active,"未启用","运行中"),
+    ({},unverified,"未启用","未启动"),({},unverified_active,"未启用","运行中"),
     (entry,dict(active,machine_sha256="other"),"身份变化，仅查询","运行中"),
     (entry,dict(active,paused=True),"已暂停","运行中"),
     (entry,{},"身份未知，仅查询","未知"),
@@ -87,8 +94,9 @@ for e,r,management,service in [
         assert out["status"].startswith("query-only") and "model" not in out
 def summary(r, e=entry):
     return daily.compact("host",e,r)["keepalive"]
-assert summary(active,{})["note"] == "未接管"
-assert summary(report,{})["policy"] == "停用"
+assert summary(unverified_active,{})["note"] == "未接管"
+assert summary(unverified,{})["policy"] == "停用"
+assert summary(report,{})["policy"] == "自动"
 assert "未接管" in summary(dict(active,machine_sha256="other"))["note"]
 assert "policy" not in summary(dict(active,machine_sha256="other"))
 assert summary(dict(report,device={"device_ids":[0]},devices={"0":{"processes":0}}))["stress"]=="无占卡"
@@ -96,7 +104,8 @@ paused=dict(report,paused=True,pause_revision="a"*32)
 assert decide(entry,paused)=="monitor-only-after-preflight"
 assert decide(entry,dict(paused,reserve_remaining=1))=="reserved"
 assert decide(entry,dict(paused,hashes={}))=="check-version"
-assert decide({},paused)=="query-only"
+assert decide({},dict(paused,can_control=False))=="query-only"
+assert decide({},dict(paused,pause_due=True))=="reset-daily-pause"
 off=dict(paused,keepalive=dict(report["keepalive"],enabled=False))
 assert summary(off)["policy"]=="停用" and decide(entry,off)=="query-only"
 assert decide(entry,dict(active,paused=True,runtime_age=1,runtime={"phase":"running"}))=="check-pause"
@@ -105,7 +114,7 @@ assert summary(dict(report,process_scan_incomplete=True))["stress"] == "未知"
 assert decide(entry,dict(report,process_scan_incomplete=True))=="check-process"
 assert "warning" in summary(dict(off,worker_count=1))
 assert summary(dict(off,device={"device_ids":[0]},devices={"0":{"processes":1}}))["stress"]=="未发现压测进程"
-assert summary(report,{"keepalive":dict(entry["keepalive"],enabled=False)})["policy"] == "停用"
+assert summary(unverified,{"keepalive":dict(entry["keepalive"],enabled=False)})["policy"] == "停用"
 for phase, label in [("idle","等待空闲"),("busy","等待空闲（占用中）"),("reserved","已预留"),("running","压测中")]:
     sample=dict(active,runtime_age=1,runtime={"phase":phase})
     assert summary(sample)==dict(after_reboot="自启，保持自动",policy="自动",monitor="运行中",stress=label)
@@ -113,11 +122,11 @@ retry=dict(active,runtime_age=1,runtime={"phase":"idle","failures":3})
 assert decide(entry,retry)=="check-retry"
 assert "model_warning" in daily.compact("host",entry,retry)
 assert "model_warning" in daily.compact("host",entry,dict(active,guard_active=False))
-assert "model_warning" not in daily.compact("host",{},dict(active,guard_active=False))
+assert "model_warning" not in daily.compact("host",{},dict(unverified_active,guard_active=False))
 assert summary(retry)["failures"]==3 and summary(retry)["stress"]=="失败后等待重试"
 assert decide(entry,dict(retry,runtime_age=150))=="check-progress"
 assert "failures" not in summary(dict(retry,runtime_age=150))
-assert decide({},retry)=="query-only"
+assert decide({},dict(retry,can_control=False))=="query-only"
 assert summary(dict(sample,runtime_age=30))["stress"]=="未知"
 assert summary(dict(sample,paused=True))["warning"]
 assert decide(entry,dict(sample,paused=True))=="check-pause"
@@ -142,10 +151,12 @@ assert decide(entry,no_boot)=="enable-after-preflight"
 assert summary(no_boot)["after_reboot"]=="待核实"
 assert summary(dict(off,service=no_boot["service"]))["after_reboot"]=="不自启，保持停用"
 assert "autostart" not in summary(report)
-assert decide({},no_boot)=="query-only"
+assert decide({},dict(no_boot,can_control=False))=="query-only"
 assert decide({"keepalive":dict(entry["keepalive"],paused=True)},report)=="start-after-preflight"
-for changes in (dict(enabled=False),):
-    assert decide({"keepalive":dict(entry["keepalive"],**changes)},report)=="query-only"
+stale={"keepalive":dict(entry["keepalive"],enabled=False)}
+assert decide(stale,unverified)=="query-only"
+assert decide(stale,off)=="query-only"
+assert decide(stale,report)=="start-after-preflight"  # another client re-enabled the service
 print("First use, declined, paused, active, enabled+inactive, and identity checks OK")
 for cmd in [["test_policy.py"],["test_limits.py"],["test_lifecycle.py"],["test_controls.py"],["test_watch.py"],["test_coordinator.py"],["worker.py","cases","prompts"]]:
     run=subprocess.run([sys.executable,"-B",*cmd],cwd=kit,capture_output=True,text=True)
@@ -157,7 +168,7 @@ for name in ("monitor.py","worker.py","coordinator.py","settings.py","control.py
 assert decide(entry,dict(report,paused=True))=="query-only"
 assert decide(entry,dict(report,reserve_remaining=1))=="reserved"
 sample=dict(name="Ascend950DT",health="OK",processes=0,util=0,hbm_free_mb=60000)
-data={"a":dict(keepalive=entry["keepalive"],config_identity_matches=True,devices={i:dict(sample,owned=True,processes=1) for i in range(4)},runtime_age=3),
+data={"a":dict(report,devices={i:dict(sample,owned=True,processes=1) for i in range(4)},runtime_age=3),
       "b":dict(devices={i:sample for i in range(4)}),
       "c":dict(devices={i:dict(sample,processes=1) for i in range(4)})}
 assert [x["host"] for x in daily.rank(data,4)]==["b","a"]
@@ -166,6 +177,8 @@ assert not daily.rank(data,4,soc="Ascend910")
 assert daily.rank(data,4,soc="ascend950dt")[0]["host"]=="b"
 assert not daily.rank({"b":dict(data["b"],reserve_remaining=10)},4)
 assert not daily.rank({"a":dict(data["a"],paused=True)},4)
+assert not daily.rank({"a":dict(data["a"],can_control=False)},4)
+assert not daily.rank({"a":dict(data["a"],snapshot=None)},4)
 import tempfile
 with tempfile.TemporaryDirectory() as tmp:
     f=Path(tmp)/"history.jsonl"
@@ -183,4 +196,5 @@ with tempfile.TemporaryDirectory() as tmp:
     old["keepalive"]["policy"]="停止"
     f.write_text(json.dumps(old),encoding="utf8")
     assert "keepalive" not in daily.record(f,"a",entry,off)
+    assert "access" in daily.record(f,"a",entry,dict(off,can_control=False))
 print("Recommendation / controls / history OK")
