@@ -8,7 +8,7 @@
 
 </div>
 
-在任意窗口用自然语言组合四项已实现的 Skill。可以只读一张架构图，也可以从源码追到某次 Attention 调用，再用相同输入和硬件配置核对建模结果。
+在任意窗口用自然语言组合已安装的 Skill。可以只读一张架构图，也可以从源码追到某次 Attention 调用，再用相同输入和硬件配置核对建模结果。
 
 <!-- skills:start -->
 | 功能 | 使用示例 |
@@ -17,6 +17,7 @@
 | [服务器管理](.agents/skills/server-management/SKILL.md) | 只读查看可用设备和本人容器，不启动服务。 |
 | [模型结构分析](.agents/skills/model-architecture/SKILL.md) | 沿源码解释 Vidu-S3 的 KV Cache，按阶段画出每次 Attention 的 Mask。 |
 | [模型建模](.agents/skills/inference-modeling/SKILL.md) | 按 Rank 汇总实测数据，解释通信建模与实际时延的差异。 |
+| [AI 前沿追踪](.agents/skills/ai-frontier/SKILL.md) | 查 Codex 额度恢复信息，汇总 GPU 和 NPU 推理新进展。 |
 | [模型性能优化](roadmap/model-optimization/README.md) | 规划中，仅占位。 |
 <!-- skills:end -->
 
@@ -86,7 +87,7 @@ python -B tools/infra.py verify
 
 ## 更新与反馈
 
-每日先分析新增反馈、升级插件、优化并验证受影响的能力，随后检查插件、服务器和保活状态。外部代码仓仅在使用时同步。各模块共享验证结果，通用改进通过回归后同步。主机登记、原始数据与凭据留在本地。报告发布单独审核。
+插件管理和服务器管理默认分别于北京时间 00:00 巡检。AI 前沿追踪每天 08:00、13:00、17:00 增量汇报，优先核对 Codex 额度恢复，末轮附当日小结。每项任务可单独调整时间、启停和接收窗口，可共用窗口。详见[独立巡检](docs/operations.md#独立巡检)。外部代码仓仅在使用时同步，通用改进验证后发布，私人数据留在本地。
 
 ## 最新动态
 

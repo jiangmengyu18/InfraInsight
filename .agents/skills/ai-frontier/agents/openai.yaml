@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 前沿追踪"
+  short_description: "跟踪 Codex 额度恢复与 GPU、NPU 推理技术新进展"
+  default_prompt: "使用 $ai-frontier 查询最新的模型、推理算法和算子进展，优先汇报 Codex 额度恢复信息。"

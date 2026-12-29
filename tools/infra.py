@@ -57,11 +57,28 @@ def run(script,*args):
     return subprocess.check_output([sys.executable,"-B",str(script),*map(str,args)],
         cwd=ROOT,encoding="utf8",env={**os.environ,"PYTHONUTF8":"1"},timeout=180)
 
+def schedules():
+    from datetime import time
+    tasks=MANIFEST["schedules"]
+    check(MANIFEST["scheduleTimezone"]=="Asia/Shanghai","schedule timezone")
+    check(set(tasks)=={"codex-plugin-maintenance","server-management","ai-frontier"},"scheduled skills")
+    for name,task in tasks.items():
+        times=task["times"]
+        check(times and times==sorted(set(times)) and
+              all(time.fromisoformat(t).isoformat(timespec="minutes")==t for t in times),name)
+        check(name in SKILLS and "$"+name in task["prompt"] and task["steps"][-1]=="report",name)
+    check(tasks["codex-plugin-maintenance"]["steps"]==
+          ["incremental-review","plugin-updates","improve","validate-changes","plugin-health","publish","report"],"plugin order")
+    check(tasks["server-management"]["steps"]==["server-health","keepalive","report"],"server order")
+    check(tasks["ai-frontier"]["steps"]==["quota","incremental-search","deduplicate","report"],"frontier order")
+    return {"timezone":MANIFEST["scheduleTimezone"],"tasks":tasks}
+
+
 def verify(selected=None):
     selected=set(selected or SKILLS)
     check(__debug__,"Do not disable assertions")
     readme()
-    check(MANIFEST["dailyOrder"]==["incremental-review","plugin-updates","improve","validate-changes","plugin-health","server-health","keepalive","publish","report"],"daily order")
+    schedules()
     with tempfile.TemporaryDirectory() as tmp:
         d=Path(tmp)
         if "codex-plugin-maintenance" in selected:
@@ -78,6 +95,8 @@ def verify(selected=None):
                 raise RuntimeError("existing installation overwritten")
             run(ADMIN/"tests/smoke_tests.py")
             print("PASS management and installation")
+        if "ai-frontier" in selected:
+            print(run(BASE/"ai-frontier/scripts/test_track.py").strip())
         if "server-management" in selected:
             run(BASE/"server-management/verify.py")
             print("PASS isolated server tests")
@@ -112,13 +131,15 @@ def verify(selected=None):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["install","docs","verify"])
+    parser.add_argument("action",choices=["install","docs","verify","schedules"])
     parser.add_argument("--skill",action="append",choices=SKILLS)
     parser.add_argument("--apply",action="store_true")
     args=parser.parse_args()
     if args.action=="install":
         home=Path(os.environ.get("CODEX_HOME") or Path.home()/".codex").expanduser()
         install(dict.fromkeys(args.skill or SKILLS),home,args.apply)
+    elif args.action=="schedules":
+        print(json.dumps(schedules(),ensure_ascii=False,indent=2))
     elif args.action=="docs":
         readme(True)
     else:

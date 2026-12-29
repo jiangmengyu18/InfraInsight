@@ -1,0 +1,58 @@
+"""Test real SQLite transactions in an isolated database."""
+import sqlite3
+from datetime import datetime
+import track as t
+
+
+def test():
+    db = sqlite3.connect(":memory:")
+    times = ["08:00","13:00","17:00"]
+    now = int(datetime(2026,1,1,8,tzinfo=t.BJ).timestamp())
+    hour = 3600
+    assert t.slot_at(now-1,times) is None
+    assert t.slot_at(now,["07:30","16:00"]).endswith("07:30")
+    with db:
+        first = t.begin(db,now,times,[(300,100,now+hour)])
+    with db:
+        assert "skip" in t.begin(db,now+1,times,[])
+    event = dict(id="model-a:release",title="Model A",url="https://example.org/a")
+    def save(run, items, ok=t.SOURCES):
+        with db:
+            return t.finish(db,dict(slot=run["slot"],started=run["started"],ok=ok,items=items))
+    def invalid(run, items):
+        try:
+            save(run,items)
+        except ValueError:
+            return
+        raise AssertionError("stale or invalid batch accepted")
+    invalid(first,[event,dict(event,url="file:///local")])
+    morning = save(first,[event,event],["models","openai"])
+    assert morning["new"]==[event["id"]] and "kernels" in morning["retry"]
+    invalid(first,[])
+    with db:
+        assert t.begin(db,now+100,times,[])["skip"]=="already reported"
+    with db:
+        noon = t.begin(db,now+5*hour,times,[(300,1,now+9*hour)])
+    window = noon["quota_by_minutes"]["300"]
+    assert window["available_again"] and window["reset_time_advanced"] and window["remaining_pct"]==99
+    assert noon["since"]["kernels"]==first["since"]["kernels"]
+    assert noon["since"]["models"]==t.stamp(now-hour)
+    weights = dict(event,id="model-a:weights")
+    assert save(noon,[event,weights])["new"]==[weights["id"]]
+    with db:
+        expired = t.begin(db,now+9*hour,times,[])
+    with db:
+        last = t.begin(db,now+10*hour,times,[])
+    invalid(expired,[])
+    assert last["last_slot"] and not last["quota_by_minutes"]
+    assert len(save(last,[])["today"])==2
+    with db:
+        tomorrow = t.begin(db,now+t.DAY,times,[(300,10,0)])
+    assert tomorrow["quota_by_minutes"]["300"]["next_reset"] is None
+    assert not save(tomorrow,[event])["today"]
+    db.close()
+
+
+if __name__=="__main__":
+    test()
+    print("PASS independent slots, retries, duplicate events, quota and daily recap")

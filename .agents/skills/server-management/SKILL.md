@@ -57,7 +57,7 @@ description: 查询服务器、容器及加速器资源，支持昇腾 NPU 保�
 
 ## 迁移
 
-复制整个目录至新客户端技能目录或项目 .agents/skills/。需 Python 3.11+、PyYAML，按客户端配置 MindIE-Agent 与授权凭据。运行 python -B verify.py。首次先查连接和机器身份。使用仓库统一巡检，daily-prompt.txt 仅作为服务器步骤，不另建重复任务。
+复制整个目录至新客户端技能目录或项目 .agents/skills/。需 Python 3.11+、PyYAML，按客户端配置 MindIE-Agent 与授权凭据。运行 python -B verify.py。首次先查连接和机器身份。服务器巡检用 daily-prompt.txt 独立调度，默认每天北京时间 00:00，可与其他任务共用或分开窗口。按功能查重，不执行插件或前沿追踪任务。
 
 ## 变更记录
 

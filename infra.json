@@ -15,20 +15,56 @@
     "inference-modeling": {
       "title": "模型建模",
       "example": "按 Rank 汇总实测数据，解释通信建模与实际时延的差异。"
+    },
+    "ai-frontier": {
+      "title": "AI 前沿追踪",
+      "example": "查 Codex 额度恢复信息，汇总 GPU 和 NPU 推理新进展。"
     }
   },
   "upstreams": {
     "msModeling": "https://gitcode.com/Ascend/msmodeling"
   },
-  "dailyOrder": [
-    "incremental-review",
-    "plugin-updates",
-    "improve",
-    "validate-changes",
-    "plugin-health",
-    "server-health",
-    "keepalive",
-    "publish",
-    "report"
-  ]
+  "scheduleTimezone": "Asia/Shanghai",
+  "schedules": {
+    "codex-plugin-maintenance": {
+      "times": [
+        "00:00"
+      ],
+      "steps": [
+        "incremental-review",
+        "plugin-updates",
+        "improve",
+        "validate-changes",
+        "plugin-health",
+        "publish",
+        "report"
+      ],
+      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 执行增量复核、插件升级、共享技能优化验证、插件健康检查及同步。只汇报本功能，不巡检服务器。"
+    },
+    "server-management": {
+      "times": [
+        "00:00"
+      ],
+      "steps": [
+        "server-health",
+        "keepalive",
+        "report"
+      ],
+      "prompt": "使用 $server-management 及 daily-prompt.txt 检查服务器与保活，按当前系统权限及保活策略处理并单独汇报。新增服务器首次保活须手动启动。"
+    },
+    "ai-frontier": {
+      "times": [
+        "08:00",
+        "13:00",
+        "17:00"
+      ],
+      "steps": [
+        "quota",
+        "incremental-search",
+        "deduplicate",
+        "report"
+      ],
+      "prompt": "使用 $ai-frontier 按 SKILL.md 执行本时段增量追踪。优先核实 Codex 账号额度与官方恢复公告，汇报模型、算法、算子和 GPU/NPU 推理技术，末轮汇总当日。"
+    }
+  }
 }
