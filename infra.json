@@ -83,8 +83,8 @@
     }
   },
   "usage": {
-    "MindIE-Agent": "在已授权的昇腾环境远程执行任务、记录实验",
-    "CANNBot": "开发、排查和优化昇腾算子",
-    "msModeling": "用 TensorCast 预测推理时延、建模通信并校准参数"
+    "MindIE-Agent": "在已授权的昇腾环境执行远程任务、记录实验",
+    "CANNBot": "开发、排查和优化昇腾算子，保留 Ascend910 和 Ascend950 两套配置",
+    "msModeling": "首次调用 TensorCast 时按需获取，后续使用前同步源码"
   }
 }

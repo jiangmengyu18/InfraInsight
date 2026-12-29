@@ -132,6 +132,8 @@ def sync(root, data, roadmap, write=False):
     template = Template((root / "tools/README.template.md").read_text("utf8"))
     home = template.substitute(**brand, **catalog(root, data), reports="\n".join(cases),
                                case_count=len(cases), roadmap=roadmap)
+    if re.search(r"assets/masks/|!\[[^\]]*(?:mask|掩码)", home, re.I):
+        raise ValueError("Keep mask previews inside the interactive reports")
     cover = Template((root / "tools/cover.template.svg").read_text("utf8")).substitute(**brand)
     targets = {root / "assets/cover.svg": cover, root / "README.md": home}
     changed = [p for p, s in targets.items() if not p.exists() or p.read_text("utf8") != s]

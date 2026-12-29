@@ -1,8 +1,41 @@
 # 操作指南
 
+## 一键安装
+
+把[首页安装指令](../README.md#一键安装)发给目标客户端的 Codex。只需本地技能时，使用同一节的终端命令。安装需要 Git 与 Python 3.11+。Windows 还需要 PowerShell 和创建目录联接的权限，Linux / macOS 需要支持符号链接。下文的 `python` 在 Linux / macOS 可替换为 `python3`。
+
+### Agent 执行顺序
+
+1. **确认安装位置。** 识别宿主、系统、架构和 `CODEX_HOME`（默认 `~/.codex`）。先从现有技能链接和用户指定目录找共享仓库，核对 origin、分支及未提交修改。可信、干净且能快进时才更新。没有仓库时从用户给出的 GitHub 地址克隆到长期保留的位置。同名目录来源不明时停止覆盖。其他宿主按[兼容性说明](../.agents/skills/codex-plugin-maintenance/references/compatibility.md)处理。
+2. **安装技能。** 在仓库根目录运行 `python -B tools/infra.py setup`。只选部分功能时为每项追加 `--skill 技能名`。预检冲突后按选中范围运行离线验证，通过后链接到目标客户端。全量安装会预检、备份并合并全局协同规则的托管区段，保留其他内容。命令可重复执行，原有独立安装先对比。仓库里的开发计划无需安装。
+3. **补齐插件。** 读取[维护清单](../.agents/skills/codex-plugin-maintenance/inventory.md)和[恢复流程](../.agents/skills/codex-plugin-maintenance/SKILL.md#恢复)。仅处理请求范围内的插件，不批量启用无关市场插件。先验证已有入口，跳过已禁用项。对缺失的 MindIE-Agent 核实官方安装器来源、独立校验值和预演结果后安装，检查 CLI、MCP 注册和实际工具发现。对 CANNBot 按[全量流程](../.agents/skills/codex-plugin-maintenance/references/cannbot.md)恢复场景与双芯片配置，运行 doctor 及技能验证。保留项目选型。登录、授权、平台支持或校验条件不足时列出缺口并继续其他项目。
+4. **接入客户端。** 按[独立巡检](#独立巡检)查重并恢复目标端已授权的任务，保留原时间与接收窗口。没有调度权限时提供模板。新设备不继承旧设备授权，服务器首次保活需手动启动。安装不连接业务服务器，不启动实验。
+5. **交付结果。** 列出各项的安装或复用结果、启用状态、实际验证范围、未通过原因与下一步。链接成功仅代表文件就位。重载技能后核对实际发现的入口。用“列出本地技能，不连接服务器”验收，不用设备压测验收。
+
+### 终端选项
+
+| 在仓库根目录执行 | 作用 |
+|---|---|
+| `python -B tools/infra.py setup` | 一键安装本地技能，合并规则并报告插件配置线索 |
+| `python -B tools/infra.py setup --skill inference-modeling` | 只安装模型建模，保留现有全局规则 |
+| `python -B tools/infra.py install` | 只预览技能目录链接。追加 `--apply` 只建链接 |
+| `python -B tools/infra.py verify` | 离线验证，使用临时目录与测试样例 |
+| `python -B tools/infra.py schedules` | 查看默认调度模板，交给客户端按授权恢复 |
+
+终端命令只处理本机文件与验证。插件安装、登录、实际调用和调度由 Agent 在目标客户端完成。安装和插件巡检都不下载 msModeling，已有日志可直接分析。需要 TensorCast 时由建模技能调用 [按需同步脚本](../tools/msmodeling.py)，再按该版本准备依赖和核实环境。
+
+## 安装排障
+
+- **找不到 Git 或 Python**　运行 `git --version` 与 `python --version` 核实。Windows 若只有 Python 启动器，可将命令中的 `python` 换为 `py -3.12` 等已安装的合适版本。
+- **目标目录已存在**　确认来源后进入原仓库运行 `setup`。遇到同名独立技能或规则标记冲突，先备份比对，保留已有文件，解决冲突再重试。
+- **缺少 PyYAML**　服务器测试依赖 PyYAML。安装器优先复用当前解释器，缺失时仅在 `CODEX_HOME/maintenance-state/infra-verify` 内建立独立验证环境。若缺少 venv、pip 或可用软件源，先准备含 PyYAML 的 Python 环境再重试。手动验证可直接使用安装输出中的解释器路径。
+- **显示已链接但找不到技能**　确认客户端的 `CODEX_HOME`、目录权限及仓库位置，重新加载技能。插件仍需检查启用状态和真实工具发现，不能只看缓存。
+
 ## 安装与迁移
 
-使用 Git 与 Python 3.11 以上版本。完整离线测试需要 PyYAML，可在当前 Python 环境运行 `python -m pip install PyYAML`。Windows 需 PowerShell 和目录联接权限，其他平台需支持符号链接。安装前在仓库根目录运行 `python -B tools/infra.py install`。核对来源和目标后加 `--apply`。链接写入 CODEX_HOME 的 skills 目录，默认使用用户目录下的 .codex。重复安装复用同一目标。遇到独立安装时先备份并对比，不会自动覆盖。卸载时核实链接目标，仅解除对应目录链接，保留仓库和本机数据。
+**更新。** 先核对来源、分支和工作区，迁移端仅在干净且可快进时运行 `git pull --ff-only`，再执行 `python -B tools/infra.py setup` 复核新增项。在有本地修改的仓库先保留改动。
+
+**卸载。** 核实 `CODEX_HOME/skills` 下对应链接的真实目标。仅解除指向本仓库的技能链接，保留仓库、独立安装和用户数据。完整卸载时只移除本套件的托管规则段和对应调度，其他插件与配置保持原样。
 
 在线迁移从可信仓库克隆。离线迁移用 `git archive -o ../skills.zip HEAD` 导出已审核的提交，解压到新目录再安装。压缩包不含 Git 历史，不能直接推送。重新加载技能，在管理窗口要求按清单恢复已授权的插件与本地调度。按下节逐项查重并注册已授权功能，核实时间、时区和接收窗口。无调度能力时手动调用。上游凭据、服务器登记、运行日志、真实模型配置和实验数据不得入库。
 
@@ -27,11 +60,11 @@
 ### 同步首页
 
 1. 增删技能或改变用法时，同步维护 [infra.json](../infra.json) 中的名称、真实问法和交付结果。检查相应技能入口、调度、上游用途与验证样例。项目名称、账号和分支也由清单管理。
-2. 案例按 reports 目录自动收录。使用 HTML 标题和简介，可选用 reading-guide 和 reading-anchor 元数据指定导读和入口。修改示例图或首页文案请编辑 [模板](../tools/README.template.md)，封面布局见 [SVG 模板](../tools/cover.template.svg)。不直接编辑生成物。
+2. 案例按 reports 目录自动收录。使用 HTML 标题和简介，可选用 reading-guide 和 reading-anchor 元数据指定导读和结构总图入口。首页不放 Mask 配图，报告内保留交互。修改首页文案请编辑 [模板](../tools/README.template.md)，封面布局见 [SVG 模板](../tools/cover.template.svg)。不直接编辑生成物。
 3. 运行 `python -B tools/infra.py docs`，核对首页及封面差异。`python -B tools/infra.py check-docs` 只读检查目录、字段、链接、锚点和生成物。校验无法判断文案是否准确，审核时按示例走一遍。将源文件和生成物在同一提交发布。GitHub 检查失败时更正来源后重新生成。
 
 ### 验证与发布
 
-- 安装或全量验收运行 `python -B tools/infra.py verify`。结构报告变化运行 `python -B tools/build.py` 和 `python -B tools/reader.py`，核对锚点、图表和阅读版再发布。
+- 安装或全量验收运行 `python -B tools/infra.py verify`。结构报告变化运行 `python -B tools/build.py` 和 `python -B tools/reader.py`，核对锚点、图表和阅读版再发布。安装流程变更时，使用已安装 PyYAML 的解释器运行 `python -B tools/test_setup.py`，只在临时目录测试。
 - 主端在本地仓库配置 `git config --local maintenance.role primary`。在插件维护 Skill 目录运行 `python -B scripts/sync.py publish`，仅自动提交已跟踪的通用能力和相关文档。新增文件、报告和部署流程单独审查。迁移端在使用前运行 `python -B scripts/sync.py pull`，只允许干净工作区快进，更新后重新加载技能。
 - 记录已验证提交。异常时保留本地改动，可用 `git worktree add --detach ../infra-stable <已验证提交>` 在独立目录复测，再切换链接。已发布问题通过审查后的反向提交修复，禁止强推。插件回滚按 [故障说明](../.agents/skills/codex-plugin-maintenance/references/troubleshooting.md) 核实版本和槽位。

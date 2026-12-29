@@ -78,6 +78,8 @@ def test():
         assert "org/moved" in generate() and "moved" in cover.read_text("utf8")
         before = home.stat().st_mtime_ns
         assert generate() == home.read_text("utf8") and before == home.stat().st_mtime_ns
+        template.write_text("![mask](assets/masks/example.svg)", "utf8")
+        reject(check, "Keep mask previews")
         template.write_text("[bad link](missing.md)", "utf8")
         reject(check, "Missing README link")
         assert home.stat().st_mtime_ns == before

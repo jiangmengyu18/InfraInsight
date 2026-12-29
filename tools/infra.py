@@ -122,14 +122,25 @@ def verify(selected=None):
             print("PASS invalid inputs and installation collision")
 
 if __name__=="__main__":
-    parser=argparse.ArgumentParser()
-    parser.add_argument("action",choices=["install","docs","check-docs","verify","schedules"])
+    if sys.version_info < (3,11):
+        sys.exit("Python 3.11+ required")
+    parser=argparse.ArgumentParser(description="setup 一键安装并验证。install 只预览链接，加 --apply 仅建链接。")
+    parser.add_argument("action",choices=["install","setup","docs","check-docs","verify","schedules"])
     parser.add_argument("--skill",action="append",choices=SKILLS)
     parser.add_argument("--apply",action="store_true")
     args=parser.parse_args()
-    if args.action=="install":
+    if args.apply and args.action!="install":
+        parser.error("--apply is only used for install. setup applies changes directly.")
+    if args.action in ("install","setup"):
         home=Path(os.environ.get("CODEX_HOME") or Path.home()/".codex").expanduser()
-        install(dict.fromkeys(args.skill or SKILLS),home,args.apply)
+        if args.action=="setup":
+            from setup_suite import setup
+            try:
+                setup(ROOT,home,SKILLS,args.skill,install)
+            except (OSError,ValueError,RuntimeError,subprocess.CalledProcessError) as exc:
+                sys.exit(f"安装未完成 · {exc}。核对上述输出和 docs/operations.md 后可重试。")
+        else:
+            install(dict.fromkeys(args.skill or SKILLS),home,args.apply)
     elif args.action=="schedules":
         print(json.dumps(schedules(),ensure_ascii=False,indent=2))
     elif args.action in ("docs","check-docs"):

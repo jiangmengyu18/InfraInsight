@@ -1,5 +1,6 @@
 # 项目更新
 
+- 新增 Agent 与终端一键安装指南、按需获取 msModeling 的工具，以及安装与重复执行测试。首页模型图解只列案例和阅读入口。
 - 首页按技能清单、模型报告和巡检配置生成。新增文档一致性检查和交互图解入口。
 - 增加 AI 前沿追踪，支持各功能独立调度。
 - [插件维护记录](.agents/skills/codex-plugin-maintenance/CHANGELOG.md)

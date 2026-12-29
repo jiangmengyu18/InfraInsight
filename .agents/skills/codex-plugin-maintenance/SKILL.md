@@ -43,4 +43,6 @@ delta.py 仅比较本地技能头部与调用策略摘要。优先查看变化�
 
 ## 恢复
 
+用户要求整仓一键安装时，先按仓库 docs/operations.md 的“一键安装”执行 setup，复用已验证的入口。只恢复用户选择和目标端已授权的内容。按清单识别插件缺口，复核实际工具调用，区分插件恢复与定时任务。安装和插件巡检均不获取 msModeling，预测任务交给 inference-modeling。
+
 收到“按清单恢复本客户端”后，按 [兼容性](references/compatibility.md) 识别宿主并预演。Codex 下执行 `python -B scripts/bootstrap.py`，核对计划后添加 --apply。MindIE 缺失时按清单取得并核实安装器，传 --installer 和 --sha256。手动编排脚本未覆盖的宿主管理项、缺失的 MCP 注册和登录。保留目标端禁用项与其他配置。复验后按功能查重。独立包只恢复插件管理。完整仓库按 docs/operations.md 和 tools/infra.py schedules 分别恢复已授权调度，使用目标端时区、路径和窗口。无调度能力时说明缺口。首次设增量基线，报告每项可用性。

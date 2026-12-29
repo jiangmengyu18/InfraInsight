@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.8.8",
+  "version": "1.8.9",
   "management": {
     "form": "skill-only",
     "architectureChanges": "recommend-only-until-user-approval",
