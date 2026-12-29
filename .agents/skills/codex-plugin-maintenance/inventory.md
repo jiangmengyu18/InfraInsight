@@ -7,7 +7,7 @@ InfraInsight 通过 infra.json 统一管理插件维护、服务器管理、模�
 ## 昇腾开发
 
 - MindIE-Agent，已配置。来源 https://gitcode.com/Ascend/MindIE-Agent 。先核对当前发行说明及安装器来源。在空的临时目录从仓库 releases/latest/download/ 获取对应平台安装器。Windows 使用 `./install.ps1 --host codex --dry-run --json`，Unix 使用 `sh install.sh --host codex --dry-run --json`。其他宿主按发行说明替换 codex。检查预演只影响目标客户端，再去掉 --dry-run 执行。保留本地隐私设置。重载后检查 CLI、MCP 工具枚举、知识库查询和三个技能 mindie-agent、mindie-optimize、mindie-workflows。mindie_agent 和 mindie-agent 可能指向相同服务，按启动目标去重。远端连接需要目标机独立授权，未配置时仅验证本地。
-- CANNBot 全量安装及恢复见 [场景与双芯片配置](references/cannbot.md)。
+- CANNBot 全量安装及恢复见 [场景与双芯片配置](references/cannbot.md)。pypto-framework-debug 用于框架自身开发和回归测试故障，业务算子问题按实际错误选择 pypto-general-debug 或精度相关技能。Triton 任务输入与原地写回校验分别由 triton-task-extractor、triton-op-verifier 提供。
 
 ## Codex 配置中明确启用的插件
 

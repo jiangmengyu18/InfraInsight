@@ -11,6 +11,10 @@
 - 统一知识库根为 preview/.cannbot/dependencies/model-infer-optimize/cannbot-knowledge，按官方知识库说明构建及验证索引。Windows 构建时使用扩展长度根目录。验证和查询时 SQLite URI 不接受该前缀，改用用户目录 .cannbot/kb 实体短目录，分别将 knowledge、governance、artifacts、.agents 联接到已构建知识库同名目录。按目标端项目配置 .cannbot/knowledge.env 的 CANNBOT_KNOWLEDGE_ROOT，保留已有设置，不指定全局芯片。已构建索引时，Windows 若用户技能的准备脚本因缺少 fcntl 失败，直接用短目录下的 .agents/skills/knowledge-query/scripts/knowledge_query.py search，--knowledge-root 指向该短目录，--platform 取目标实测或项目确认的平台。检查返回结果的 count 和 hits，不能只看退出码。缺索引仍须在兼容环境按官方流程准备。终端工具缺少 OpModel、CANN 或 NPU 时分别记录，不自动启动设备任务。
 - 运行 scripts/cannbot.py 预检。确认仓库后加 --apply，将完整技能库、注册算子、直调、推荐、TileLang 与知识查询技能按名称去重并链接至 Codex 用户技能目录。保护同名用户技能。额外依赖按场景核实。用官方 doctor --tool codex --scope user --strict 与 scripts/verify.py 检查注册、技能说明或智能体，以及两套配置。汇报本地可见性和实际运行验证的区别。
 
+## 共享索引复核
+
+Windows 安装器遇到目录联接可能保留 knowledgeIndex=pending。先核对依赖联接与共享知识仓、索引的实际归属。按上文短目录调用查询脚本，用已确认的平台分别执行 search --query DataCopy --domain ops --technology ascendc --type apis --platform 平台标识 --status stable --match literal -k 2 --json。在实际工作目录去掉显式根再测一次，核对项目 knowledge.env 是否生效。算子查询需显式区分平台，--all-platforms 仅适用于 runtime。必须分别报告安装器登记状态和真实检索结果，禁止手改登记或为修复单个场景删除共享索引。
+
 ## 日常更新
 
 若原生场景新增与本机独立入口同名的技能，核对启用状态、实际目标和入口文件，确认完全相同后只把本任务创建的重复联接移入备份。ops-perf-optimize 已直接提供 tool-npu-objdump。Windows 下 RegBase 模板摘要要求原始 LF，私有技能仓在 .git/info/attributes 指定 ops/ascendc-performance-best-practices/references/reduce/templates/dav310/*.template text eol=lf，验证目录测试后保留，不改全局 Git 设置。rca-tools 属于 OpenCode 项目，Codex 只跟踪源码。
