@@ -24,11 +24,19 @@ def test_commands():
     brand = infra.homepage.project(infra.MANIFEST)
     clone = f"git clone {brand['repo']}.git"
     call = f"-B ./{brand['name']}/tools/infra.py setup"
-    assert f"{clone} && python3 {call}" in page
-    assert f"{clone}; if ($LASTEXITCODE -eq 0) {{ python {call} }}" in page
-    assert f"{brand['owner']}/{brand['name']}" in page.split("## 一键安装")[1].split("<details>")[0]
+    guide = (infra.ROOT / "docs/operations.md").read_text("utf8")
+    agent = (infra.ROOT / "AGENTS.md").read_text("utf8")
+    intro = page.split("## 一键安装\n", 1)[1].split("\n## ", 1)[0]
+    assert intro.count("```") == 2 and intro.split("```")[1] == f"text\n帮我安装 {brand['repo']}\n"
+    assert "[高级安装与配置](docs/operations.md#一键安装)" in intro
+    assert not any(t in intro for t in ("git clone ", "tools/infra.py", "<summary><b>终端"))
+    assert "docs/operations.md#一键安装" in agent and "## 一键安装\n" in guide
+    assert f"{clone} && python3 {call}" in guide
+    assert f"{clone}; if ($LASTEXITCODE -eq 0) {{ python {call} }}" in guide
+    for url in infra.MANIFEST["upstreams"].values():
+        assert url in guide
     assert "assets/masks/" not in page and ".html#mask" not in page
-    print("PASS PowerShell and POSIX command templates and gallery")
+    print("PASS one-line install, agent guide, PowerShell, POSIX and gallery")
 
 
 def test_setup(tmp):

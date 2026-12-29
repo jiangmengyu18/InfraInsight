@@ -2,15 +2,33 @@
 
 ## 一键安装
 
-把[首页安装指令](../README.md#一键安装)发给目标客户端的 Codex。只需本地技能时，使用同一节的终端命令。安装需要 Git 与 Python 3.11+。Windows 还需要 PowerShell 和创建目录联接的权限，Linux / macOS 需要支持符号链接。下文的 `python` 在 Linux / macOS 可替换为 `python3`。
+把[首页的一句指令](../README.md#一键安装)发给 Codex，即可由 Agent 完成安装。只想从终端安装本地技能，可直接使用下面的命令。
 
-### Agent 执行顺序
+### 终端安装
 
-1. **确认安装位置。** 识别宿主、系统、架构和 `CODEX_HOME`（默认 `~/.codex`）。先从现有技能链接和用户指定目录找共享仓库，核对 origin、分支及未提交修改。可信、干净且能快进时才更新。没有仓库时从用户给出的 GitHub 地址克隆到长期保留的位置。同名目录来源不明时停止覆盖。其他宿主按[兼容性说明](../.agents/skills/codex-plugin-maintenance/references/compatibility.md)处理。
-2. **安装技能。** 在仓库根目录运行 `python -B tools/infra.py setup`。只选部分功能时为每项追加 `--skill 技能名`。预检冲突后按选中范围运行离线验证，通过后链接到目标客户端。全量安装会预检、备份并合并全局协同规则的托管区段，保留其他内容。命令可重复执行，原有独立安装先对比。仓库里的开发计划无需安装。
-3. **补齐插件。** 读取[维护清单](../.agents/skills/codex-plugin-maintenance/inventory.md)和[恢复流程](../.agents/skills/codex-plugin-maintenance/SKILL.md#恢复)。仅处理请求范围内的插件，不批量启用无关市场插件。先验证已有入口，跳过已禁用项。对缺失的 MindIE-Agent 核实官方安装器来源、独立校验值和预演结果后安装，检查 CLI、MCP 注册和实际工具发现。对 CANNBot 按[全量流程](../.agents/skills/codex-plugin-maintenance/references/cannbot.md)恢复场景与双芯片配置，运行 doctor 及技能验证。保留项目选型。登录、授权、平台支持或校验条件不足时列出缺口并继续其他项目。
-4. **接入客户端。** 按[独立巡检](#独立巡检)查重并恢复目标端已授权的任务，保留原时间与接收窗口。没有调度权限时提供模板。新设备不继承旧设备授权，服务器首次保活需手动启动。安装不连接业务服务器，不启动实验。
-5. **交付结果。** 列出各项的安装或复用结果、启用状态、实际验证范围、未通过原因与下一步。链接成功仅代表文件就位。重载技能后核对实际发现的入口。用“列出本地技能，不连接服务器”验收，不用设备压测验收。
+准备 Git 和 Python 3.11+。Windows 需要 PowerShell 和目录联接权限，Linux 和 macOS 需要符号链接支持。首次安装在打算长期保留仓库的位置执行对应系统的命令。
+
+<!-- install:start -->
+
+**Windows PowerShell**
+
+```powershell
+git clone https://github.com/jiangmengyu18/InfraInsight.git; if ($LASTEXITCODE -eq 0) { python -B ./InfraInsight/tools/infra.py setup }
+```
+
+**Linux / macOS**
+
+```bash
+git clone https://github.com/jiangmengyu18/InfraInsight.git && python3 -B ./InfraInsight/tools/infra.py setup
+```
+
+<!-- install:end -->
+
+**已有仓库**　进入原仓库根目录，运行 `python -B tools/infra.py setup`，Linux 和 macOS 用 `python3`。只安装部分技能时为每项追加 `--skill 技能名`，例如 `--skill model-architecture`。部分安装会保留已有全局规则。
+
+**安装后**　保留仓库，重新加载技能。可在新窗口输入「列出已安装的本仓库技能，只检查本地入口，不连接服务器」。终端仅完成本地安装。外部插件的安装与实际调用、登录及调度由目标客户端中的 Agent 按授权处理。
+
+[常见问题](#安装排障) · [更新与卸载](#安装与迁移) · [调度设置](#独立巡检)
 
 ### 终端选项
 
@@ -22,7 +40,27 @@
 | `python -B tools/infra.py verify` | 离线验证，使用临时目录与测试样例 |
 | `python -B tools/infra.py schedules` | 查看默认调度模板，交给客户端按授权恢复 |
 
-终端命令只处理本机文件与验证。插件安装、登录、实际调用和调度由 Agent 在目标客户端完成。安装和插件巡检都不下载 msModeling，已有日志可直接分析。需要 TensorCast 时由建模技能调用 [按需同步脚本](../tools/msmodeling.py)，再按该版本准备依赖和核实环境。
+### 依赖与硬件
+
+<!-- dependencies:start -->
+
+- [MindIE-Agent](https://gitcode.com/Ascend/MindIE-Agent)　在已授权的昇腾环境执行远程任务、记录实验
+- [CANNBot](https://gitcode.com/cann/cannbot)　开发、排查和优化昇腾算子，保留 Ascend910 和 Ascend950 两套配置
+- [msModeling](https://gitcode.com/Ascend/msmodeling)　首次调用 TensorCast 时按需获取，后续使用前同步源码
+
+<!-- dependencies:end -->
+
+安装和插件巡检都不下载 msModeling，已有日志可以直接分析。需要 TensorCast 时由建模技能调用[按需同步脚本](../tools/msmodeling.py)，再按版本准备依赖。设备巡检和保活目前适配昇腾。A2、A3、A5 分别核实，其他设备使用已验证的通用能力。
+
+### Agent 执行顺序
+
+用户说“帮我安装”并给出本仓库地址时，按[仓库安装入口](../AGENTS.md)执行以下步骤。默认覆盖全部已实现技能。用户明确指定范围时只处理所选项。
+
+1. **确认安装位置。** 识别宿主、系统、架构和 `CODEX_HOME`（默认 `~/.codex`）。先从现有技能链接和用户指定目录找共享仓库，核对 origin、分支及未提交修改。可信、干净且能快进时才更新。没有仓库时从用户给出的 GitHub 地址克隆到长期保留的位置。同名目录来源不明时停止覆盖。其他宿主按[兼容性说明](../.agents/skills/codex-plugin-maintenance/references/compatibility.md)处理。
+2. **安装技能。** 在仓库根目录运行 `python -B tools/infra.py setup`。只选部分功能时为每项追加 `--skill 技能名`。预检冲突后按选中范围运行离线验证，通过后链接到目标客户端。全量安装会预检、备份并合并全局协同规则的托管区段，保留其他内容。命令可重复执行，原有独立安装先对比。仓库里的开发计划无需安装。
+3. **补齐插件。** 读取[维护清单](../.agents/skills/codex-plugin-maintenance/inventory.md)和[恢复流程](../.agents/skills/codex-plugin-maintenance/SKILL.md#恢复)。整仓安装默认检查并补齐适用的 MindIE-Agent 和 CANNBot，不批量启用无关市场插件。先验证已有入口，跳过已禁用项。对缺失的 MindIE-Agent 核实官方安装器来源、独立校验值和预演结果后安装，检查 CLI、MCP 注册和实际工具发现。对 CANNBot 按[全量流程](../.agents/skills/codex-plugin-maintenance/references/cannbot.md)恢复场景与双芯片配置，运行 doctor 及技能验证。保留项目选型。登录、授权、平台支持或校验条件不足时列出缺口并继续其他项目。
+4. **接入客户端。** 按[独立巡检](#独立巡检)查重并恢复目标端已授权的任务，保留原时间与接收窗口。没有调度权限时提供模板。新设备不继承旧设备授权，服务器首次保活需手动启动。安装不连接业务服务器，不启动实验。
+5. **交付结果。** 列出各项的安装或复用结果、启用状态、实际验证范围、未通过原因与下一步。链接成功仅代表文件就位。重载技能后核对实际发现的入口。用“列出本地技能，不连接服务器”验收，不用设备压测验收。
 
 ## 安装排障
 
@@ -61,7 +99,7 @@
 
 1. 增删技能或改变用法时，同步维护 [infra.json](../infra.json) 中的名称、真实问法和交付结果。检查相应技能入口、调度、上游用途与验证样例。项目名称、账号和分支也由清单管理。
 2. 案例按 reports 目录自动收录。使用 HTML 标题和简介，可选用 reading-guide 和 reading-anchor 元数据指定导读和结构总图入口。首页不放 Mask 配图，报告内保留交互。修改首页文案请编辑 [模板](../tools/README.template.md)，封面布局见 [SVG 模板](../tools/cover.template.svg)。不直接编辑生成物。
-3. 运行 `python -B tools/infra.py docs`，核对首页及封面差异。`python -B tools/infra.py check-docs` 只读检查目录、字段、链接、锚点和生成物。校验无法判断文案是否准确，审核时按示例走一遍。将源文件和生成物在同一提交发布。GitHub 检查失败时更正来源后重新生成。
+3. 运行 `python -B tools/infra.py docs`，核对首页、封面和本指南的终端命令及依赖差异。首页安装区只展示一句发给 Codex 的安装指令和高级指南入口。`python -B tools/infra.py check-docs` 只读检查目录、字段、链接、锚点和生成物。校验无法判断文案是否准确，审核时按示例走一遍。将源文件和生成物在同一提交发布。GitHub 检查失败时更正来源后重新生成。
 
 ### 验证与发布
 

@@ -116,7 +116,9 @@ def validate_links(root, content, brand, generated):
                           or (path not in generated and not path.is_file())):
             raise ValueError(f"Missing README link: {url}")
         if dest.fragment:
-            doc = path.read_text("utf8") if dest.path else content
+            doc = generated.get(path) if dest.path else content
+            if doc is None:
+                doc = path.read_text("utf8")
             if dest.path.endswith(".html"):
                 found = re.search(r"""id=['"]""" + re.escape(unquote(dest.fragment)) + """['"]""", doc)
             else:
@@ -126,16 +128,45 @@ def validate_links(root, content, brand, generated):
                 raise ValueError(f"Missing README anchor: {url}")
 
 
+def update_section(text, name, body):
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    if text.count(start) != 1 or text.count(end) != 1 or text.index(start) > text.index(end):
+        raise ValueError(f"Check {name} markers in docs/operations.md")
+    return text.split(start)[0] + start + "\n\n" + body + "\n\n" + end + text.split(end)[1]
+
+
+def operations(text, brand, deps):
+    clone = f"git clone {brand['repo']}.git"
+    script = f"-B ./{brand['name']}/tools/infra.py setup"
+    commands = f"""**Windows PowerShell**
+
+```powershell
+{clone}; if ($LASTEXITCODE -eq 0) {{ python {script} }}
+```
+
+**Linux / macOS**
+
+```bash
+{clone} && python3 {script}
+```"""
+    text = update_section(text, "install", commands)
+    return update_section(text, "dependencies", deps)
+
+
 def sync(root, data, roadmap, write=False):
     brand = project(data)
     cases = reports(root, brand["pages"])
     template = Template((root / "tools/README.template.md").read_text("utf8"))
-    home = template.substitute(**brand, **catalog(root, data), reports="\n".join(cases),
+    entries = catalog(root, data)
+    deps = entries.pop("deps")
+    home = template.substitute(**brand, **entries, reports="\n".join(cases),
                                case_count=len(cases), roadmap=roadmap)
     if re.search(r"assets/masks/|!\[[^\]]*(?:mask|掩码)", home, re.I):
         raise ValueError("Keep mask previews inside the interactive reports")
     cover = Template((root / "tools/cover.template.svg").read_text("utf8")).substitute(**brand)
     targets = {root / "assets/cover.svg": cover, root / "README.md": home}
+    guide = root / "docs/operations.md"
+    targets[guide] = operations(guide.read_text("utf8"), brand, deps)
     changed = [p for p, s in targets.items() if not p.exists() or p.read_text("utf8") != s]
     validate_links(root, home, brand, targets)
     if changed and not write:

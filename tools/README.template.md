@@ -13,53 +13,13 @@
 
 ## 一键安装
 
-**推荐 · 把下面这段话发给 Codex**
+把下面这句话发给 Codex。
 
 ```text
-请安装或复用 GitHub 仓库
-$owner/$name
-按 docs/operations.md 的一键安装流程
-安装全部技能，合并规则，保留已有配置。
-检查并补齐 MindIE-Agent 和 CANNBot。
-恢复已授权的巡检，按需获取 msModeling。
-逐项汇报验证结果和待配置项。
+帮我安装 $repo
 ```
 
-**安装后**，保留仓库，重新加载技能。在新窗口试一句「列出已安装的 $name 技能，只检查本地入口，不连接服务器」。
-
-<details>
-<summary><b>终端一键安装</b>　Windows · Linux · macOS</summary>
-
-准备 Git、Python 3.11+，在打算长期保留仓库的目录执行。选对应系统的一行即可。
-
-**Windows PowerShell**
-
-```powershell
-git clone $repo.git; if ($$LASTEXITCODE -eq 0) { python -B ./$name/tools/infra.py setup }
-```
-
-**Linux / macOS**
-
-```bash
-git clone $repo.git && python3 -B ./$name/tools/infra.py setup
-```
-
-已有仓库时，在仓库根目录运行 `python -B tools/infra.py setup`，Linux 和 macOS 用 `python3`。只装一项可追加 `--skill model-architecture`，多项可重复追加。部分安装保留原有全局规则。
-
-终端会验证技能、建立链接，全量安装还会合并全局规则。缺少 PyYAML 时使用独立环境安装。看到「本地安装完成」后，可将上方指令发给 Codex 继续核验插件、恢复已授权的调度。
-
-[环境要求与常见问题](docs/operations.md#安装排障) · [更新与卸载](docs/operations.md#安装与迁移)
-
-</details>
-
-<details>
-<summary><b>安装范围</b>　外部插件与硬件支持</summary>
-
-$deps
-
-Agent 会先检查现有安装，只在客户端兼容、来源可信且获授权时补齐缺项。读取已有日志、统计权重和离线验证无需下载 msModeling。设备巡检与保活目前适配昇腾，A2、A3、A5 分别核实。
-
-</details>
+Codex 会检查环境、安装技能、按授权配置插件并汇报验证结果。[高级安装与配置](docs/operations.md#一键安装)
 
 ## 模型图解
 
