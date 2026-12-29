@@ -54,6 +54,48 @@ with tempfile.TemporaryDirectory() as folder,patch.object(c,"ROOT",Path(folder))
         assert c.expire_pause("daily","test",now=midnight+30) is expected
         assert c.read("control.json")["until"]==midnight+500
     c.write("control.json",{})
+    # Two independent administrators observe the same version.
+    shared = dict(cfg,keepalive=dict(cfg["keepalive"],admin_uids=[101,102]))
+    (c.ROOT/"config.yaml").write_text(yaml.safe_dump(shared))
+    def rejected(*args):
+        try:
+            c.apply(*args)
+        except (PermissionError,ValueError):
+            return
+        raise AssertionError("stale or unauthorized control accepted")
+    with patch.object(c,"login_uid",return_value=101) as actor, patch.object(c,"snapshot",return_value="ok"), \
+         patch.object(settings,"identity",return_value=cfg["keepalive"]["machine_sha256"]):
+        assert c.apply("pause","initial","ok")
+        rev = c.read("control.json")["revision"]
+        actor.return_value=102
+        rejected("resume","initial","ok")
+        rejected("resume",rev,"old")
+        assert not c.apply("pause",rev,"ok")
+        for actor.return_value in (None,103):
+            rejected("resume",rev,"ok")
+        actor.return_value=102
+        assert c.apply("resume",rev,"ok")
+        ctl=c.read("control.json")
+        assert [item["uid"] for item in ctl["audit"]]==[101,102]
+        assert not c.apply("resume",ctl["revision"],"ok")
+        rejected("drain",ctl["revision"],"ok",None,"old")
+        c.write("runtime.json",dict(phase="running",ts=time.time(),task="new"))
+        assert c.apply("drain",ctl["revision"],"ok",None,"new")
+        rev=c.read("control.json")["revision"]
+        with patch.object(c.subprocess,"check_output",return_value="FragmentPath="+str(c.UNIT_PATH)+"\nDropInPaths=\nUnitFileState=enabled\nActiveState=inactive\nMainPID=0"), \
+             patch.object(settings,"load",return_value=(shared,{})),patch.object(settings,"preflight"), \
+             patch.object(c.subprocess,"run") as start:
+            assert c.apply("start",rev,"ok")
+            rejected("start",rev,"ok")
+            start.assert_called_once()
+        assert not c.allowed({"admin_uids":[True]},1)
+        assert not c.allowed({"admin_uids":[]},0)
+        old = c.change("pause")
+        c.write("control.json",dict(old,paused_at=1))
+        assert c.apply("pause",old["revision"],"ok")
+        assert not c.expire_pause("daily",c.read("control.json")["revision"])
+        assert not c.allowed({"admin_uids":None},0)
+    c.write("control.json",{})
     import ast, inspect
     calls={n.func.id for n in ast.walk(ast.parse(inspect.getsource(m.session)))
            if isinstance(n,ast.Call) and isinstance(n.func,ast.Name)}

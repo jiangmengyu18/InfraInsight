@@ -54,6 +54,23 @@ report["service"]=base+"ActiveState=inactive\nMainPID=0"
 def decide(e,r):
     return daily.decision(e,r,daily.hashes())
 assert decide({},report)=="query-only"
+shared=dict(report,shared_admin=True,revision="initial",snapshot="verified",
+            service=report["service"]+"\nDropInPaths=",
+            unit_sha256=hashlib.sha256((kit/"npu-keepalive.service").read_bytes()).hexdigest())
+assert decide({},shared)=="start-after-preflight"
+assert daily.compact("test",{},shared)["access"]=="共同管理"
+assert decide({"keepalive":{"machine_sha256":"other"}},shared)=="query-only"
+viewer=daily.compact("test",{},dict(shared,shared_admin=False,paused=True))
+assert viewer["access"]=="仅查询" and viewer["keepalive"]["policy"]=="暂停"
+assert viewer["status"]=="query-only"
+for diff in (dict(shared_admin=False),dict(hashes={}),dict(snapshot=""),dict(unit_sha256="bad"),
+             dict(service=shared["service"]+"override"),dict(config_identity_matches=False),
+             dict(keepalive=dict(report["keepalive"],enabled=False))):
+    assert decide(entry,dict(shared,**diff))=="query-only"
+with patch.object(Path,"read_text",return_value="101"):
+    assert probe.shared_access({"admin_uids":[101,102]})
+    assert not probe.shared_access({"admin_uids":[102]})
+    assert probe.shared_access({}) is None
 assert decide(entry,dict(report,machine_sha256="other"))=="query-only"
 assert decide(entry,report)=="start-after-preflight"
 active=dict(report,monitor_count=1,service=base+"ActiveState=active\nSubState=running\nMainPID=123",runtime={"model":"test"})

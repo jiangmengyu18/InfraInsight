@@ -4,7 +4,32 @@ import sys
 from pathlib import Path
 
 
+def effective_entry(entry, report, expected_hashes):
+    """A verified delegation applies only to this probe, never to hosts.json."""
+    import hashlib
+    fp = report.get("machine_sha256")
+    k = entry.get("keepalive",{})
+    live = report.get("keepalive")
+    unit = Path(__file__).resolve().parent/"npu-keepalive"/"npu-keepalive.service"
+    state = dict(line.split("=",1) for line in (report.get("service") or "").splitlines() if "=" in line)
+    if (report.get("shared_admin") is None or not fp or k.get("machine_sha256") not in (None,"",fp)
+            or report.get("inspection_error") or report.get("config_identity_matches") is not True
+            or not isinstance(live,dict) or live.get("start_confirmed") is not True
+            or not expected_hashes or report.get("hashes") != expected_hashes
+            or not report.get("snapshot") or not report.get("revision")
+            or report.get("unit_sha256") != hashlib.sha256(unit.read_bytes()).hexdigest()
+            or state.get("DropInPaths") != "" or state.get("FragmentPath") != "/etc/systemd/system/npu-keepalive.service"):
+        return entry
+    return dict(entry,keepalive=dict(k,machine_sha256=fp,start_confirmed=True,enabled=True,
+                unit="npu-keepalive.service",monitor="/opt/npu-keepalive/monitor.py"))
+
+
 def decision(entry, report, expected_hashes):
+    if report.get("shared_admin") is not None:
+        verified = effective_entry(entry, report, expected_hashes)
+        if report["shared_admin"] is not True or verified is entry:
+            return "query-only"
+        entry = verified
     k = entry.get("keepalive", {})
     if not report.get("machine_sha256"):
         return "query-only: identity unknown"
@@ -21,6 +46,8 @@ def decision(entry, report, expected_hashes):
     if report.get("hashes") != expected_hashes or not expected_hashes:
         return "check-version"
     state = dict(line.split("=",1) for line in (report.get("service") or "").splitlines() if "=" in line)
+    if state.get("DropInPaths"):
+        return "check-unit"
     if (k.get("unit") != "npu-keepalive.service" or state.get("FragmentPath") != "/etc/systemd/system/npu-keepalive.service"
             or state.get("UnitFileState") not in ("enabled","disabled")):
         return "check-unit"
@@ -104,7 +131,7 @@ def rank(reports, cards, hbm=0, model=None, container=None, soc=None):
                 continue
             if d.get("processes")==0 and d.get("util")==0:
                 free.append(int(i))
-            elif (d.get("owned") and 0 <= report.get("runtime_age",999)<25
+            elif (report.get("shared_admin") is not False and d.get("owned") and 0 <= report.get("runtime_age",999)<25
                   and not report.get("paused") and report.get("config_identity_matches")
                   and isinstance(live,dict) and live.get("enabled") is True and live.get("start_confirmed") is True):
                 held.append(int(i))
@@ -204,7 +231,11 @@ def reboot_behavior(policy,enabled):
 
 
 def compact(host,entry,report):
-    verdict=decision(entry,report,hashes())
+    expected = hashes()
+    verdict=decision(entry,report,expected)
+    verified = effective_entry(entry,report,expected)
+    shared = verified is not entry and report.get("shared_admin") is True
+    entry = verified
     management,service=keepalive_status(entry,report)
     rt=report.get("runtime",{}) if management=="已启用" else {}
     if (service!="运行中" or report.get("monitor")!=entry.get("keepalive",{}).get("monitor")
@@ -241,6 +272,8 @@ def compact(host,entry,report):
         out["unit_warning"]="停用状态下仍有开机自启，核实归属"
     if verdict in ("check-unit","enable-after-preflight"):
         out["unit_warning"]="review unit registration and startup configuration"
+    if report.get("shared_admin") is not None:
+        out["access"] = "共同管理" if shared else "仅查询"
     return {k:v for k,v in out.items() if v is not None}
 
 

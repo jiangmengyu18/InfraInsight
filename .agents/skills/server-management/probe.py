@@ -89,6 +89,18 @@ def personal(result,spec):
         result["personal_status"]="reconcile names and mounts"
 
 
+def shared_access(k):
+    if "admin_uids" not in k:
+        return None
+    try:
+        uid = int(Path("/proc/self/loginuid").read_text())
+    except (OSError,ValueError):
+        return False
+    admins = k["admin_uids"]
+    return (isinstance(admins,list) and uid in admins and
+            all(type(i) is int and 0 <= i < 4294967295 for i in admins))
+
+
 def main():
     begin=time.monotonic()
     result = {}
@@ -98,7 +110,7 @@ def main():
         "time": ("date", "-Is"),
         "inventory": ("npu-smi", "info", "-l"),
         "service": ("systemctl", "show", "npu-keepalive.service", "-p",
-                    "MainPID,ActiveState,SubState,NRestarts,FragmentPath,UnitFileState"),
+                    "MainPID,ActiveState,SubState,NRestarts,FragmentPath,UnitFileState,DropInPaths"),
     }
     for name, command in probes.items():
         try:
@@ -133,12 +145,23 @@ def main():
         pass
     if not fp or sys.argv[1:2] != [fp]:
         result["keepalive"] = "unconfirmed or different host"
+        if fp and not sys.argv[1:2]:
+            try:
+                import yaml
+                k = yaml.safe_load(Path("/opt/npu-keepalive/config.yaml").read_bytes())["keepalive"]
+                if (k.get("machine_sha256")==fp and k.get("start_confirmed") is True
+                        and shared_access(k) is True):
+                    result["shared_candidate"]=True
+            except Exception:
+                pass
         return result
     personal(result,spec)
     root = Path("/opt/npu-keepalive")
     try:
         import yaml
-        cfg = yaml.safe_load((root/"config.yaml").read_text())
+        raw_config = (root/"config.yaml").read_bytes()
+        cfg = yaml.safe_load(raw_config)
+        result["shared_admin"] = shared_access(cfg["keepalive"])
         k = cfg["keepalive"]
         if not re.fullmatch("[a-z0-9_-]+", k["model"]):
             raise ValueError("invalid model")
@@ -153,6 +176,11 @@ def main():
                             (root/"monitor.py",root/"worker.py",root/"settings.py",root/"coordinator.py",root/"control.py",root/"util.py")}
         pid = int(dict(l.split("=",1) for l in result["service"].splitlines())["MainPID"])
         ctl=json.loads((root/"control.json").read_text()) if (root/"control.json").exists() else {}
+        unit = Path("/etc/systemd/system/npu-keepalive.service").read_bytes()
+        result["unit_sha256"]=hashlib.sha256(unit).hexdigest()
+        result["snapshot"]=hashlib.sha256(raw_config + unit +
+            json.dumps(result["hashes"],sort_keys=True).encode()).hexdigest()
+        result["revision"]=ctl.get("revision","initial")
         result["paused"]=bool(ctl.get("paused"))
         if result["paused"] and re.fullmatch("[a-f0-9]{32}",str(ctl.get("revision",""))):
             result["pause_revision"]=ctl["revision"]
