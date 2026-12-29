@@ -36,6 +36,10 @@ def test_commands():
     for url in infra.MANIFEST["upstreams"].values():
         assert url in guide
     assert "assets/masks/" not in page and ".html#mask" not in page
+    assert "组合示例" not in page and "read/README.md" not in page
+    assert "](#最近更新)" in page and "](CHANGELOG.md)" in page
+    sections = [line[3:] for line in page.splitlines() if line.startswith("## ")]
+    assert sections == ["一键安装", "技能速查", "模型图解", "每日巡检", "最近更新"]
     print("PASS one-line install, agent guide, PowerShell, POSIX and gallery")
 
 

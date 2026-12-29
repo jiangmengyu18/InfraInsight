@@ -1,4 +1,6 @@
 """Generate the GitHub landing page from the checked-in project catalog."""
+from calendar import monthrange
+from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from string import Template
 from urllib.parse import quote, unquote, urlsplit
@@ -78,18 +80,16 @@ def catalog(root, data):
     actual = {f.parent.name for f in base.glob("*/SKILL.md")}
     if actual != set(skills):
         raise ValueError(f"infra.json and skill directories differ: {sorted(actual ^ set(skills))}")
-    rows, graph = [], []
-    for i, (key, item) in enumerate(skills.items()):
+    rows = []
+    for key, item in skills.items():
         path = base / key / "SKILL.md"
         parts = re.split("^---$", path.read_text("utf8"), maxsplit=2, flags=re.M)
         if (not re.fullmatch(r"[a-z0-9-]+", key) or len(parts) != 3 or parts[0]
                 or f"name: {key}" not in parts[1].splitlines()):
             raise ValueError(f"Invalid SKILL.md name: {key}")
         label = cell(item["title"])
-        node = label.replace('"', "&quot;")
         rows.append(f"| [{label}]({path.relative_to(root).as_posix()}) | "
                     f"{cell(item['example'])} | {cell(item['output'])} |")
-        graph.append(f'  Q --> S{i}["{node}"]')
     tasks = [f"| {cell(skills[k]['title'])} | {'、'.join(t['times'])} | {cell(t['summary'])} |"
              for k, t in data["schedules"].items()]
     if data["upstreams"].keys() != data["usage"].keys():
@@ -99,7 +99,7 @@ def catalog(root, data):
         if not url.startswith("https://") or not urlsplit(url).hostname or re.search(r"[\s()]", url):
             raise ValueError(f"Invalid upstream link: {key}")
         deps.append(f"- [{cell(key)}]({url})　{cell(data['usage'][key])}")
-    return dict(skills="\n".join(rows), graph="\n".join(graph), tasks="\n".join(tasks),
+    return dict(skills="\n".join(rows), tasks="\n".join(tasks),
                 deps="\n".join(deps), count=len(rows))
 
 
@@ -153,6 +153,61 @@ def operations(text, brand, deps):
     return update_section(text, "dependencies", deps)
 
 
+def highlights(changelog):
+    """Only the curated table contributes to the homepage, never routine logs."""
+    heading = "## 重要更新\n"
+    if changelog.count(heading) != 1:
+        raise ValueError("Expected one important updates section in CHANGELOG.md")
+    section = changelog.split(heading, 1)[1].split("\n## ", 1)[0].strip().splitlines()
+    if section[:2] != ["| 日期 | 功能 | 更新内容 |", "|:---|:---|:---|"]:
+        raise ValueError("Check important updates table in CHANGELOG.md")
+    items = {}
+    for line in section[2:]:
+        fields = [field.strip() for field in line.split("|")]
+        if len(fields) != 5 or fields[0] or fields[-1]:
+            raise ValueError(f"Invalid CHANGELOG.md row: {line}")
+        _, stamp, name, detail, _ = fields
+        try:
+            day = date.fromisoformat(stamp)
+        except ValueError as exc:
+            raise ValueError(f"Invalid CHANGELOG.md date: {stamp}") from exc
+        if day.isoformat() != stamp or (day, name) in items:
+            raise ValueError(f"Check date or combine entries for {stamp} {name}")
+        items[day, name] = f"| {stamp} | {cell(name)} | {cell(detail)} |"
+    return sorted(items.items(), key=lambda entry: entry[0][0], reverse=True)
+
+
+def recent(items, today):
+    """Subtract six calendar months, clamping the date to the end of the month."""
+    year, month = divmod(today.year * 12 + today.month - 1 - 6, 12)
+    month += 1
+    cutoff = date(year, month, min(today.day, monthrange(year, month)[1]))
+    rows = [row for (day, _), row in items if cutoff <= day <= today][:8]
+    if not rows:
+        return "近半年暂无重要更新。"
+    return "| 日期 | 功能 | 更新内容 |\n|:---|:---|:---|\n" + "\n".join(rows)
+
+
+def beijing_today():
+    return datetime.now(timezone(timedelta(hours=8))).date()
+
+
+def update_table(root, write, today=None):
+    items = highlights((root / "CHANGELOG.md").read_text("utf8"))
+    today = today or beijing_today()
+    page = root / "README.md"
+    previous = page.read_text("utf8") if page.is_file() else ""
+    marker = re.search(r"^<!-- updates: (\d{4}-\d{2}-\d{2}) -->$", previous, re.M)
+    table = recent(items, today)
+    # No date-only churn. A published ZIP must still install after the window rolls.
+    if marker:
+        day = date.fromisoformat(marker[1])
+        old = recent(items, day)
+        if (not write and not (root / ".git").exists()) or (day <= today and old == table):
+            today, table = day, old
+    return f"<!-- updates: {today} -->\n\n{table}"
+
+
 def sync(root, data, roadmap, write=False):
     brand = project(data)
     cases = reports(root, brand["pages"])
@@ -160,7 +215,7 @@ def sync(root, data, roadmap, write=False):
     entries = catalog(root, data)
     deps = entries.pop("deps")
     home = template.substitute(**brand, **entries, reports="\n".join(cases),
-                               case_count=len(cases), roadmap=roadmap)
+                               updates=update_table(root, write), case_count=len(cases), roadmap=roadmap)
     if re.search(r"assets/masks/|!\[[^\]]*(?:mask|掩码)", home, re.I):
         raise ValueError("Keep mask previews inside the interactive reports")
     cover = Template((root / "tools/cover.template.svg").read_text("utf8")).substitute(**brand)

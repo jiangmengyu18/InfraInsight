@@ -34,7 +34,7 @@ def sync(action):
         allowed=set(git("ls-files",".agents/skills","tools/infra.py","tools/setup_suite.py","tools/msmodeling.py",
                         "tools/test_setup.py","tools/homepage.py","tools/test_homepage.py",
                         "tools/README.template.md","tools/cover.template.svg","assets/cover.svg",
-                        "infra.json","README.md","docs/operations.md").splitlines())
+                        "infra.json","README.md","CHANGELOG.md","docs/operations.md").splitlines())
         changes=set(git("diff","--name-only").splitlines())
         if claims:
             changes &= claims.keys()

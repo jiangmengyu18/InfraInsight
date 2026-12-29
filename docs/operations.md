@@ -101,6 +101,12 @@ git clone https://github.com/jiangmengyu18/InfraInsight.git && python3 -B ./Infr
 2. 案例按 reports 目录自动收录。使用 HTML 标题和简介，可选用 reading-guide 和 reading-anchor 元数据指定导读和结构总图入口。首页不放 Mask 配图，报告内保留交互。修改首页文案请编辑 [模板](../tools/README.template.md)，封面布局见 [SVG 模板](../tools/cover.template.svg)。不直接编辑生成物。
 3. 运行 `python -B tools/infra.py docs`，核对首页、封面和本指南的终端命令及依赖差异。首页安装区只展示一句发给 Codex 的安装指令和高级指南入口。`python -B tools/infra.py check-docs` 只读检查目录、字段、链接、锚点和生成物。校验无法判断文案是否准确，审核时按示例走一遍。将源文件和生成物在同一提交发布。GitHub 检查失败时更正来源后重新生成。
 
+### 重要更新
+
+- 新能力、新图解、影响实际用法的修复或提效通过验证后，在[项目更新](../CHANGELOG.md#重要更新)的三列表格中记录北京时间日期、功能和一句使用变化。日期写作 YYYY-MM-DD，同一天同一功能合并，最新日期在前。同日条目按表中顺序展示。
+- 即时优化随功能一起更新，插件管理每日巡检复核新增变更和遗漏。只收录有依据的改进。普通版本检查、小幅文案调整、未验证结论和私人信息不进入首页。详细历史保留在对应变更记录中。
+- 先预约根目录 CHANGELOG.md 和 README.md。运行 python -B tools/infra.py docs 后，首页只展示近半年内最新的八条。起始日期为当天往前推六个月，包含起始日，遇到月末无对应日期时取当月最后一天。只因条目到期时，仅更新 README.md。归档包可按生成时的日期离线验证。
+
 ### 验证与发布
 
 - 安装或全量验收运行 `python -B tools/infra.py verify`。结构报告变化运行 `python -B tools/build.py` 和 `python -B tools/reader.py`，核对锚点、图表和阅读版再发布。安装流程变更时，使用已安装 PyYAML 的解释器运行 `python -B tools/test_setup.py`，只在临时目录测试。

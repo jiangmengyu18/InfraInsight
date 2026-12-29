@@ -1,5 +1,6 @@
 """Offline tests for the generated landing page. No network or installed plugins."""
 from contextlib import redirect_stdout
+from datetime import date
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +16,41 @@ def reject(action, needle):
         raise AssertionError(f"Unexpected success: {needle}")
 
 
+HEADER = "## 重要更新\n\n| 日期 | 功能 | 更新内容 |\n|:---|:---|:---|\n"
+
+
+def test_updates():
+    def render(rows, today=date(2024, 8, 31)):
+        return homepage.recent(homepage.highlights(HEADER + rows), today)
+
+    initial = "| 2024-02-29 | A | 闰日边界 |\n"
+    rows = initial + "| 2024-02-28 | A | 过期 |\n| 2024-09-01 | B | 预告 |\n"
+    text = render(rows + "## 维护记录\n| 2024-07-01 | C | 例行升级 |")
+    assert "闰日边界" in text and all(s not in text for s in ("过期", "预告", "例行升级"))
+    assert "暂无" in render(initial, date(2024, 9, 1))
+    assert "跨年" in render("| 2023-09-30 | A | 跨年 |", date(2024, 3, 31))
+    rows = "".join(f"| 2024-03-{i:02d} | A | 第{i}项 |\n" for i in range(1, 10))
+    text = render(rows + "| 2024-03-09 | B | 同日第二项 |\n")
+    assert text.count("| 2024-") == 8 and "第2项" not in text
+    assert text.index("第9项") < text.index("同日第二项") < text.index("第8项")
+    reject(lambda: render(initial * 2), "combine entries")
+    reject(lambda: render("| 2024-02-01 | A |"), "Invalid CHANGELOG")
+    reject(lambda: render("| 2024-02-31 | A | bad |"), "Invalid CHANGELOG.md date")
+
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        history = root / "CHANGELOG.md"
+        home = root / "README.md"
+        history.write_text(HEADER + initial, "utf8")
+        saved = "<!-- updates: 2024-08-31 -->\n\n" + render(initial)
+        home.write_text(saved, "utf8")
+        assert homepage.update_table(root, False, date(2025, 1, 1)) == saved
+        (root / ".git").mkdir()
+        assert "暂无" in homepage.update_table(root, False, date(2024, 9, 1))
+        assert history.read_text("utf8") == HEADER + initial
+        assert home.read_text("utf8") == saved
+
+
 def test():
     with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
         root = Path(tmp)
@@ -28,7 +64,10 @@ def test():
         guide = root / "docs/operations.md"
         guide.write_text("intro\n<!-- install:start -->\n<!-- install:end -->\n"
                          "<!-- dependencies:start -->\n<!-- dependencies:end -->\nnotes", "utf8")
-        template.write_text("$repo\n$skills\n$graph\n$tasks\n$reports\n", "utf8")
+        (root / ".git").mkdir()
+        history = root / "CHANGELOG.md"
+        history.write_text(HEADER, "utf8")
+        template.write_text("$repo\n$skills\n$tasks\n$reports\n$updates\n", "utf8")
         (root / "tools/cover.template.svg").write_text("<svg>$name</svg>", "utf8")
 
         def check():
@@ -40,6 +79,10 @@ def test():
             return home.read_text("utf8")
 
         generate()
+        stamp = homepage.beijing_today()
+        history.write_text(HEADER + f"| {stamp} | 新功能 | 支持选择安装 |\n", "utf8")
+        reject(check, "Stale README")
+        assert "支持选择安装" in generate()
         skill = root / ".agents/skills/sample/SKILL.md"
         skill.parent.mkdir()
         skill.write_text("---\nname: sample\n---\n", "utf8")
@@ -47,7 +90,7 @@ def test():
         data["skills"]["sample"] = dict(title="示例", example="A | B", output="结果")
         reject(check, "Stale README")
         text = generate()
-        assert r"A \| B" in text and 'S0["示例"]' in text
+        assert r"A \| B" in text and "[示例](.agents/skills/sample/SKILL.md)" in text
         data["skills"]["sample"]["example"] = "修改后的问法"
         reject(check, "Stale README")
         assert "修改后的问法" in generate()
@@ -97,5 +140,6 @@ def test():
 
 
 if __name__ == "__main__":
+    test_updates()
     test()
-    print("PASS catalog, reports, schedules, links, rename and idempotence")
+    print("PASS recent updates, catalog, reports, schedules, links, rename and idempotence")
