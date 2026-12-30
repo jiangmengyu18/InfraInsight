@@ -43,14 +43,24 @@ def cache(key):
             continue
     return sorted(result)
 
+def client_managed(key):
+    market=key.rpartition("@")[2]
+    return M["plugins"].get(key)=="host" or market in M["management"]["clientManagedMarketplaces"]
+
 def scan():
     c=config()
+    configured=c.get("plugins",{})
     found={}
-    for key,policy in M["plugins"].items():
-        found[key]=dict(policy=policy, enabled=c.get("plugins",{}).get(key,{}).get("enabled"), cache=cache(key))
+    for key in sorted(M["plugins"].keys() | configured.keys()):
+        enabled=configured.get(key,{}).get("enabled")
+        if client_managed(key):
+            # Availability comes from live tool discovery and actual use, not a cache version.
+            found[key]=dict(policy="host",enabled=enabled,check="availability-only")
+        elif key in M["plugins"]:
+            found[key]=dict(policy=M["plugins"][key],enabled=enabled,cache=cache(key))
     return dict(plugins=found,mcp={k:c.get("mcp_servers",{}).get(k,{}).get("enabled",True)
         if k in c.get("mcp_servers",{}) else None for k in M["mcp"]},
-        extra_plugins=sorted(set(c.get("plugins",{}))-M["plugins"].keys()),
+        extra_plugins=sorted(configured.keys()-found.keys()),
         extra_mcp=sorted(set(c.get("mcp_servers",{}))-M["mcp"].keys()),
         local_skills=sorted(p.parent.name for p in (HOME/"skills").glob("*/SKILL.md")),
         system_skills={k:(HOME/"skills/.system"/k/"SKILL.md").is_file() for k in M["systemSkills"]},

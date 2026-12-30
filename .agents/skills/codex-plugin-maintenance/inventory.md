@@ -21,11 +21,15 @@
 
 MCP node_repl 由客户端配置，使用本机运行时执行简单计算验证。不要移植 WindowsApps 版本路径。系统技能 imagegen、openai-docs、skill-creator、skill-installer 由宿主提供，按实际可见性核对。本技能随目录复制。
 
-## 宿主提供或缓存的候选项
+## 客户端管理的远程精选插件
 
-音效、配乐、环境声及语音生成由 audiogen 的 generate-audio 提供，按目标宿主和账号实际可用性核实。
+openai-curated-remote 的插件由 Codex 客户端维护版本。已知项见 manifest.json 中的 host 条目，包含声音、页面、站点、视频理解、宠物、插件管理、交互图形和默认模板。迁移时按目标客户端实际提供的入口识别，保留禁用项。visualize 与内置同名项按来源区分，调用时只选一个入口。
 
-openai-curated-remote 中的 pages、sites、plugin-management、video-tool、work-pets、visualize 在来源会话有技能入口。按目标账号和市场可用性恢复相应能力，visualize 与内置同名项按能力去重。openai-templates 已由 Codex CLI 确认启用。系统目录中的 create-statusline、match-settings-to-the-task、review-agent 仅确认文件存在。遇到不可用的应用连接列出所需登录，不代替用户授权。
+每日按[插件巡检范围](references/management.md#插件巡检范围)检查可用性和实际调用异常，不查询远程精选市场或比较版本。
+
+## 系统技能
+
+create-statusline、match-settings-to-the-task、review-agent 仅确认文件存在。遇到不可用的应用连接列出所需登录，不代替用户授权。
 
 ## 可移植协同规则
 

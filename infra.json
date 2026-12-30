@@ -67,8 +67,8 @@
         "publish",
         "report"
       ],
-      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 增量复核、升级插件、主动排查并修复已证实的问题、验证与复查插件健康、同步及汇报。包括新功能自优化检查和上轮效果，不代跑其他巡检。",
-      "summary": "复核增量反馈和修复效果，升级插件，验证自主改进"
+      "prompt": "使用 $codex-plugin-maintenance 按 references/management.md 增量复核、升级受管插件、主动排查并修复已证实的问题、验证与复查插件健康、同步及汇报。远程精选插件由客户端更新，只查可用性和实际调用异常，不查询精选市场或枚举全市场。包括新功能自优化检查和上轮效果，不代跑其他巡检。",
+      "summary": "升级受管插件，检查调用异常，复核改进效果"
     },
     "server-management": {
       "times": [

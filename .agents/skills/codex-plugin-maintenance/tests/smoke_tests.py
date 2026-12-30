@@ -516,6 +516,55 @@ class Tests(unittest.TestCase):
         self.assertEqual(rules.sync(self.h,self.state,True),"unchanged")
         self.assertEqual(next(self.state.rglob("AGENTS.md")).read_bytes(),b"owned\r\n")
 
+    def test_host_market_skips_versions(self):
+        # A new host plugin must not fall through to manual marketplace checks.
+        curated="visualize@openai-curated-remote"
+        bundled="visualize@openai-bundled"
+        new="example@openai-curated-remote"
+        extra="example@personal"
+        cfg={"plugins":{curated:{"enabled":False},new:{"enabled":True},extra:{}}}
+        with patch.object(core,"HOME",self.h),patch.object(core,"config",return_value=cfg), \
+             patch.object(core,"cache",return_value=["1.0"]) as cached:
+            info=core.scan()
+        self.assertEqual(info["extra_plugins"],[extra])
+        for key,enabled in ((curated,False),(new,True)):
+            self.assertEqual(info["plugins"][key],{"policy":"host","enabled":enabled,"check":"availability-only"})
+        checked={call.args[0] for call in cached.call_args_list}
+        self.assertIn(bundled,checked)
+        self.assertIn("torch-compile@personal",checked)
+        self.assertFalse(any(key.endswith("@openai-curated-remote") for key in checked))
+
+    def test_host_market_is_not_a_verification_gap(self):
+        import verify
+        curated="pages@openai-curated-remote"
+        local="pdf@openai-primary-runtime"
+        rows={curated:dict(policy="host",enabled=None,check="availability-only"),
+              local:dict(policy="enabled",enabled=True,cache=[])}
+        info=dict(plugins=rows,mcp={},local_skills=core.M["mindie"]["skills"])
+        with patch.object(verify,"scan",return_value=info),patch.object(verify,"config",return_value={}), \
+             patch.object(verify,"catalog",return_value="1") as lookup,patch.object(verify,"smoke",return_value="1"):
+            report=verify.verify()
+        lookup.assert_called_once_with(local,{})
+        self.assertEqual(report["gaps"],[local])
+        self.assertNotIn(curated,report["verified"])
+
+    def test_host_market_update_routing(self):
+        import contextlib,io
+        from unittest.mock import Mock
+        managed=Mock()
+        with patch.object(core,"HOME",self.h),patch.object(core,"config",return_value={}), \
+             patch.object(b,"plugin",managed),patch.object(b,"upgrade_mindie") as mindie, \
+             patch.object(b.shutil,"which",return_value="mindie"),patch.object(b,"run") as run, \
+             patch.object(sys,"argv",["update.py","--apply"]),contextlib.redirect_stdout(io.StringIO()):
+            b.main("update")
+        self.assertEqual({call.args[0] for call in managed.call_args_list},
+                         {k for k,p in core.M["plugins"].items() if p=="enabled"})
+        mindie.assert_called_once_with(True)
+        run.assert_not_called()
+        with patch.object(b,"run") as run:
+            self.assertEqual(b.plugin("pages@openai-curated-remote","update",True),"client managed")
+            run.assert_not_called()
+
     def test_restore(self):
         key="pdf@openai-primary-runtime"
         with patch.object(b,"config",return_value={"plugins":{key:{"enabled":False}}}),patch.object(b,"run") as run:

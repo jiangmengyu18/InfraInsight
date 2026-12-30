@@ -64,6 +64,8 @@ def upgrade_mindie(apply):
     return [old,new["active_disk_version"],"check MCP after reload"]
 
 def plugin(key,mode,apply):
+    if client_managed(key):
+        return "client managed"
     if not re.fullmatch(r"[a-z0-9-]+@openai-(bundled|primary-runtime)",key):
         return "review source"
     c=config()
@@ -99,8 +101,8 @@ def main(mode):
             print(key,fn())
         except Exception as e:
             print(key,"unconfirmed",type(e).__name__,str(e)[:100] if isinstance(e,RuntimeError) else "")
-    for key,policy in M["plugins"].items():
-        if policy=="enabled":
+    for key,row in info["plugins"].items():
+        if row["policy"]=="enabled":
             report(key,lambda:plugin(key,mode,args.apply))
     if info["mcp"].get("mindie_agent") is False:
         print("mindie-agent disabled")
@@ -115,7 +117,9 @@ def main(mode):
         print("mindie-agent inspect registration")
     if mode=="restore":
         report("routing",lambda:sync(apply=args.apply))
-    print("Host-managed capabilities, CANNBot and scheduling: check inventory.md")
+    if mode=="update":
+        print("Client-managed plugins: check live availability and actual failures only. Skip remote catalog queries.")
+    print("CANNBot, host capabilities and scheduling: follow inventory.md")
 
 if __name__=="__main__":
     main("restore")

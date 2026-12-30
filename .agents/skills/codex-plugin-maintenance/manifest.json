@@ -1,10 +1,11 @@
 {
   "schema": 1,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "management": {
     "form": "skill-only",
     "architectureChanges": "recommend-only-until-user-approval",
     "automaticUpdates": "existing-trusted-channels",
+    "clientManagedMarketplaces": ["openai-curated-remote"],
     "otherSessions": "incremental-only",
     "report": "zh-CN-always",
     "runbook": "references/management.md"
