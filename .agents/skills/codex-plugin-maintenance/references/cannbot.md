@@ -15,6 +15,12 @@
 
 Windows 安装器遇到目录联接可能保留 knowledgeIndex=pending。先核对依赖联接与共享知识仓、索引的实际归属。按上文短目录调用查询脚本，用已确认的平台分别执行 search --query DataCopy --domain ops --technology ascendc --type apis --platform 平台标识 --status stable --match literal -k 2 --json。在实际工作目录去掉显式根再测一次，核对项目 knowledge.env 是否生效。算子查询需显式区分平台，--all-platforms 仅适用于 runtime。必须分别报告安装器登记状态和真实检索结果，禁止手改登记或为修复单个场景删除共享索引。
 
+## 融合算子校验
+
+技能库中的 ops-design-fusion-paradigms 与应用仓的 ops-fusion-design 分开核实。保留上游的显式调用限制，普通算子任务不自动加载。运行独立自测前确认解释器可导入 NumPy。依赖主插件的用例，先按技能说明核实同次安装的资源目录。分开检出时仅在当前进程指定已验证的 FUSION_PLUGIN_ROOT。缺少插件时列明跳过的集成用例，不能据独立自测推断整条工作流可用。
+
+Windows 上测试夹具如因缺少符号链接权限失败，可在隔离副本用同目标的目录联接复测目录越界检查，保留原断言，复测后还原夹具并注明适配。不要修改安装源或提升系统权限。
+
 ## 日常更新
 
 若原生场景新增与本机独立入口同名的技能，核对启用状态、实际目标和入口文件，确认完全相同后只把本任务创建的重复联接移入备份。ops-perf-optimize 已直接提供 tool-npu-objdump。Windows 下 RegBase 模板摘要要求原始 LF，私有技能仓在 .git/info/attributes 指定 ops/ascendc-performance-best-practices/references/reduce/templates/dav310/*.template text eol=lf，验证目录测试后保留，不改全局 Git 设置。rca-tools 属于 OpenCode 项目，Codex 只跟踪源码。
