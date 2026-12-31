@@ -21,6 +21,12 @@ Windows 安装器遇到目录联接可能保留 knowledgeIndex=pending。先核�
 
 Windows 上测试夹具如因缺少符号链接权限失败，可在隔离副本用同目标的目录联接复测目录越界检查，保留原断言，复测后还原夹具并注明适配。不要修改安装源或提升系统权限。
 
+## 算子调优与离线诊断
+
+- 只分析一次 DSL 融合调用的通信等待或计算重叠时，先核实跨 Rank 依赖，复用已有源码与证据。可在 cannbot-dsl-mc2-perf-analysis 目录用已安装的 pytest 执行离线 tests。独立 MatMul、单独 AllToAll 或两次独立调用不走这条路径。
+- 用户明确要求优化具体算子时才进入 ops-perf-optimize-workflow。执行前在目标环境核实 Python 可导入 fcntl、可读 /proc/sys/kernel/random/boot_id，并核对 CANN 和设备条件。Windows 原生环境可以检查描述、路由和离线分析。文件锁适配无法验证 Linux 路径边界或设备身份，不写入安装目录，不据此放行实验。缺少兼容环境时隔离执行步骤，分别报告测试范围。
+- 调优场景源码变更但版本号未变时，在隔离目录用同一安装参数生成前后两份结果。仅归一化安装根路径后核对预览目录的托管说明块、智能体配置、快速指南、技能目标与来源提交。实装内容匹配旧版才备份并同步对应变化，保留其他场景、自定义内容及索引登记。若有冲突则跳过冲突项并报告。不要手改发行缓存。
+
 ## 日常更新
 
 若原生场景新增与本机独立入口同名的技能，核对启用状态、实际目标和入口文件，确认完全相同后只把本任务创建的重复联接移入备份。ops-perf-optimize 已直接提供 tool-npu-objdump。Windows 下 RegBase 模板摘要要求原始 LF，私有技能仓在 .git/info/attributes 指定 ops/ascendc-performance-best-practices/references/reduce/templates/dav310/*.template text eol=lf，验证目录测试后保留，不改全局 Git 设置。rca-tools 属于 OpenCode 项目，Codex 只跟踪源码。
