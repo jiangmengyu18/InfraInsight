@@ -304,6 +304,29 @@ class Tests(unittest.TestCase):
         file.write_text("{}")
         self.assertFalse(q.share("structure",scope,state=self.state)["hit"])
 
+    def test_fix_windows_need_two_rounds_with_requests_and_calls_on_each_side(self):
+        import quality
+        def row(i,requests=5,calls=10):
+            return dict(started=i,events={"user_events":requests} if requests else {},
+                        metrics={"comparable_calls":calls} if calls else {},seconds=4)
+        rows=[row(i) for i in range(1,7)]
+        def window():
+            return quality.effects(rows,{"abc":3.5})["abc"]
+        self.assertFalse(window()["insufficient"])
+        for i,side in ((2,"before"),(5,"after")):
+            for requests,calls in ((0,0),(5,0),(0,10)):
+                with self.subTest(side=side,requests=requests,calls=calls):
+                    rows[i]=row(i+1,requests,calls)
+                    w=window()
+                    self.assertTrue(w["insufficient"])
+                    self.assertEqual(w["delta"],{})
+                    self.assertFalse(w["review"])
+                    self.assertEqual(w[side]["rounds"],2)
+                    self.assertEqual(w[side]["sampled_rounds"],1)
+                    self.assertEqual(w[side]["maintenance_seconds"],8)
+            rows[i]=row(i+1)
+        self.assertFalse(window()["insufficient"])
+
     def test_quality_trends(self):
         import quality as q
         def row(i):

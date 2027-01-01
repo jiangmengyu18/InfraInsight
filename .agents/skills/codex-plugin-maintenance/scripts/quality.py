@@ -170,7 +170,10 @@ def effects(rows,changes):
                     if r["metrics"].get("token_intervals") and "observed_token_delta" in r["metrics"]]
             elapsed=[r["seconds"] for r in batch if "seconds" in r]
             complete_tokens = bool(n and len(tokens)==len(batch))
-            return {"rounds":len(batch),"calls":calls,"requests":n,
+            # Keep the elapsed window intact, but require samples in distinct rounds.
+            sampled=sum(1 for r in batch if r["events"].get("user_events",0)>0
+                        and r["metrics"].get("comparable_calls",0)>0)
+            return {"rounds":len(batch),"sampled_rounds":sampled,"calls":calls,"requests":n,
                     "calls_per_request":round(calls/n,2) if n else None,
                     "tokens_per_request":round(sum(tokens)/n,2) if complete_tokens else None,
                     "seconds_per_round":round(sum(elapsed)/len(batch),2) if batch and len(elapsed)==len(batch) else None,
@@ -180,7 +183,7 @@ def effects(rows,changes):
                     "repeat_pct":round(100*repeats/calls,2) if calls>=10 else None,
                     "possible_errors":sum(r["events"].get("possible_errors",0) for r in batch)}
         left,right=stats(before),stats(after)
-        insufficient = any(x["repeat_pct"] is None or x["rounds"]<2 or x["requests"]<5
+        insufficient = any(x["repeat_pct"] is None or x["sampled_rounds"]<2 or x["requests"]<5
                            for x in (left,right))
         fields=("calls_per_request","tokens_per_request","seconds_per_round","repeat_pct")
         delta={} if insufficient else {key:round(right[key]-left[key],2) for key in fields

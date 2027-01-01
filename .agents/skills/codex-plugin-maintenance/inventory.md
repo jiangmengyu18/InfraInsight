@@ -11,6 +11,8 @@
 
 CANNBot DSL 通算融合的跨 Rank 等待、重叠与关键路径分析使用 cannbot-dsl-mc2-perf-analysis。纯计算、独立通信和分离调用不触发。完整调优的环境检查见[算子调优与离线诊断](references/cannbot.md#算子调优与离线诊断)。
 
+注册算子开发入口 ops-registry-invoke 包含 Host 与 ACLNN 接口契约、交付包模板残留两类静态检查。在该技能目录按变更执行 python -B -m unittest discover -s tests -p "test_check_host_api_contracts.py" 或将文件名换为 test_check_package_hygiene.py，无需连接设备。
+
 融合算子 IR 规则与独立校验由 ops-design-fusion-paradigms 提供，按上游约定由工作流或用户明确选用。需要 ops-fusion-design 的步骤按[融合算子校验](references/cannbot.md#融合算子校验)另行核实。
 
 ## Codex 配置中明确启用的插件
