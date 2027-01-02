@@ -18,7 +18,7 @@
     },
     "browser@openai-bundled": {
       "test": "config+catalog+cache",
-      "version": "26.1218.102019"
+      "version": "26.1218.151242"
     },
     "cake@personal": {
       "skills": 28,
@@ -37,11 +37,11 @@
     },
     "codex-app-tools@openai-bundled": {
       "test": "config+catalog+cache",
-      "version": "26.1218.102019"
+      "version": "26.1218.151242"
     },
     "computer-use@openai-bundled": {
       "test": "config+catalog+cache",
-      "version": "26.1218.102019"
+      "version": "26.1218.151242"
     },
     "documents@openai-primary-runtime": {
       "test": "config+catalog+cache",
@@ -143,7 +143,7 @@
     },
     "unified-computer-use@openai-bundled": {
       "test": "config+catalog+cache",
-      "version": "26.1218.102019"
+      "version": "26.1218.151242"
     },
     "visualize@openai-bundled": {
       "test": "config+catalog+cache",

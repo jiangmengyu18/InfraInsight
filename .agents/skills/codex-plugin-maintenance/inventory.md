@@ -11,6 +11,8 @@
 
 CANNBot DSL 通算融合的跨 Rank 等待、重叠与关键路径分析使用 cannbot-dsl-mc2-perf-analysis。纯计算、独立通信和分离调用不触发。完整调优的环境检查见[算子调优与离线诊断](references/cannbot.md#算子调优与离线诊断)。
 
+直调算子按目标芯片选择配置。仅对 Ascend 950 的 RegBase 向量实现检查 ascendc-regbase-best-practice 的 VF 段编排证据，不套用到 910 或非 RegBase 路线。相关脚本变化时，在 ops-direct-invoke 插件根目录用 python -B -m unittest discover -s tests/design_checks -p test.py 复核设计输入，DSL 性能用例的离线检查将目录换成 tests/dsl_performance。离线结果不代表设备可用。
+
 注册算子开发入口 ops-registry-invoke 包含 Host 与 ACLNN 接口契约、交付包模板残留两类静态检查。在该技能目录按变更执行 python -B -m unittest discover -s tests -p "test_check_host_api_contracts.py" 或将文件名换为 test_check_package_hygiene.py，无需连接设备。
 
 融合算子 IR 规则与独立校验由 ops-design-fusion-paradigms 提供，按上游约定由工作流或用户明确选用。需要 ops-fusion-design 的步骤按[融合算子校验](references/cannbot.md#融合算子校验)另行核实。
@@ -21,7 +23,7 @@ CANNBot DSL 通算融合的跨 Rank 等待、重叠与关键路径分析使用 c
 
 | 来源 | 标识 | 验证方式 |
 | --- | --- | --- |
-| openai-bundled | browser、computer-use、unified-computer-use | 核对浏览器与桌面工具可用，按宿主要求授权，避免重复驱动 |
+| openai-bundled | browser、computer-use、unified-computer-use | 分别核对桌面和浏览器连接。只读检查可用入口，未发现浏览器时标为本次未连接，不据此重装或回退 |
 | openai-bundled | codex-app-tools、plan、visualize | 核对任务调度、计划和可视化入口 |
 | openai-primary-runtime | documents、pdf、spreadsheets、presentations、template-creator | 核对各技能及依赖，使用临时样例检查读写或模板生成 |
 
